@@ -6,6 +6,7 @@ describe('B03 — navegação real e identidade', () => {
       const style = getComputedStyle($heading[0]);
       expect(parseFloat(style.lineHeight)).to.be.within(32, 40);
       expect(style.fontFamily).to.include('Manrope');
+      expect(style.fontWeight).to.equal('700');
       expect($heading[0].getBoundingClientRect().height).to.be.below(120);
     });
     cy.document().then(async (doc) => {

@@ -15,8 +15,8 @@ export function BrandText({ children, title = false }: PropsWithChildren<{ title
 export function BrandButton({ children, onPress }: PropsWithChildren<{ onPress: () => void }>) {
   return <Button minHeight={48} height="auto" paddingVertical={12} paddingHorizontal={20}
     backgroundColor={brand.primary} color={brand.surface} fontFamily="brand" fontWeight="700"
-    borderRadius={16} borderWidth={2} borderColor={brand.primary}
-    focusStyle={{ borderColor: brand.ink }} pressStyle={{ opacity: 0.85 }} onPress={onPress}>{children}</Button>;
+    borderRadius={16} borderWidth={2} borderColor={{ default: brand.primary, 'focus-visible': brand.ink }}
+    opacity={{ default: 1, press: 0.85 }} onPress={onPress}>{children}</Button>;
 }
 export function Surface({ children, tone = 'neutral' }: PropsWithChildren<{ tone?: 'neutral' | 'support' | 'reward' | 'attention' }>) {
   const color = { neutral: brand.surface, support: brand.mint, reward: brand.honey, attention: brand.coral }[tone];
