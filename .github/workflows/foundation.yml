@@ -1,12 +1,16 @@
-# Temporary, non-release workflow for the first pnpm lockfile.
-name: Foundation lockfile bootstrap
+name: Foundation dependencies
+
 on:
+  pull_request:
   push:
-    branches: [chore/monorepo-foundation]
+    branches: [main, chore/monorepo-foundation]
+
 permissions:
   contents: read
+
 jobs:
-  bootstrap:
+  workspace:
+    name: workspace-install
     runs-on: ubuntu-latest
     timeout-minutes: 10
     steps:
@@ -18,13 +22,12 @@ jobs:
           node-version-file: .node-version
       - name: Install pinned pnpm
         run: npm install --global pnpm@10.34.10
-      - name: Generate initial lockfile for review
-        if: hashFiles('pnpm-lock.yaml') == ''
-        run: |
-          pnpm install --lockfile-only
-          echo LOCKFILE_BEGIN
-          cat pnpm-lock.yaml
-          echo LOCKFILE_END
-      - name: Validate existing frozen lockfile
-        if: hashFiles('pnpm-lock.yaml') != ''
+      - name: Install from frozen lockfile
         run: pnpm install --frozen-lockfile
+      - name: Inspect workspace and Turbo
+        run: |
+          pnpm --version
+          pnpm list -r --depth -1
+          pnpm exec turbo --version
+      - name: Confirm lockfile unchanged
+        run: git diff --exit-code -- pnpm-lock.yaml

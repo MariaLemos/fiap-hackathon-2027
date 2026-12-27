@@ -4,7 +4,7 @@ Projeto acadêmico da Pós Tech Front-end Engineering — Fase 5. Nome provisór
 
 ## Estado da fundação
 
-B01 em execução. Este primeiro checkpoint estabelece a estrutura do workspace e preserva as decisões; Web/Mobile executáveis, lockfile, testes e CI integral ainda precisam de implementação e validação. Não há deploy ou release.
+B01 em execução. Este primeiro checkpoint estabelece a estrutura do workspace e preserva as decisões; A instalação base usa um lockfile gerado em runner GitHub Actions; Web/Mobile executáveis, testes e CI integral ainda precisam de implementação e validação. Não há deploy ou release.
 
 ## Estrutura
 
@@ -25,4 +25,4 @@ B01 em execução. Este primeiro checkpoint estabelece a estrutura do workspace 
 python3 docs/architecture/verificar_documentacao_hackathon.py --root docs/architecture --self-test
 ```
 
-O verificador é obrigatório e não pode ser substituído por regeneração automática de hashes. Após a fundação completa, a instalação usará pnpm com lockfile único e congelado. Não usar dados reais ou credenciais; nenhum serviço pago está autorizado.
+O verificador é obrigatório e não pode ser substituído por regeneração automática de hashes. Para instalar a estrutura atual, use Node 22.24.0 e pnpm 10.34.10: `pnpm install --frozen-lockfile`. O lockfile é único e versionado. Não usar dados reais ou credenciais; nenhum serviço pago está autorizado.
