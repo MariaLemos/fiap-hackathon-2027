@@ -8,3 +8,7 @@ Direção CresceDia B00 (pacote final SHA-256 e7ca19682114620a82916941171ccf85f8
 - A rota /foundation preserva o smoke técnico B01. O smoke nativo cobre fluxo B03 e B01.
 - Testes CT/RNTL/E2E: recuperação de erro, carregamento/vazio, links, teclado, detalhe por ID, retorno explícito e axe; Android Maestro real. Evidência de screenshots da aplicação executada.
 - Gate ainda pendente até CI verde e inspeção das capturas. Validação manual com leitor de tela e aparelho físico fica para B19; não afirmar conformidade integral nesta etapa.
+
+## Diagnóstico inicial — dcb64c12
+
+Foundation 52182984386 confirmou instalação, lock, boundaries, lint, Expo, RNTL e pgTAP; TS2322 rejeitou família literal. Android 52182984401 gerou e executou APK; logo/título na árvore, mas screenshot 320×640 mostrou título sem texto aparente e bounding box 492px, link fora da árvore. Tamagui v3 usa lineHeight numérico como razão; 36 e 24 geraram altura excessiva. Corrigido com família Manrope configurada como token de fonte e proporções 36/28 e 24/16. Mantidos fluxo/seletores, com scroll explícito para tela compacta e asserção de visibilidade antes do toque. E2E exige medidas reais de título, fontes carregadas e viewport 320×640. Evidências finais ainda pendentes.

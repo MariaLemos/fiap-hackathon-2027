@@ -2,6 +2,14 @@ appId: com.hackathon2027.app
 ---
 - launchApp
 - assertVisible: "Pequenos passos, grandes conquistas"
+- takeScreenshot: "b03-inicio"
+- scrollUntilVisible:
+    element:
+      text: "Área das crianças"
+    direction: DOWN
+    timeout: 10000
+    visibilityPercentage: 90
+- assertVisible: "Área das crianças"
 - tapOn: "Área das crianças"
 - assertVisible: "Meu dia"
 - tapOn: "Ver atividade de exemplo"

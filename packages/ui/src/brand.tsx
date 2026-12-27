@@ -7,13 +7,14 @@ export const brand = {
   coral: '#F59285', lavender: '#F4F0FF', error: '#A5324D', errorSurface: '#FCE7E8',
 } as const;
 
+// Tamagui v3 interprets numeric lineHeight as a ratio, not dp.
 export function BrandText({ children, title = false }: PropsWithChildren<{ title?: boolean }>) {
-  return <Text accessibilityRole={title ? 'header' : undefined} fontFamily="Manrope" fontSize={title ? 28 : 16}
-    lineHeight={title ? 36 : 24} fontWeight={title ? '700' : '400'} color={brand.ink}>{children}</Text>;
+  return <Text accessibilityRole={title ? 'header' : undefined} fontFamily="brand" fontSize={title ? 28 : 16}
+    lineHeight={title ? 36 / 28 : 24 / 16} fontWeight={title ? '700' : '400'} color={brand.ink}>{children}</Text>;
 }
 export function BrandButton({ children, onPress }: PropsWithChildren<{ onPress: () => void }>) {
   return <Button minHeight={48} height="auto" paddingVertical={12} paddingHorizontal={20}
-    backgroundColor={brand.primary} color={brand.surface} fontFamily="Manrope" fontWeight="700"
+    backgroundColor={brand.primary} color={brand.surface} fontFamily="brand" fontWeight="700"
     borderRadius={16} borderWidth={2} borderColor={brand.primary}
     focusStyle={{ borderColor: brand.ink }} pressStyle={{ opacity: 0.85 }} onPress={onPress}>{children}</Button>;
 }

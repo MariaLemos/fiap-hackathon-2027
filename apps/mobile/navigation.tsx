@@ -5,7 +5,7 @@ import type { PropsWithChildren } from 'react';
 
 function RouteLink({ to, label, children }: RouteLinkProps) {
   return <Link href={to as Href} asChild>
-    <Pressable accessibilityRole="link" accessibilityLabel={label} style={({ pressed }) => ({
+    <Pressable accessible accessibilityRole="link" accessibilityLabel={label} testID={`route-${to === '/' ? 'home' : to.slice(1).replaceAll('/', '-')}`} style={({ pressed }) => ({
       minHeight: 48, paddingHorizontal: 16, paddingVertical: 10, borderRadius: 16, borderWidth: 2,
       borderColor: '#5040B0', backgroundColor: '#FFFFFF', opacity: pressed ? 0.8 : 1,
     })}>{children}</Pressable>
