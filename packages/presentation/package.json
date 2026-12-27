@@ -1,0 +1,6 @@
+{
+  "name": "@hackathon/presentation",
+  "version": "0.0.0",
+  "private": true,
+  "description": "Telas, hooks e contratos de navegação compartilhados."
+}
