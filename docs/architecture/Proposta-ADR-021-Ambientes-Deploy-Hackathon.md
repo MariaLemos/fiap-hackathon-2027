@@ -1,6 +1,6 @@
 # Proposta ADR-021 — Ambientes, deploy, agendamento e operação
 
-- **Status:** Proposto — subdecisões de e-mail e estratégia Mobile aprovadas por Maria em 27/12/2026; hospedagem Web, ambientes de backend e agendamento ainda aguardam aprovação. Não é ADR integralmente aceito.
+- **Status:** Proposto — aprovações parciais vigentes: e-mail, estratégia Mobile, hospedagem Web Vercel Hobby e Supabase local/CI + demo remoto Free exclusivo (reafirmados em 27/12/2026). Somente a estratégia de agendamento (mecanismo, horizonte e frequência) aguarda decisão. Não é ADR integralmente aceito.
 - **Data:** 26/12/2026 (America/Sao_Paulo).
 - **Relacionado:** ADR-001/002/003/004/005/007/010/012/013/014/015/016/018/019; ADR-020 aceito em 27/12/2026.
 - **Requisitos:** TC-01–04, PA-01/06, CR-01, CR-08, PA-09, ET-01/02.
@@ -9,7 +9,7 @@
 
 ## Contexto
 
-O Hackathon requer Web e Mobile coerentes, testes/CI/CD, repositório público e vídeo explicativo de até 15 minutos (PDF, páginas 3, 5–6). Não exige APK para download, distribuição pública, publicação em App Store/Play Store, infraestrutura própria, SLA ou provedor específico. Supabase/PostgreSQL foi escolhido como autoridade única. Preservar App Router SSR seletivo, Expo nativo, UI compartilhada, sessão/autorizações, dados sintéticos, recorrência antecipada e controle de release. Prazo 29/01/2027. Objetivo: aplicações funcionais demonstradas, ambiente reproduzível, código público e evidência em vídeo; Web HTTPS de demonstração permanece proposta.
+O Hackathon requer Web e Mobile coerentes, testes/CI/CD, repositório público e vídeo explicativo de até 15 minutos (PDF, páginas 3, 5–6). Não exige APK para download, distribuição pública, publicação em App Store/Play Store, infraestrutura própria, SLA ou provedor específico. Supabase/PostgreSQL foi escolhido como autoridade única. Preservar App Router SSR seletivo, Expo nativo, UI compartilhada, sessão/autorizações, dados sintéticos, recorrência antecipada e controle de release. Prazo 29/01/2027. Objetivo: aplicações funcionais demonstradas, ambiente reproduzível, código público e evidência em vídeo; Web HTTPS acadêmica no Vercel Hobby está aprovada, condicionada à elegibilidade gratuita e ao gate de release.
 
 ## Critérios antes da comparação
 
@@ -31,7 +31,7 @@ O Hackathon requer Web e Mobile coerentes, testes/CI/CD, repositório público e
 | Manutenção/diagnóstico | Logs, versões e deploy gerenciado; dependência do fornecedor | Logs/deploy gerenciado + adapter | Mais responsabilidade por runtime, TLS/renovação, reverse proxy e monitoramento |
 | Esforço inicial estimado Web (configuração, integração, smoke; exclui app) | 2–4 h | 3–6 h | 5–10 h |
 
-Vercel e Netlify são alternativas tecnicamente viáveis; não há evidência de incompatibilidade geral do Netlify. A vantagem do Vercel é reduzir ajustes de integração Next e monorepo, considerando entrega acadêmica. Container é portátil e adequado se já houver infra confiável; não se justifica mantê-lo sem necessidade. A estimativa não é benchmark e não é motivo isolado para eliminar uma alternativa.
+Vercel e Netlify são alternativas tecnicamente viáveis; não há evidência de incompatibilidade geral do Netlify. A vantagem do Vercel é reduzir ajustes de integração Next e monorepo, considerando entrega acadêmica. Container é portátil e adequado se já houver infra confiável; não se justifica mantê-lo sem necessidade. A estimativa não é benchmark e não é motivo isolado para eliminar uma alternativa. **Decisão vigente, reafirmada por Maria em 27/12/2026 às 14h39 BRT:** Vercel Hobby para uso acadêmico não comercial, Next.js App Router/SSR com HTTPS e URL padrão, sem domínio pago obrigatório, via CLI externa e sem publicação automática. Confirmar elegibilidade e quota Free; sem cartão, trial pago, upgrade ou cobrança de excedente; se inviável, apresentar alternativa gratuita antes de alterar a decisão.
 
 ### Estratégia de validação Mobile — aprovada em 27/12/2026
 
@@ -72,7 +72,7 @@ O anúncio de 19/11/2026 sobre a expansão progressiva da verificação Android 
 | Local + dois projetos remotos (staging e demo) | Testar migrations e e-mails, preview remoto e builds móveis sem atingir demo | Mais configuração, limites/quota/pausa; precisa 2 projetos livres de outras utilizações |
 | Supabase self-hosted completo | Controle da infra e serviços | Esforço de autenticação, TLS, manutenção, backups e disponibilidade; incompatível com foco de redução de trabalho |
  
-Escolher local + demo remoto inicialmente (staging remoto opcional se conta tiver quota e benefício). A documentação indica 2 projetos Free ativos por owner/admin elegível, mas não sabemos quotas existentes da conta. Não criar/remover projetos de outros trabalhos. Free pausa por baixa atividade em período de 7 dias; não tentar contornar com tráfego artificial. Testar/restaurar antecipadamente antes da apresentação, não prometer uptime. Branching de preview por PR gerenciado exige Pro e não é obrigatório.
+**Decisão vigente, reafirmada por Maria em 27/12/2026 às 14h39 BRT:** Supabase local para dev/CI e um único projeto remoto Free exclusivo de demo, somente se houver vaga gratuita. Não provisionar staging remoto adicional sem nova justificativa e autorização. A documentação indica 2 projetos Free ativos por owner/admin elegível, mas não sabemos quotas existentes da conta. Não criar/remover projetos de outros trabalhos. Free pausa por baixa atividade em período de 7 dias; não tentar contornar com tráfego artificial. Testar/restaurar antecipadamente antes da apresentação, não prometer uptime. Branching de preview por PR gerenciado exige Pro e não é obrigatório.
 
 ### Agendamento de ocorrências
 
@@ -108,7 +108,7 @@ Supabase Auth padrão tem serviço de teste, somente envia a endereços de membr
 
 ## Decisão proposta
 
-**Proposta ainda pendente:** Vercel para Web; Supabase local para dev/CI e Supabase remoto exclusivo para demo; cron no PostgreSQL (Supabase Cron). **Subdecisões aprovadas:** estratégia mobile sem distribuição pública, com execução/testes e demonstração em vídeo; Brevo Free e mecanismos de envio. GitHub Actions orquestra validação e release controlado conforme ADR-020 já aceito. Sem produção real, sem hospedagem do backend no Next. Usar exclusivamente planos gratuitos elegíveis, sem ativar cobrança por excedente ou upgrade; conferir quotas e condições antes da configuração. Se a opção não for gratuita no cenário real, avaliar alternativa gratuita. A única despesa que Maria admite considerar é até um domínio próprio opcional após aprovar nome/preço; não houve autorização de compra.
+**Proposta ainda pendente:** mecanismo de agendamento (Supabase Cron/pg_cron como alternativa recomendada), frequência, horizonte e política de fuso/lacunas; o ADR-013 mantém geração antecipada/janela móvel/snapshots. **Subdecisões aprovadas:** Vercel Hobby acadêmico para Web e Supabase local dev/CI + remoto Free exclusivo de demo, conforme reafirmação de Maria; estratégia mobile sem distribuição pública, com execução/testes e demonstração em vídeo; Brevo Free e mecanismos de envio. Nenhuma configuração ou provisionamento executado. GitHub Actions orquestra validação e release controlado conforme ADR-020 já aceito. Sem produção real, sem hospedagem do backend no Next. Usar exclusivamente planos gratuitos elegíveis, sem ativar cobrança por excedente ou upgrade; conferir quotas e condições antes da configuração. Se a opção não for gratuita no cenário real, avaliar alternativa gratuita. A única despesa que Maria admite considerar é até um domínio próprio opcional após aprovar nome/preço; não houve autorização de compra.
 
 ### Matriz de ambientes
 
@@ -116,8 +116,8 @@ Supabase Auth padrão tem serviço de teste, somente envia a endereços de membr
 |---|---|---|---|---|
 | Dev | Next dev | Expo dev | Supabase local CLI | Seeds fictícios; e-mail local; sem credencial demo |
 | CI efêmero por job/isolado | build e servidor teste em runner | RNTL e APK/Metro de teste + emulador Maestro | Supabase local isolado no runner | Banco descartável; service role local apenas em fixture servidor; sem e-mail real |
-| Staging remoto (opcional) | preview confiável | execução/teste Mobile com configuração staging, se necessário | projeto Supabase distinto se quota | Seeds e contas de teste, segredo apenas release/staging |
-| Demo (entrega) | Vercel produção acadêmica HTTPS (proposto) | execução Mobile em emulador/aparelho físico para evidência em vídeo; sem distribuição pública | Supabase remoto exclusivo do projeto | Dados fictícios, RLS/Auth, usuários de demonstração autorizados, credenciais nunca no Git ou vídeo |
+| Staging remoto (alternativa, não autorizado no escopo inicial) | preview confiável | execução/teste Mobile com configuração staging, se necessário | projeto Supabase distinto se quota e aprovação | Seeds e contas de teste, segredo apenas release/staging |
+| Demo (entrega) | Vercel Hobby acadêmico HTTPS (aprovado, após gate) | execução Mobile em emulador/aparelho físico para evidência em vídeo; sem distribuição pública | Supabase Free remoto exclusivo do projeto (se houver vaga) | Dados fictícios, RLS/Auth, usuários de demonstração autorizados, credenciais nunca no Git ou vídeo |
 
 Não conectar PRs de fork a staging/demo. Se utilizar somente um remoto, não publicar previews que escrevam no demo: CI local prova comportamento; releases confiáveis são os únicos com acesso de deploy. Nenhum dado real de criança/adulto necessário ao domínio; contas de teste de e-mail controladas. Não abrir cadastro ilimitado sem limites/abuse prevention e análise de privacidade, mas preservar fluxo obrigatório de responsável e convite para demonstração.
 
@@ -136,7 +136,7 @@ Não conectar PRs de fork a staging/demo. Se utilizar somente um remoto, não pu
 3. Vercel: usar pipeline CLI externo controlado (build e deploy), desativar Git integration auto deploy (git.deploymentEnabled false) ou não conectar Git auto; validar configuração precisa no projeto. Assim não há promoção automática antes do gate. Build antes de upload pode precisar variáveis do demo; somente confiável. Não presumir recurso de Deployment Checks em determinado plano; pipeline externo garante ordem.
 4. Mobile: validar o mesmo SHA por testes Android do CI e smoke funcional de demonstração em emulador/aparelho físico. Usar build de teste/Metro conforme necessidade; APK de distribuição e EAS Build são opcionais e não gates de entrega. Não publicar APK nem em loja sem nova aprovação.
 5. Smoke de demo com usuários sintéticos e teste de funcionalidade crítico pós-release; se falhar, bloquear anúncio como entrega. Web versão anterior pode voltar se compatível; DB não reverter destrutivamente/automaticamente, criar correção forward e restaurar somente com autorização e backup validado. Preservar compatibilidade do app Mobile com o backend da demonstração.
-6. Registrar versão/commit, URL de demo Web quando aprovada, instruções de execução Mobile, critérios e evidências em README. Link final e vídeo <=15 min, GitHub público, formato .docx/.txt ou zip conforme PDF; não colocar .env/README solto na plataforma. A publicação/entrega acadêmica será conferida por Maria ou usuário autorizado.
+6. Registrar versão/commit, URL de demo Web após provisionamento e gate autorizados, instruções de execução Mobile, critérios e evidências em README. Link final e vídeo <=15 min, GitHub público, formato .docx/.txt ou zip conforme PDF; não colocar .env/README solto na plataforma. A publicação/entrega acadêmica será conferida por Maria ou usuário autorizado.
 
 ### Agendamento operacional proposto
 
@@ -147,34 +147,34 @@ Não conectar PRs de fork a staging/demo. Se utilizar somente um remoto, não pu
 
 ## Justificativa
 
-É uma arquitetura simples de operação, sem servidor próprio, com tooling documentado para monorepo. O backend/autorizações permanecem no Supabase, Web e Mobile compartilham o domínio. CI usa banco local descartável, um projeto remoto de demonstração evita custo de múltiplos ambientes; staging só se necessário e viável. Agendamento no banco reduz dependência de Web/segredo de chamada; A execução e a evidência em vídeo demonstram o app Mobile sem distribuição pública ou submissão a loja. Restrições do Free tier, e-mail, autenticidade dos tokens e disponibilidade não serão escondidas.
+É uma arquitetura simples de operação, sem servidor próprio, com tooling documentado para monorepo. O backend/autorizações permanecem no Supabase, Web e Mobile compartilham o domínio. CI usa banco local descartável, um projeto remoto de demonstração evita custo de múltiplos ambientes; staging adicional só se justificado e aprovado. A alternativa de agendamento no banco reduziria dependência de Web/segredo de chamada; a execução e a evidência em vídeo demonstram o app Mobile sem distribuição pública ou submissão a loja. Restrições do Free tier, e-mail, autenticidade dos tokens e disponibilidade não serão escondidas.
 
 ## Consequências
 
-- Positivas: deploy determinístico controlado, URL HTTPS Web (proposta) + código Mobile reproduzível e vídeo, separação de dados, cron centralizado, pipeline auditável.
+- Positivas: deploy determinístico controlado, URL HTTPS Web no Vercel Hobby aprovado + código Mobile reproduzível e vídeo, separação de dados, potencial cron centralizado (pendente), pipeline auditável.
 - Negativas: projeto Free pode pausar; integração de execução Android e validação física a verificar; SMTP exige conta/remetente autorizados; usuários anônimos exigem proteção. A configuração não foi executada, não houve teste de disponibilidade, compatibilidade ou custo da conta.
 
 ## Verificação antes do aceite de implementação
 
-- Web acessível HTTPS quando a opção de hospedagem for aprovada; uma tela renderizada com shell Next e Tamagui, sessão e cache corretos. Mobile executa em emulador e aparelho físico com o mesmo backend de demo, autenticação/isolamento e fluxo crítico verificados. APK de distribuição, download público e cadastro de loja não integram o aceite.
+- Web acessível HTTPS no Vercel Hobby, após checagem de elegibilidade, provisionamento autorizado e gates; uma tela renderizada com shell Next e Tamagui, sessão e cache corretos. Mobile executa em emulador e aparelho físico com o mesmo backend de demo, autenticação/isolamento e fluxo crítico verificados. APK de distribuição, download público e cadastro de loja não integram o aceite.
 - CI não pode resetar ou gravar no demo, keys públicas nunca autorizam acesso a família errada; acesso revogado falha inclusive payload Realtime; branch indevida não publica.
 - Duas contas de adulto verificadas, criar família, convite para e-mail não membro do projeto, parear criança, revogar dispositivo; não depender de e-mail default restrito.
-- Cron roda e reexecuta sem duplicação; janela cobre hoje e futuros; falha e recuperação testadas no ambiente isolado; confirmar estado Free 1–2 dias antes da demo.
+- Após aprovação do mecanismo e parâmetros de agendamento: Cron roda e reexecuta sem duplicação; janela cobre hoje e futuros; falha e recuperação testadas no ambiente isolado; confirmar estado Free 1–2 dias antes da demo.
 - Release registra SHA e smoke, ausência de segredos, instruções de execução Mobile e doc de entrega. Nenhuma promessa de 100% conformidade ou SLA.
 - Estimativa anterior de implantação/operação 7–12 h precisa ser recalibrada após a fundação; distribuição pública deixa de ser atividade prevista, mas validação Android continua. Não somar duas vezes se já contabilizado no backlog.
 
 ## Impacto documental caso aprovado
 
-Complementar ADR-001/002/003/004/007/012/013/015/019, modelo (cron, tokens/TTL se aprovados e política de env) e índice/registro. Criar ADR-021 integralmente aceito somente após aprovação de todas as partes, com dependência do ADR-020 já aceito; executar revisão cruzada e gate. Subdecisões de e-mail e estratégia Mobile aprovadas por Maria em 27/12/2026, registradas no índice/registro e nos complementos efetivamente impactados. Hospedagem Web, ambientes e cron ainda não aprovados. Não há implementação concluída por este registro.
+Criar ADR-021 integralmente aceito somente após aprovação de todas as partes, com dependência do ADR-020 já aceito; executar revisão cruzada e gate. Subdecisões de e-mail e estratégia Mobile aprovadas por Maria em 27/12/2026, e escolha de Vercel Hobby e Supabase local/CI + demo Free reafirmada em 27/12 às 14h39 BRT e esclarecida em 14h40 como decisão já tomada, registradas no índice/registro. Complemento Mobile já existente no ADR-003; não alterar ADRs aceitos sem impacto concreto ou promover cron, frequência, horizonte e fuso/lacunas. O modelo continua proposto e ajustes físicos futuros requerem revisão semântica e gate. Não há implementação concluída por este registro.
 
 ## Referências consultadas em 26/12/2026
 
 - Vercel monorepo/Turbo: https://vercel.com/docs/monorepos ; https://vercel.com/docs/monorepos/turborepo ; https://vercel.com/legal/terms
-- Vercel pipeline externo: https://vercel.com/docs/git/external-pipelines ; https://vercel.com/docs/project-configuration/git-configuration
+- Vercel pipeline externo: https://vercel.com/docs/git/external-pipelines ; https://vercel.com/docs/project-configuration/git-configuration ; https://vercel.com/docs/plans/hobby ; https://vercel.com/docs/frameworks/full-stack/nextjs
 - Netlify frameworks/monorepo/credit: https://docs.netlify.com/build/frameworks/overview/ ; https://docs.netlify.com/build/configure-builds/overview/ ; https://docs.netlify.com/manage/billing/billing-for-credit-based-plans/credit-based-pricing-plans/
 - Next self-hosting e env: https://nextjs.org/docs/app/guides/self-hosting ; https://nextjs.org/docs/app/guides/environment-variables
 - Expo EAS: https://docs.expo.dev/build-reference/apk/ ; https://docs.expo.dev/build/eas-json/ ; https://docs.expo.dev/build-reference/build-with-monorepos/ ; https://docs.expo.dev/guides/environment-variables/ ; https://expo.dev/pricing
-- Supabase ambientes/CLI: https://supabase.com/docs/guides/local-development ; https://supabase.com/docs/guides/deployment/managing-environments ; https://supabase.com/docs/guides/deployment ; https://supabase.com/docs/guides/platform/free-project-pausing ; https://supabase.com/docs/guides/platform/billing-on-supabase ; https://supabase.com/docs/guides/platform/backups
+- Supabase ambientes/CLI: https://supabase.com/docs/guides/local-development ; https://supabase.com/docs/guides/deployment/managing-environments ; https://supabase.com/docs/guides/deployment ; https://supabase.com/docs/guides/platform/free-project-pausing ; https://supabase.com/docs/guides/platform/billing-on-supabase ; https://supabase.com/docs/guides/platform/backups ; https://supabase.com/docs/guides/platform/cost-control ; https://supabase.com/pricing
 - Supabase Cron: https://supabase.com/docs/guides/cron
 - Auth: https://supabase.com/docs/guides/auth/auth-smtp ; https://supabase.com/docs/guides/auth/auth-anonymous ; https://supabase.com/docs/guides/auth/testing-auth-flows ; https://supabase.com/docs/guides/auth/rate-limits
 - Provedores SMTP (condicionais): https://resend.com/pricing ; https://resend.com/changelog/three-domains-on-the-free-tier ; https://help.brevo.com/hc/en-us/articles/208589409-About-Brevo-s-pricing-plans

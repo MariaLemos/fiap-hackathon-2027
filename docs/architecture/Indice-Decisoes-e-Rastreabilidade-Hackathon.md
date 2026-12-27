@@ -1,10 +1,10 @@
 # Índice vigente e rastreabilidade — Hackathon FIAP
 
-**Revisão documental:** 27/12/2026 (America/Sao_Paulo). **Entrega:** 29/01/2027. **Escopo:** ADR-001 a ADR-020, modelo e diretriz. Não há build/migrations/suítes do produto executados.
+**Revisão documental:** 27/12/2026 (America/Sao_Paulo). **Entrega:** 29/01/2027. **Escopo:** ADR-001 a ADR-020, modelo e diretriz; aprovações parciais da proposta ADR-021 registradas abaixo. Não há build/migrations/suítes integrais do produto validados por este índice.
 
 O PDF oficial (POSTECH - FRNT - Hackathon - Fase 5.pdf, pp. 3–6) é a fonte dos requisitos acadêmicos. ADRs aceitos são autoridade das escolhas. O modelo é especificação proposta, não uma garantia executada. Este índice aponta para a decisão vigente, não cria novas escolhas.
 
-**Restrição transversal de orçamento — confirmada por Maria em 27/12/2026:** não contratar serviços, assinaturas, planos pagos, excedentes ou publicação paga. Usar opções gratuitas. A única despesa que pode ser considerada é até um domínio próprio opcional, após definição do branding e aprovação de nome/preço. Não constitui autorização de compra. A subdecisão de e-mail foi aprovada; demais provedores de infraestrutura ainda aguardam aprovação.
+**Restrição transversal de orçamento — confirmada por Maria em 27/12/2026:** não contratar serviços, assinaturas, planos pagos, excedentes ou publicação paga. Usar opções gratuitas. A única despesa que pode ser considerada é até um domínio próprio opcional, após definição do branding e aprovação de nome/preço. Não constitui autorização de compra. Brevo Free, Vercel Hobby acadêmico e Supabase local dev/CI + um projeto remoto Free exclusivo de demo estão aprovados; escolha de Web/ambientes reafirmada por Maria em 27/12/2026 às 14h39 BRT. Confirmar elegibilidade/vaga e gates; não alterar outros projetos nem ativar plano pago/trial/cartão/auto-deploy. Agendamento permanece proposta.
 
 ## Decisões vigentes
 
@@ -39,7 +39,7 @@ O PDF oficial (POSTECH - FRNT - Hackathon - Fase 5.pdf, pp. 3–6) é a fonte do
 - ADR-009/014: histórico autoritativo com carteira materializada; habilidades/conquistas não são saldo.
 - ADR-012/019: conteúdo protegido de notificações, sincronização Realtime observável além de troca de sessão.
 - ADR-015/017: Query remoto, Zustand transitório, RHF formulário, React local; sem duplicação de dados.
-- ADR-004/019/020: testes E2E/externos e gate documental sem cache; PR/main verificados por GitHub Actions e release somente após autorização explícita; implementar workflow e escolher provedores de deploy ainda pendentes.
+- ADR-004/019/020: testes E2E/externos e gate documental sem cache; PR/main verificados por GitHub Actions e release somente após autorização explícita; implementar e validar workflow e deploy controlado ainda pendentes; provedores Web/ambientes já escolhidos.
 
 ## Requisitos obrigatórios — rastreabilidade
 
@@ -88,10 +88,10 @@ Cada status descreve planejamento, não implementação concluída. A coluna de 
 
 ## Pendências explícitas
 
-- **Decisão arquitetural em aberto:** ambientes, hospedagem Web e agendamento (proposta ADR-021, aprovação parcial; avaliação restrita a opções gratuitas e domínio único opcional). **Subdecisões aprovadas em 27/12/2026:** (1) Brevo Free, SMTP no Supabase Auth e API REST HTTPS via Edge Functions para convites/e-mails próprios, atrás de adaptador; configuração, ativação transacional e entrega real pendentes; sem domínio obrigatório. (2) Estratégia Mobile: executar/validar em emulador e aparelho físico, manter testes Maestro/GitHub Actions, comprovar execução no vídeo e entregar código público; distribuição pública, publicação em lojas e registro de distribuição fora do escopo; EAS Build e APK de distribuição opcionais. CI/CD aprovado no ADR-020, pipeline ainda não implementado. Nenhuma atividade de implementação é considerada concluída pelo registro.
+- **Decisão arquitetural em aberto:** agendamento (proposta ADR-021, aprovação parcial; Supabase Cron, frequência, horizonte e política de fuso/lacunas ainda propostos). **Subdecisões aprovadas em 27/12/2026:** (1) Brevo Free, SMTP no Supabase Auth e API REST HTTPS via Edge Functions para convites/e-mails próprios, atrás de adaptador; configuração, ativação transacional e entrega real pendentes; sem domínio obrigatório. (2) Estratégia Mobile: executar/validar em emulador e aparelho físico, manter testes Maestro/GitHub Actions, comprovar execução no vídeo e entregar código público; distribuição pública, publicação em lojas e registro de distribuição fora do escopo; EAS Build e APK de distribuição opcionais. (3) Vercel Hobby acadêmico não comercial para HTTPS Web, CLI externa e sem auto-deploy; (4) Supabase local dev/CI isolado e um único projeto remoto Free exclusivo de demo se houver vaga, sem alterar outros projetos. Web e ambientes reafirmados às 14h39 BRT por Maria como decisões já tomadas. Confirmar elegibilidade gratuita e gates; sem plano pago/trial/cartão ou domínio pago obrigatório. CI/CD aprovado no ADR-020; pipeline integral ainda pendente. Nenhuma atividade de provisionamento ou implementação é considerada concluída pelo registro.
 - **Detalhamento de implementação:** fixar versões compatíveis durante a fundação normal; validar Tamagui, Next/Expo, Cypress e pnpm, sem spike separado. Definir organização física final de apresentação; portas e contratos RPC; TTL/limites de pareamento e configuração de e-mail.
 - **Modelo:** mecanismo físico de idempotência de sugestão direta/pedido correspondente, semântica/persistência do temporizador; horizonte (30 dias inicial sugerido), frequência, recuperação, mudança de fuso; política de lote/retorno, constraints/indexes, catálogo visual, marcos e bônus, vigência escolar e política de nova criação após arquivamento. Não presumir implementação nem retirar diferencial aprovado.
-- **Entrega:** backlog priorizado com aceite e esforço já disponível, incluindo branding (B00, decisão de produto pendente). Deploy, validação real em ambas plataformas, repositório público e vídeo/links permanecem pendentes. Prazo condicionado à capacidade e validação de implementação.
+- **Entrega:** backlog priorizado com aceite e esforço já disponível, incluindo branding (B00, CresceDia, logo dos três brilhos e Manrope aprovados; pacote B00 validado e disponível na Library, integração B03 condicionada a B01). Deploy, validação real em ambas plataformas, repositório público e vídeo/links permanecem pendentes. Prazo condicionado à capacidade e validação de implementação.
 
 ## Controle de mudanças e regularização
 
@@ -103,5 +103,7 @@ Cada status descreve planejamento, não implementação concluída. A coluna de 
 **Histórico:** revisão autorizada em 26/12/2026 após auditoria. Foram complementados ADR-001, ADR-002, ADR-003, ADR-004, ADR-006, ADR-007, ADR-008, ADR-009, ADR-010, ADR-011, ADR-012, ADR-013, ADR-014, ADR-015, ADR-019; ADR-005, ADR-016, ADR-017 e ADR-018 foram revisados sem edição. Modelo e diretriz atualizados; escolhas aprovadas preservadas. A revisão registra o estado documental, não resultado dos testes do aplicativo.
 
 **Revisão de 27/12/2026:** Maria aprovou ADR-020 (GitHub Actions e release controlado); complementados ADR-004, ADR-019 e diretriz; incluído requisito TC-04 no planejamento aceito e reforçado gate. Nenhuma alteração funcional/de modelo. Hospedagem Web, ambientes de backend e agendamento ainda pendentes. Em complemento, e-mail e estratégia Mobile receberam aprovação parcial na proposta ADR-021; EAS Build é opcional, distribuição pública fora do escopo.
+
+**Atualização posterior da revisão de 27/12/2026 (14h39–14h51 BRT):** a frase histórica acima sobre hospedagem e ambientes pendentes reflete o estado daquela aprovação, e não o estado vigente. Maria reafirmou Vercel Hobby e Supabase local/CI + demo remoto Free exclusivo; cron continua proposta. CresceDia, logotipo dos três brilhos e Manrope aprovados; pacote B00 validado (32 ativos, 57 contrastes), integração em B03 após B01. ADR-003/020 v2 e suas decisões Mobile/CI são preservadas. Nenhum provisionamento e nenhum release automático foram autorizados; gates e autorização de release continuam exigidos.
 
 **Procedimento:** revisar impacto e diff, atualizar documentos e registro juntos, rodar `python3 verificar_documentacao_hackathon.py --root . --self-test`, publicar as versões e confirmar o salvamento. Se houver falha ou dúvida, não fechar. O verificador detecta alterações não revisadas, mas não substitui a revisão semântica.
