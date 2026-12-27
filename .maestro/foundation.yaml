@@ -1,0 +1,8 @@
+appId: com.hackathon2027.app
+---
+- launchApp:
+    clearState: true
+- assertVisible: "Hackathon 2027"
+- assertVisible: "Aguardando interação."
+- tapOn: "Testar interação"
+- assertVisible: "Interação confirmada."

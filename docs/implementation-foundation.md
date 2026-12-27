@@ -41,3 +41,12 @@
 
 - `pnpm check:boundaries`: verifica a direção de dependências prevista no ADR-006 em manifests de runtime e fontes TS/JS pela AST TypeScript (incluindo import/export de tipo, reexport, import dinâmico literal e require). Não é uma prova de ausência de dependências transitivas: adicionar revisão de dependências e limites internos ao expandir os módulos.
 - `pnpm test:boundaries`: testes positivos/negativos do gate estrutural em Node, inclusive fontes e manifests atuais; não substitui a suíte Jest/RNTL/Cypress prevista no ADR-019. Ambos executam no workflow foundation sem acrescentar dependência ao lockfile.
+
+## Infraestrutura B01 ampliada (em validação)
+
+- ESLint 9.39.5 e typescript-eslint 8.77.0; Jest 29.7.0 com os casos positivos/negativos de direção de dependências. Jest-expo 58.0.18/RNTL 14.1.1 montam UI real com provider e testam interação; não confundem renderização de teste com dispositivo nativo.
+- Cypress 15.21.2, CT sobre a tela compartilhada e mudança de tema, E2E sobre servidor Next construído, axe sobre a página real. Não há Cypress Cloud.
+- Supabase CLI 3.8.0 somente local e efêmero; teste pgTAP transacional com duas identidades sintéticas e anon, sem tabela de produto/migrations reais. B02 adicionará schema, seeds, autorização e concorrência do produto.
+- Android: ID interno com.hackathon2027.app, prebuild e assemble APK para execução no emulador do runner com Maestro 2.14.0 (checksum da distribuição verificado). O APK de teste não é distribuição pública. Nenhum serviço de cloud EAS contratado.
+- Gate agregado ci-required avalia docs, workspace, native-unit e database com todos os resultados; falha em dependência ausente, cancelada, falha, skip ou estado inesperado. O workflow Android separado constitui evidência adicional obrigatória para fechar B01; o ADR-020 mantém execução Android por release/mudanças relevantes depois da fundação.
+- Não declarar aprovação destes gates até conferir os runs do SHA correspondente. Proteção main deve exigir ci-required e PR; não exigir reviewer externo. A API de leitura de branch protection respondeu 403 pela integração, logo configuração efetiva ainda não confirmada.

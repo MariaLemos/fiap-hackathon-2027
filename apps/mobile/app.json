@@ -10,6 +10,9 @@
     "platforms": [
       "android",
       "ios"
-    ]
+    ],
+    "android": {
+      "package": "com.hackathon2027.app"
+    }
   }
 }

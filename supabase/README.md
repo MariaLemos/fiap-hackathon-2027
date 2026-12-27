@@ -1,2 +1,3 @@
 # Supabase
-Migrations, Edge Functions e testes do ambiente local serão adicionados em B02. Não provisionar ambiente remoto, cron ou serviços de deploy sem aprovar ADR-021.
+
+A fundação usa CLI 3.8.0 e uma pilha local efêmera de CI. Não vincular nem usar credenciais/URLs de demonstração no job. O teste `supabase/tests/database/foundation_test.sql` valida o harness de pgTAP com dados fictícios, isolamento entre duas identidades e anon em transação com rollback, sem tabela permanente do produto. B02 adicionará configuração versionada, migrations, Edge Functions, seeds e testes reais do domínio. Vercel Hobby e Supabase Free exclusivo de demo estão aprovados condicionalmente à elegibilidade e vaga; cron pendente. Nenhum projeto remoto foi criado nesta fundação.
