@@ -11,19 +11,8 @@
         {
           "android": {
             "fonts": [
-              {
-                "fontFamily": "Manrope",
-                "fontDefinitions": [
-                  {
-                    "path": "../../packages/ui/assets/fonts/Manrope_400Regular.ttf",
-                    "weight": 400
-                  },
-                  {
-                    "path": "../../packages/ui/assets/fonts/Manrope_700Bold.ttf",
-                    "weight": 700
-                  }
-                ]
-              }
+              "../../packages/ui/assets/fonts/Manrope_400Regular.ttf",
+              "../../packages/ui/assets/fonts/Manrope_700Bold.ttf"
             ]
           },
           "ios": {
