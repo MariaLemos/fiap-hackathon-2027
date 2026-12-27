@@ -1,4 +1,4 @@
-name: Foundation dependencies
+name: Foundation validation
 
 on:
   pull_request:
@@ -8,11 +8,16 @@ on:
 permissions:
   contents: read
 
+env:
+  CI: '1'
+  NEXT_TELEMETRY_DISABLED: '1'
+  EXPO_NO_TELEMETRY: '1'
+
 jobs:
   workspace:
     name: workspace-install
     runs-on: ubuntu-latest
-    timeout-minutes: 10
+    timeout-minutes: 20
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -31,3 +36,23 @@ jobs:
           pnpm exec turbo --version
       - name: Confirm lockfile unchanged
         run: git diff --exit-code -- pnpm-lock.yaml
+      - name: Check Expo SDK compatibility
+        run: pnpm --filter @hackathon/mobile check:expo
+      - name: Typecheck real applications and shared packages
+        run: pnpm typecheck
+      - name: Build Next.js and export Android JavaScript bundle
+        run: pnpm build
+      - name: Smoke Web production server
+        run: |
+          pnpm --filter @hackathon/web start --hostname 127.0.0.1 --port 3000 > /tmp/hackathon-web.log 2>&1 &
+          server_pid=$!
+          trap 'kill "$server_pid" 2>/dev/null || true; cat /tmp/hackathon-web.log' EXIT
+          for attempt in $(seq 1 30); do
+            if curl --fail --silent http://127.0.0.1:3000/ -o /tmp/hackathon-page.html; then
+              grep -F 'Hackathon 2027' /tmp/hackathon-page.html
+              grep -F 'Aguardando interação.' /tmp/hackathon-page.html
+              exit 0
+            fi
+            sleep 1
+          done
+          exit 1

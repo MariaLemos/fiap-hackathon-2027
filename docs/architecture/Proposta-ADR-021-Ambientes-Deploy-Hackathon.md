@@ -1,6 +1,6 @@
 # Proposta ADR-021 — Ambientes, deploy, agendamento e operação
 
-- **Status:** Proposto — subdecisão de e-mail aprovada em 27/12/2026; Web, distribuição Mobile, ambientes e agendamento ainda aguardam aprovação. Não é ADR integralmente aceito.
+- **Status:** Proposto — subdecisões de e-mail e estratégia Mobile aprovadas por Maria em 27/12/2026; hospedagem Web, ambientes de backend e agendamento ainda aguardam aprovação. Não é ADR integralmente aceito.
 - **Data:** 26/12/2026 (America/Sao_Paulo).
 - **Relacionado:** ADR-001/002/003/004/005/007/010/012/013/014/015/016/018/019; ADR-020 aceito em 27/12/2026.
 - **Requisitos:** TC-01–04, PA-01/06, CR-01, CR-08, PA-09, ET-01/02.
@@ -9,7 +9,7 @@
 
 ## Contexto
 
-O Hackathon requer Web e Mobile coerentes, artefatos verificáveis e repositório público. Não exige publicação na App Store/Play Store, um provedor em particular, infraestrutura própria ou SLA de produção. Supabase/PostgreSQL foi escolhido como autoridade única. Precisamos preservar App Router SSR seletivo, Expo nativo, UI compartilhada, sessão/autorizações, dados sintéticos, recorrência antecipada e controle de release. Prazo 29/01/2027. Objetivo inicial: uma demonstração acadêmica em HTTPS, APK Android instalável e ambiente reproduzível; o artefato/vídeo não exclui o código público exigido.
+O Hackathon requer Web e Mobile coerentes, testes/CI/CD, repositório público e vídeo explicativo de até 15 minutos (PDF, páginas 3, 5–6). Não exige APK para download, distribuição pública, publicação em App Store/Play Store, infraestrutura própria, SLA ou provedor específico. Supabase/PostgreSQL foi escolhido como autoridade única. Preservar App Router SSR seletivo, Expo nativo, UI compartilhada, sessão/autorizações, dados sintéticos, recorrência antecipada e controle de release. Prazo 29/01/2027. Objetivo: aplicações funcionais demonstradas, ambiente reproduzível, código público e evidência em vídeo; Web HTTPS de demonstração permanece proposta.
 
 ## Critérios antes da comparação
 
@@ -33,9 +33,17 @@ O Hackathon requer Web e Mobile coerentes, artefatos verificáveis e repositóri
 
 Vercel e Netlify são alternativas tecnicamente viáveis; não há evidência de incompatibilidade geral do Netlify. A vantagem do Vercel é reduzir ajustes de integração Next e monorepo, considerando entrega acadêmica. Container é portátil e adequado se já houver infra confiável; não se justifica mantê-lo sem necessidade. A estimativa não é benchmark e não é motivo isolado para eliminar uma alternativa.
 
-### Distribuição Mobile — avaliação revisada em 27/12/2026 (PENDENTE)
+### Estratégia de validação Mobile — aprovada em 27/12/2026
 
-Separar build/assinatura, canal de entrega e autorização de instalação do SO. APK é instalável em Android; AAB é pacote destinado a lojas e não é instalável diretamente. O enunciado exige aplicativo Mobile e repositório público, não publicação nas lojas nem instalação em iOS. Critérios: custo zero, APK independente do Metro/Expo Go, assinatura estável e proteção de chaves, controle de release pelo ADR-020, download rastreável e instalação real, simplicidade e contingência.
+**Decisão aprovada por Maria em 27/12/2026:** manter React Native + Expo, execução/revisão em emulador e aparelho físico, React Native Testing Library e Maestro, orquestrados pelo GitHub Actions conforme ADR-019/020. A entrega será código-fonte público no GitHub e vídeo de até 15 minutos demonstrando as funcionalidades e decisões. Geração de APK de distribuição e EAS Build são opcionais, não dependências do caminho crítico. O artefato de desenvolvimento/teste Android que o CI necessitar para executar Maestro continua obrigatório; não equivale a APK de distribuição assinado para terceiros. Não publicar em Play Store/App Store, não criar uma infraestrutura de distribuição pública (incluindo GitHub Releases para APK, Firebase App Distribution ou links públicos de EAS), não cadastrar conta de publicação/registro de desenvolvedor para esse fim e não contratar serviços. Qualquer mudança desse escopo requer revisão e aprovação explícitas.
+
+**Justificativa:** revisão integral do PDF, páginas 3, 5–6, confirma o desenvolvimento Mobile, coerência Web/Mobile, qualidade e entregáveis de GitHub público e vídeo, sem distribuição. A proposta anterior adicionava trabalho e riscos de autorização e fila sem benefício obrigatório para a nota. A decisão simplifica a operação, preserva a qualidade e mantém a opção de produzir um APK para teste/demonstração se útil e gratuito. Não prometer suporte físico de iOS sem ambiente adequado.
+
+**Validação:** B01/B02 executam o app Android em emulador e verificam o fluxo em aparelho físico, sem impor APK público ou cadastro de distribuição; Maestro no CI continua isolado, com build de teste/Metro conforme ADR-020. B19 verifica os fluxos críticos, acessibilidade e comunicação com o mesmo backend de demonstração, documentando o SHA e evidências. B20 entrega README com instruções reproduzíveis, repo público e vídeo. Eventual limitação de instalação em aparelho deverá ser registrada e tratada como risco de validação, sem contornar proteções do SO. A execução/integração real ainda está pendente.
+
+#### Comparação anterior — histórico, não prescrição vigente
+
+Separar build/assinatura, canal de entrega e autorização de instalação do SO. APK é instalável em Android; AAB é pacote destinado a lojas e não é instalável diretamente. O enunciado exige aplicativo Mobile e repositório público, não publicação nas lojas nem instalação em iOS. Critérios da comparação anterior, condicionados à necessidade de distribuição: custo zero, assinatura, download rastreável, instalação e simplicidade. Não constituem requisitos da entrega atual.
 
 | Critério de build | EAS Build Free (Android preview/internal) | Build Android próprio no CI (Expo prebuild/Gradle) | Expo Go somente |
 |---|---|---|---|
@@ -45,7 +53,7 @@ Separar build/assinatura, canal de entrega e autorização de instalação do SO
 | Manutenção e portabilidade | Serviço gerencia ambiente e credenciais; exportar/guardar keystore em local protegido para fallback | Maior controle/reprodutibilidade sob nossa responsabilidade, chave protegida no CI, build debug ≠ release | Não é alternativa de release |
 | Esforço | Favorece configuração inicial gerenciada | Custo marginal menor do que estimado inicialmente porque ADR-019/020 já exigem Android/Gradle no CI para Maestro; release signing continua adicional | Apenas desenvolvimento |
 
-Não há comparação medida do esforço: retirar a estimativa inicial de 2–4 h vs 4–8 h como fundamento da escolha; revisar ao executar fundação normal B02, não abrir spike. EAS continua proposta primária de build pela assinatura e configuração gerenciadas, desde que quota/fila Free adequadas; build próprio é alternativa tecnicamente viável, não descartada, e fallback com mesma identidade e assinatura. O CI mantém testes Maestro/RNTL isolados conforme ADR-019/020, sem substituir gates por build remoto.
+A análise anterior favorecia EAS pela configuração e assinatura gerenciadas, sem benchmark de esforço; o CI já exige ambiente Android para Maestro. A necessidade de distribuir o APK não está demonstrada pelo requisito acadêmico. A comparação permanece informativa, não uma escolha de ferramenta de distribuição.
 
 | Canal de distribuição | Benefício | Limitação |
 |---|---|---|
@@ -54,11 +62,7 @@ Não há comparação medida do esforço: retirar a estimativa inicial de 2–4 
 | Firebase App Distribution | Gratuito, gerenciamento de testadores, feedback e convite | Serviço/contas adicionais, releases expiram após 150 dias; precisa APK gerado e convite para testadores; não substitui regra do Android |
 | Play Store / App Store | Distribuição e atualização de loja | Google Play Console US$25 inscrição única; Apple Developer Program US$99 anuais, além de processos de loja; fora de orçamento e não exigidas |
 
-**Refinamento proposto (não aprovado):** GitHub Actions → gates → EAS Android preview/internal → smoke do APK assinado com backend demo → GitHub Releases do SHA/tag → instruções README de instalação. Link EAS complementar, não única evidência. Se EAS Free falhar, gerar APK assinado diretamente pelo runner com a mesma chave/package. Guardar keystore/credenciais em local seguro e fora do Git; release pública não contém dados pessoais ou segredos. Não prometer iOS físico: manter código multiplataforma, validar se houver ambiente autorizado; ad hoc exige dispositivos provisionados e Apple Developer Program. Não contratar loja, domínio ou serviço.
-
-**Risco novo de autorização Android:** anúncio oficial de 19/11/2026 informa proteção em lojas participantes no Brasil desde 30/09/2026 e expansão global desde janeiro/2027, gradualmente para todas as fontes de instalação em aparelhos certificados ao longo de meses. Não há data específica comprovada para APK baixado diretamente no Brasil em 29/01/2027. GitHub, EAS e Firebase não dispensam a verificação. Avaliar desde B02 a conta gratuita de distribuição limitada do Android Developer Console (distinta de Play Console), documentada para estudantes: registro de apps e até 50 dispositivos autorizados individualmente por QR/link e consentimento, exige Google Account/2FA/perfil de pagamentos para nome/endereço, sem taxa de registro ou documento de identidade oficial. Não presumir acesso ao dispositivo do avaliador; teste em Android certificado real no Brasil, instruções de autorização quando aplicável, demonstração em vídeo e emulador como evidências complementares, sem depender de desativação/contorno de proteções. Preparar package ID, certificado da chave e registro/conta antecipadamente somente após aprovação; nada criado. Se não for possível instalar/autorizar, revisar entrega e comunicar bloqueio; não tratar emulador/vídeo como comprovação de instalação real. 
-
-**Confiança:** alta nos mecanismos e preços publicados em 27/12/2026; moderada na escolha EAS por não termos executado build/fila/assinatura nem verificado configuração da conta; incerta a data efetiva de fiscalização de sideload no Brasil. O refinamento decorre de evidência nova e da separação entre geração e distribuição, não de simples preferência. Não altera decisões aceitas ou aprova ADR-021.
+O anúncio de 19/11/2026 sobre a expansão progressiva da verificação Android a partir de janeiro/2027 permanece registrado entre as referências, mas o cadastro de distribuição limitada e a publicação de APK deixaram de integrar o caminho crítico. Se surgir uma necessidade explícita de distribuir futuramente, reavaliar autorização, chaves, quotas e canais antes de aprovar. Não há conta, loja ou registro criado.
 
 ### Backend/ambientes
 
@@ -104,7 +108,7 @@ Supabase Auth padrão tem serviço de teste, somente envia a endereços de membr
 
 ## Decisão proposta
 
-**Vercel para Web; Supabase local para dev/CI e Supabase remoto exclusivo para demo; EAS Build preview/internal Android APK + GitHub Releases (refinamento proposto, autorização Android/registro limitado a verificar); cron no PostgreSQL (Supabase Cron).** GitHub Actions orquestra validação e release controlado conforme ADR-020 já aceito; a decisão de e-mail já está aprovada; os provedores de hospedagem/distribuição e agendamento ainda aguardam aprovação. Sem produção real, sem hospedagem do backend no Next, sem store submission obrigatória. Usar exclusivamente planos gratuitos elegíveis, sem ativar cobrança por excedente ou upgrade; conferir quotas e condições antes da configuração. Se a opção não for gratuita no cenário real, buscar alternativa gratuita. A única despesa que Maria admite considerar é até um domínio próprio opcional após aprovar nome/preço; não foi autorizada compra. A proposta de hospedagem/distribuição, ambientes e cron segue pendente; Brevo e mecanismos de envio estão aprovados.
+**Proposta ainda pendente:** Vercel para Web; Supabase local para dev/CI e Supabase remoto exclusivo para demo; cron no PostgreSQL (Supabase Cron). **Subdecisões aprovadas:** estratégia mobile sem distribuição pública, com execução/testes e demonstração em vídeo; Brevo Free e mecanismos de envio. GitHub Actions orquestra validação e release controlado conforme ADR-020 já aceito. Sem produção real, sem hospedagem do backend no Next. Usar exclusivamente planos gratuitos elegíveis, sem ativar cobrança por excedente ou upgrade; conferir quotas e condições antes da configuração. Se a opção não for gratuita no cenário real, avaliar alternativa gratuita. A única despesa que Maria admite considerar é até um domínio próprio opcional após aprovar nome/preço; não houve autorização de compra.
 
 ### Matriz de ambientes
 
@@ -112,14 +116,14 @@ Supabase Auth padrão tem serviço de teste, somente envia a endereços de membr
 |---|---|---|---|---|
 | Dev | Next dev | Expo dev | Supabase local CLI | Seeds fictícios; e-mail local; sem credencial demo |
 | CI efêmero por job/isolado | build e servidor teste em runner | RNTL e APK/Metro de teste + emulador Maestro | Supabase local isolado no runner | Banco descartável; service role local apenas em fixture servidor; sem e-mail real |
-| Staging remoto (opcional) | preview confiável | APK interno staging | projeto Supabase distinto se quota | Seeds e contas de teste, segredo apenas release/staging |
-| Demo (entrega) | Vercel produção acadêmica HTTPS | APK assinado release-like HTTPS em GitHub Releases (proposto) | Supabase remoto exclusivo do projeto | Dados fictícios, RLS/Auth, usuários de demonstração autorizados, credenciais nunca no Git ou vídeo |
+| Staging remoto (opcional) | preview confiável | execução/teste Mobile com configuração staging, se necessário | projeto Supabase distinto se quota | Seeds e contas de teste, segredo apenas release/staging |
+| Demo (entrega) | Vercel produção acadêmica HTTPS (proposto) | execução Mobile em emulador/aparelho físico para evidência em vídeo; sem distribuição pública | Supabase remoto exclusivo do projeto | Dados fictícios, RLS/Auth, usuários de demonstração autorizados, credenciais nunca no Git ou vídeo |
 
 Não conectar PRs de fork a staging/demo. Se utilizar somente um remoto, não publicar previews que escrevam no demo: CI local prova comportamento; releases confiáveis são os únicos com acesso de deploy. Nenhum dado real de criança/adulto necessário ao domínio; contas de teste de e-mail controladas. Não abrir cadastro ilimitado sem limites/abuse prevention e análise de privacidade, mas preservar fluxo obrigatório de responsável e convite para demonstração.
 
 ### Configuração e segredos
 
-- Workspace `apps/web`, `apps/mobile`, pacotes conforme ADR-006/016; Vercel root do Web, build/instalação na raiz workspace de acordo com integração documentada. Verificar imports, pnpm lockfile, SSR e variáveis reais em build. EAS configuração local do app mobile no diretório próprio conforme docs monorepo, profile preview/internal Android.
+- Workspace `apps/web`, `apps/mobile`, pacotes conforme ADR-006/016; Vercel root do Web, build/instalação na raiz workspace de acordo com integração documentada. Verificar imports, pnpm lockfile, SSR e variáveis reais em build. Configuração Expo no diretório próprio conforme docs do monorepo; build de teste Android sob demanda do CI. EAS Build é opcional.
 - Web: NEXT_PUBLIC_SUPABASE_URL e chave publishable/anon (identificável pública e sujeita a RLS), Expo: EXPO_PUBLIC_SUPABASE_URL e chave publishable/anon. São valores públicos inclusos em bundles e não são autorização. Nenhuma service_role, segredo SMTP, Supabase access token, DB password, EAS/VERCEL token ou HMAC nos prefixes públicos, clientes, logs, artefatos ou repo. Segredos somente em ambiente servidor e release confiável com menor privilégio possível.
 - Config files versionam exemplos sem segredos, Auth settings templates/redirect URLs e migrations sempre reproduzíveis. Ajustar URL de confirmação HTTPS e deep link quando necessário pelo adaptador; allowlist exata das origens controladas. No local Captura de e-mail e testes de confirmação (configuração explícita). Sessão anônima também possui role authenticated: bloquear pelo vínculo/role real do domínio e RLS, não apenas role do token.
 - Auth anônimo somente condicionado a rate limiting/abuse prevention e pareamento autorizado; CAPTCHA/invisible challenge documentado pelo Supabase, detalhar Web e native (não assumir plugin interoperabilidade). Chave anônima pública não permite bypass de autorização. Validar retentativas, expiração, convites, revogação e caches do ADR-007/015.
@@ -130,9 +134,9 @@ Não conectar PRs de fork a staging/demo. Se utilizar somente um remoto, não pu
 1. Definir workflow dispatch de release de SHA confirmado em main; revalidar gates do ADR-020. Guardar SHA e status, evitar jobs simultâneos para mesmo ambiente.
 2. Confirmar target (project ref/URL), dry-run/revisão de migration, backup/export de dados sintéticos conforme necessário; aplicar migrations versionadas via CLI confiável, sem reset remoto. Não rodar seed com dados reais; migrations aditivas permitem versão anterior do cliente. Testar schema/compatibilidade após aplicação; se falhar não publicar apps.
 3. Vercel: usar pipeline CLI externo controlado (build e deploy), desativar Git integration auto deploy (git.deploymentEnabled false) ou não conectar Git auto; validar configuração precisa no projeto. Assim não há promoção automática antes do gate. Build antes de upload pode precisar variáveis do demo; somente confiável. Não presumir recurso de Deployment Checks em determinado plano; pipeline externo garante ordem.
-4. EAS: gerar APK internal com env HTTPS demo e versão/commit identificado, aguardar conclusão real, smoke instalação e funcionalidades. Quota/fila Free: fazer APK incorporando backend cedo e reservar última build (não a deixar em 29/01). Fallback build Android próprio no runner, com JS bundle e mesma keystore protegida, se fila/quota impedir. Proposta: publicar APK validado como asset da GitHub Release do SHA/tag aprovado e preservar link EAS complementar; validar registro/autorização Android em B02. Sem publicar loja sem escolha explícita.
-5. Smoke de demo com usuários sintéticos e teste de funcionalidade crítico pós-release; se falhar, bloquear anúncio como entrega. Web versão anterior pode voltar se compatível; DB não reverter destrutivamente/automaticamente, criar correção forward e restaurar somente com autorização e backup validado. APK anterior continua utilizável se backend compatível.
-6. Registrar versão/commit, URL de demo, APK download verificável e critérios testados em README. Link final e vídeo <=15 min, GitHub público, formato .docx/.txt ou zip conforme PDF; não colocar .env/README solto na plataforma. A publicação/entrega acadêmica será conferida por Maria ou usuário autorizado.
+4. Mobile: validar o mesmo SHA por testes Android do CI e smoke funcional de demonstração em emulador/aparelho físico. Usar build de teste/Metro conforme necessidade; APK de distribuição e EAS Build são opcionais e não gates de entrega. Não publicar APK nem em loja sem nova aprovação.
+5. Smoke de demo com usuários sintéticos e teste de funcionalidade crítico pós-release; se falhar, bloquear anúncio como entrega. Web versão anterior pode voltar se compatível; DB não reverter destrutivamente/automaticamente, criar correção forward e restaurar somente com autorização e backup validado. Preservar compatibilidade do app Mobile com o backend da demonstração.
+6. Registrar versão/commit, URL de demo Web quando aprovada, instruções de execução Mobile, critérios e evidências em README. Link final e vídeo <=15 min, GitHub público, formato .docx/.txt ou zip conforme PDF; não colocar .env/README solto na plataforma. A publicação/entrega acadêmica será conferida por Maria ou usuário autorizado.
 
 ### Agendamento operacional proposto
 
@@ -143,25 +147,25 @@ Não conectar PRs de fork a staging/demo. Se utilizar somente um remoto, não pu
 
 ## Justificativa
 
-É uma arquitetura simples de operação, sem servidor próprio, com tooling documentado para monorepo. O backend/autorizações permanecem no Supabase, Web e Mobile compartilham o domínio. CI usa banco local descartável, um projeto remoto de demonstração evita custo de múltiplos ambientes; staging só se necessário e viável. Agendamento no banco reduz dependência de Web/segredo de chamada; APK internal mostra app real sem submissão a loja. Restrições do Free tier, e-mail, autenticidade dos tokens e disponibilidade não serão escondidas.
+É uma arquitetura simples de operação, sem servidor próprio, com tooling documentado para monorepo. O backend/autorizações permanecem no Supabase, Web e Mobile compartilham o domínio. CI usa banco local descartável, um projeto remoto de demonstração evita custo de múltiplos ambientes; staging só se necessário e viável. Agendamento no banco reduz dependência de Web/segredo de chamada; A execução e a evidência em vídeo demonstram o app Mobile sem distribuição pública ou submissão a loja. Restrições do Free tier, e-mail, autenticidade dos tokens e disponibilidade não serão escondidas.
 
 ## Consequências
 
-- Positivas: deploy determinístico controlado, URL HTTPS + APK, separação de dados, cron centralizado, pipeline auditável.
-- Negativas: projeto Free pode pausar; EAS tem fila/limites e links de distribuição devem ser testados/acessíveis; SMTP exige conta/remetente autorizados; usuários anônimos exigem proteção. A configuração não foi executada, não houve teste de disponibilidade, compatibilidade ou custo da conta.
+- Positivas: deploy determinístico controlado, URL HTTPS Web (proposta) + código Mobile reproduzível e vídeo, separação de dados, cron centralizado, pipeline auditável.
+- Negativas: projeto Free pode pausar; integração de execução Android e validação física a verificar; SMTP exige conta/remetente autorizados; usuários anônimos exigem proteção. A configuração não foi executada, não houve teste de disponibilidade, compatibilidade ou custo da conta.
 
 ## Verificação antes do aceite de implementação
 
-- Web acessível HTTPS; uma tela renderizada com shell Next e Tamagui, sessão e cache corretos. APK instala e abre sem Metro/Expo Go em Android certificado real (autorização/registro conferidos); download da GitHub Release vinculado ao SHA/tag, instruções e consentimento de dispositivo quando aplicável; consumo de mesmo ambiente e autenticação/isolamento.
+- Web acessível HTTPS quando a opção de hospedagem for aprovada; uma tela renderizada com shell Next e Tamagui, sessão e cache corretos. Mobile executa em emulador e aparelho físico com o mesmo backend de demo, autenticação/isolamento e fluxo crítico verificados. APK de distribuição, download público e cadastro de loja não integram o aceite.
 - CI não pode resetar ou gravar no demo, keys públicas nunca autorizam acesso a família errada; acesso revogado falha inclusive payload Realtime; branch indevida não publica.
 - Duas contas de adulto verificadas, criar família, convite para e-mail não membro do projeto, parear criança, revogar dispositivo; não depender de e-mail default restrito.
 - Cron roda e reexecuta sem duplicação; janela cobre hoje e futuros; falha e recuperação testadas no ambiente isolado; confirmar estado Free 1–2 dias antes da demo.
-- Release registra SHA e smoke, ausência de segredos, fallback APK e doc de entrega. Nenhuma promessa de 100% conformidade ou SLA.
-- Estimativa inicial de deployment/operação 7–12 h de engenharia (Web 2–4, Android 2–4, backend/email/cron 3–4); integração pode exceder, especialmente domínio/SMTP/fila/registro e autorização Android; estimativas iniciais sem benchmark, reavaliar na fundação. Não somar duas vezes se já contabilizado no backlog.
+- Release registra SHA e smoke, ausência de segredos, instruções de execução Mobile e doc de entrega. Nenhuma promessa de 100% conformidade ou SLA.
+- Estimativa anterior de implantação/operação 7–12 h precisa ser recalibrada após a fundação; distribuição pública deixa de ser atividade prevista, mas validação Android continua. Não somar duas vezes se já contabilizado no backlog.
 
 ## Impacto documental caso aprovado
 
-Complementar ADR-001/002/003/004/007/012/013/015/019, modelo (cron, tokens/TTL se aprovados e política de env) e índice/registro. Criar ADR-021 aceito somente após aprovação, com dependência do ADR-020 já aceito; executar revisão cruzada e gate. A subdecisão de e-mail foi aprovada por Maria em 27/12/2026. As demais partes continuam não aprovadas; a aprovação do CI/CD/e-mail não aprova os provedores Web/Mobile ou cron.
+Complementar ADR-001/002/003/004/007/012/013/015/019, modelo (cron, tokens/TTL se aprovados e política de env) e índice/registro. Criar ADR-021 integralmente aceito somente após aprovação de todas as partes, com dependência do ADR-020 já aceito; executar revisão cruzada e gate. Subdecisões de e-mail e estratégia Mobile aprovadas por Maria em 27/12/2026, registradas no índice/registro e nos complementos efetivamente impactados. Hospedagem Web, ambientes e cron ainda não aprovados. Não há implementação concluída por este registro.
 
 ## Referências consultadas em 26/12/2026
 

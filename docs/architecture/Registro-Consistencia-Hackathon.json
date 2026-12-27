@@ -2,7 +2,7 @@
   "schema": 1,
   "review_date": "2026-12-27",
   "review_status": "revisado_documentalmente",
-  "approval_scope": "ADR-020 GitHub Actions e entrega automatizada após autorização explícita de release aprovada por Maria; preservar decisões anteriores e aguardar aprovação dos provedores. Restrição adicional confirmada por Maria: nenhum serviço/assinatura/plano pago; no máximo um domínio opcional mediante aprovação de nome e preço, nenhuma aquisição autorizada. ADR-021 segue proposta. Subdecisão de e-mail da ADR-021 aprovada por Maria: Brevo Free, SMTP no Supabase Auth e API REST HTTPS via Edge Functions para e-mails próprios. Demais partes da proposta ainda pendentes.",
+  "approval_scope": "ADR-020 GitHub Actions e entrega automatizada após autorização explícita de release aprovada por Maria; preservar decisões anteriores e aguardar aprovação dos provedores. Restrição adicional confirmada por Maria: nenhum serviço/assinatura/plano pago; no máximo um domínio opcional mediante aprovação de nome e preço, nenhuma aquisição autorizada. ADR-021 segue proposta. Subdecisão de e-mail da ADR-021 aprovada por Maria: Brevo Free, SMTP no Supabase Auth e API REST HTTPS via Edge Functions para e-mails próprios. Subdecisão Mobile aprovada por Maria: execução/validação em emulador e aparelho físico, Maestro/GitHub Actions, código público e vídeo; sem distribuição pública, lojas ou cadastro de distribuição; APK de distribuição e EAS Build opcionais. Hospedagem Web, ambientes e cron ainda pendentes.",
   "adr": [
     {
       "id": "ADR-001",
@@ -840,8 +840,8 @@
         "sem credenciais de deploy",
         "--self-test",
         "não reaproveitar resultados de pgTAP",
-        "EAS Build como executor especializado",
-        "permanece condicionada"
+        "EAS Build é opcional",
+        "não exigir distribuição pública Mobile"
       ],
       "forbidden": [
         "aguardando aprovação de Maria",
@@ -857,19 +857,26 @@
     "Diretriz-Avaliacao-Decisoes-Tecnicas.md",
     "Indice-Decisoes-e-Rastreabilidade-Hackathon.md",
     "Registro-Consistencia-Hackathon.json",
-    "verificar_documentacao_hackathon.py"
+    "verificar_documentacao_hackathon.py",
+    "ADR-003-Framework-Mobile-Hackathon.md"
   ],
   "pending_decisions": [
     {
       "id": "ADR-021",
       "title": "Ambientes, deploy e agendamento",
-      "status": "proposta disponível, aprovação parcial de e-mail; ambientes/deploy/cron não aprovados",
+      "status": "proposta disponível, aprovação parcial de e-mail e Mobile; hospedagem Web, ambientes e cron não aprovados",
       "approved_parts": [
         {
           "id": "EMAIL-01",
           "date": "2026-12-27",
           "decision": "Brevo Free, SMTP no Supabase Auth e API REST HTTPS via Edge Functions para convites/e-mails próprios, atrás de adaptador.",
           "implementation": "pendente; ativação e entregabilidade a testar, sem gasto"
+        },
+        {
+          "id": "MOBILE-01",
+          "date": "2026-12-27",
+          "decision": "React Native + Expo; execução em emulador e aparelho físico, Maestro/GitHub Actions, código-fonte público e vídeo <=15 min; EAS Build e APK de distribuição opcionais, distribuição pública/lojas/registro de distribuição fora do escopo.",
+          "implementation": "pendente; validar execução/testes Mobile e demonstrar os fluxos de entrega, sem exigir distribuição pública"
         }
       ]
     }
@@ -877,7 +884,7 @@
   "hashes": {
     "ADR-001-Estrategia-Backend-Hackathon.md": "6ab22d1c3444223773e58bc93228635fe660adf78120f033eb2230e8254b70d8",
     "ADR-002-Framework-Web-Hackathon.md": "f803d05456f8eb9ff856ff7120d2fafe8a7430069699d637274b6e7e548a6fab",
-    "ADR-003-Framework-Mobile-Hackathon.md": "03d131e7f02ee32a351b1634d0b7d70d19c1f74612e072f29997d94117526529",
+    "ADR-003-Framework-Mobile-Hackathon.md": "c16d859f98367829be57d73fd55e125f01b55852ba15c9e3eb7fc649808bec57",
     "ADR-004-Monorepo-Hackathon.md": "28aec9c46289f199cf6f9bd900c1a7025d9b38ba42cd49277971ecff9ef57c9f",
     "ADR-005-Gerenciador-De-Pacotes-Hackathon.md": "92095cf22b4aebbfa7dc1d351e486b7b0884e4681ebc6d682f6b7f95254e9e84",
     "ADR-006-Arquitetura-Interna-Hackathon.md": "931105f7b27b082eac9b6a8835a7a9d36118c3976bd2a641bad65c8bf168a73b",
@@ -896,8 +903,8 @@
     "ADR-019-Estrategia-Testes-Hackathon.md": "06d194a3aa3217f16e4ac7e9086d426b1989b34b9aa2fcef6b415ab4b5b61a99",
     "Modelo-Relacional-Hackathon.md": "b18b9e156567e986270614f400a2aaa3f0f1a339252e4c988b8ab53e0e3e22bc",
     "Diretriz-Avaliacao-Decisoes-Tecnicas.md": "e84445b97e3786a301b94269ac8b2851d1fe2d9cc3b101acb9f63fd9010d13c5",
-    "Indice-Decisoes-e-Rastreabilidade-Hackathon.md": "3485d18c393c31cc8679e37a14fa35469bd152afa292aef8777d65c9ceade887",
+    "Indice-Decisoes-e-Rastreabilidade-Hackathon.md": "6c90cbb6dd9542f8ec19c0dd07b7b75e2fa36b59bd2cb0285a49b88044ef45ae",
     "verificar_documentacao_hackathon.py": "8d2b52d1e1c6e52f0813864abd3f7c3ebe536cd0f99bdc827fa57a5d2d7fcf64",
-    "ADR-020-CI-CD-Hackathon.md": "08add78c85959a7551aa72b4bc0f927cfd677cf16c90f19efa198ec45fb13e97"
+    "ADR-020-CI-CD-Hackathon.md": "07b5ac21828f89e161389df7c60ea21a9eb851ee3e1770ef93c8045b8f858ac7"
   }
 }

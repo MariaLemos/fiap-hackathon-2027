@@ -3,7 +3,7 @@
 - **Status:** Aceito
 - **Data:** 27/12/2026 (America/Sao_Paulo)
 - **Projeto:** Hackathon — Pós Tech Front-end Engineering, Fase 5
-- **Decisão:** GitHub Actions como orquestrador único de CI e entrega automatizada após autorização explícita de release; gate documental e testes obrigatórios; escolha de provedores e EAS Build ainda pendente.
+- **Decisão:** GitHub Actions como orquestrador único de CI e entrega automatizada após autorização explícita de release; gate documental e testes obrigatórios. EAS Build é opcional e não exigir distribuição pública Mobile; provedores de hospedagem e ambientes ainda pendentes.
 - **Decisões relacionadas:** ADR-001, ADR-002, ADR-003, ADR-004, ADR-005, ADR-006, ADR-007, ADR-011, ADR-013 a ADR-019; diretriz de avaliação e controle de consistência. Ambientes e provedores de deploy permanecem em avaliação.
 - **Requisitos:** TC-03 e TC-04; preservar TC-01/02 e todos os aceites CR/PA/AC.
 - **Escopo:** pipeline do monorepo; não selecionar/instalar versões de dependências, criar credenciais, publicar ou alterar o produto sem aprovação.
@@ -36,7 +36,7 @@ As faixas são ordens de grandeza; equivalem a configuração, integração e co
 
 ## Decisão
 
-**GitHub Actions como orquestrador único para CI e entrega controlada, aprovado por Maria em 27/12/2026.** A integração eventual do EAS Build como executor especializado para gerar APK de distribuição permanece condicionada à decisão de ambientes/deploy; não é aprovação do provedor. Não utilizar CircleCI ou Maestro Cloud como dependência inicial. Expo Workflows pode substituir o job nativo se houver evidência concreta de menor esforço/risco, após avaliar isolamento e quota. Não executar spike separado.
+**GitHub Actions como orquestrador único para CI e entrega controlada, aprovado por Maria em 27/12/2026.** Complemento aprovado em 27/12/2026: EAS Build é opcional, fora do caminho crítico; não exigir distribuição pública Mobile ou APK de distribuição. Manter a execução e os testes Android com Maestro no CI, além da validação de demonstração em emulador/aparelho físico e evidência em vídeo. Integração futura de EAS Build como executor especializado, se necessária, permanece condicionada à revisão de escopo; não é aprovação do provedor. Não utilizar CircleCI ou Maestro Cloud como dependência inicial. Expo Workflows pode substituir o job nativo se houver evidência concreta de menor esforço/risco, após avaliar isolamento e quota. Não executar spike separado.
 
 ### Fluxo
 
@@ -45,7 +45,7 @@ As faixas são ordens de grandeza; equivalem a configuração, integração e co
 | Pull request | Check docs, lockfile, lint, typecheck, Jest/RNTL, pgTAP/API, build Web, Cypress CT/E2E Web + axe | Obrigatório; resultado agregado estável `ci-required` |
 | Push para main | Revalidação de todos os gates de PR no commit final | Obrigatório; não publica sozinho |
 | Workflow dispatch em main, release | Reexecutar gates do mesmo SHA (ou depender de execução verificada inequívoca do mesmo SHA); Android/Maestro; preparar release | Bloqueia a promoção se falha; sem checkout de código de fork ou branches arbitrárias |
-| Promoção controlada | Pipeline release autorizado por Maria, com migrations, Web, APK e smoke de demo | Só depois de sucesso dos gates; sem publicação em loja como requisito |
+| Promoção controlada | Pipeline release autorizado por Maria, com migrations, Web, execução/testes Mobile e smoke de demo | Só depois de sucesso dos gates; sem publicação em loja como requisito |
 
 A decisão usa continuous integration + continuous delivery: a etapa de entrega é automatizada depois de um disparo explícito. Assim não publica mudanças incompletas ou deploy/migrations em paralelo. Se optar por deploy contínuo automático no futuro, avaliar necessidade.
 
@@ -60,7 +60,7 @@ Comandos são contratos planejados (scripts serão implementados no monorepo); n
 5. **Web:** build real com env do banco local; Cypress CT com provider Tamagui e montagem adequada; Cypress E2E em app executável + API local, axe seletivo, cenários de autenticação, aprovação, pontos e eventos. Não esconder erros em mocks. Iniciar app e aguardar readiness HTTP, sem sleeps arbitrários. Cypress npm pacote e binário pinados.
 6. **Android:** runner Linux, SDK/JDK/Gradle e Maestro pinados; gerar artefato testável com JS bundle incluído (ou Metro controlado no runner para development build), emulator com aceleração, instalar e executar fluxos de maior risco em banco local isolado. Emulador usa endpoint do host (ex.: 10.0.2.2), com configuração HTTP restrita somente ao teste; release HTTPS. Submissão, logs/relatórios e falhas assumidas como reais; não considerar teste EAS remoto equivalente sem validar conectividade/isolamento. Executar por release e sob demanda nas mudanças nativas relevantes; RNTL obrigatório em PR. A configuração será validada durante fundação normal.
 7. **Gate agregado:** publicar status único estável, sempre avaliar dependências — falha, cancelled ou skipped inesperado deve falhar. Evitar workflow-level paths-ignore que deixe check obrigatório sem resultado; inicialmente não filtrar jobs, revisar depois de medir. Nome do job protegido não se confunde com outro workflow.
-8. **Entrega:** workflow separado, somente main/SHA revisado; versionar artefatos/URL e notas, executar migração aditiva e publicar Web/APK conforme a futura decisão de ambientes e deploy, que selecionará os provedores. Smoke do backend/fluxos críticos, sem dados reais.
+8. **Entrega:** workflow separado, somente main/SHA revisado; versionar artefatos/URL e notas, executar migração aditiva e publicar Web conforme a futura decisão de hospedagem/ambientes, validar execução Mobile e documentar evidências do SHA; APK de distribuição é opcional, nunca gate de entrega. Smoke do backend/fluxos críticos, sem dados reais.
 
 ### Cache, segurança e operação
 
@@ -68,12 +68,12 @@ Comandos são contratos planejados (scripts serão implementados no monorepo); n
 - Usar GitHub-hosted padrão, toolchain estável fixada no lockfile/manifest; actions de terceiros em SHA completo revisado, permisos de GITHUB_TOKEN nível mínimo (contents: read por padrão). Atualização deliberada de versões. Não armazenar credenciais no repositório, nos logs ou artifacts, nem usar `pull_request_target` com código não confiável.
 - Checkout de PR não usa secrets de produção nem executa deploy; integração local recebe chaves descartáveis/conhecidas do ambiente efêmero, jamais as do demo. Secret scanning/grep de padrões e revisão de arquivos ignorados; não colocar dados de crianças, capturas reais ou tokens nos relatórios. Usar seeds fictícios.
 - Main protegida por status obrigatório e PR (sem exigir reviewer externo, pois o time é de uma pessoa; impedir push direto/bypass normal). Separar credenciais por ambiente, restringir branch de release, concorrência serializada de deploy. Workflow release não consome artifacts de execução de PR não confiável. Permissões requeridas de tokens de providers serão mínimas e verificadas na configuração.
-- Configurar timeouts por job, artifacts de diagnóstico apenas com dados de teste; retenção curta (proposta 7 dias; APK final preservado fora de artifacts expirados). Android logcat e screenshots apenas em falha sintética. Métricas de tempo e avisos de quota. Cancelar PR obsoleto, não cancelar release em meio a migration.
+- Configurar timeouts por job, artifacts de diagnóstico apenas com dados de teste; retenção curta (proposta 7 dias; evidências da entrega preservadas no repo/README e vídeo; APK de distribuição não obrigatório). Android logcat e screenshots apenas em falha sintética. Métricas de tempo e avisos de quota. Cancelar PR obsoleto, não cancelar release em meio a migration.
 - Não é proposto percentual de cobertura artificial; exigir invariantes críticos de autorização/concurrency e E2E mínimos. Acessibilidade manual Web/Mobile continua aceitação, não apenas axe.
 
 ## Justificativa
 
-GitHub é exigido na entrega; Actions reduz ferramentas, tem suporte oficial para integração Cypress/Supabase e runner Linux acelerado para Android. EAS Build separa distribuição binária de testes. A alternativa híbrida Expo Workflows é válida, sobretudo se trabalho de emulador se mostrar problemático, mas adiciona quotas e configuração de comunicação com API isolada. O requisito de controle das revisões e o prazo favorecem um pipeline centralizado e simples.
+GitHub é exigido na entrega; Actions reduz ferramentas, tem suporte oficial para integração Cypress/Supabase e runner Linux acelerado para Android. EAS Build separa distribuição binária de testes, mas não será exigido pela estratégia Mobile aprovada. A alternativa híbrida Expo Workflows é válida, sobretudo se trabalho de emulador se mostrar problemático, mas adiciona quotas e configuração de comunicação com API isolada. O requisito de controle das revisões e o prazo favorecem um pipeline centralizado e simples.
 
 ## Consequências
 
@@ -91,7 +91,7 @@ GitHub é exigido na entrega; Actions reduz ferramentas, tem suporte oficial par
 
 ## Registro da aprovação e impacto documental
 
-Aprovação dada por Maria em 27/12/2026, em resposta à confirmação explícita do GitHub Actions como orquestrador com publicação automatizada mediante autorização de release. A proposta de 26/12 foi promovida sem alterar as alternativas e critérios de avaliação. ADR-004, ADR-019, diretriz, índice e registro são complementados nesta mesma revisão. O CI ainda não foi configurado ou executado. Nenhum provedor de deploy, SMTP, domínio ou serviço pago foi aprovado; a decisão de ambientes e agendamento permanece pendente. Não houve mudança no modelo relacional, nos frameworks, design system, produto ou testes aprovados.
+Aprovação dada por Maria em 27/12/2026, em resposta à confirmação explícita do GitHub Actions como orquestrador com publicação automatizada mediante autorização de release. A proposta de 26/12 foi promovida sem alterar as alternativas e critérios de avaliação. ADR-004, ADR-019, diretriz, índice e registro são complementados nesta mesma revisão. O CI ainda não foi configurado ou executado. Na aprovação original nenhum provedor de deploy, SMTP, domínio ou serviço pago foi aprovado. Posteriormente, em 27/12/2026, e-mail e estratégia Mobile receberam aprovações parciais separadas; hospedagem Web, ambientes e agendamento permanecem pendentes. Não houve mudança no modelo relacional, nos frameworks, design system, produto ou testes aprovados.
 
 ## Referências consultadas em 26/12/2026
 

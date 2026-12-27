@@ -35,7 +35,7 @@ Implementar a aplicação Mobile com **React Native, Expo e TypeScript**.
 - Usar os mecanismos de acessibilidade do React Native e respeitar tanto as preferências armazenadas quanto as configurações nativas relevantes, como escala de fonte e redução de movimento.
 - Utilizar o ecossistema Expo para desenvolvimento e execução, recorrendo a builds de desenvolvimento ou personalizados caso uma dependência ou integração nativa exija.
 
-ADR-004/005 definem monorepo/pnpm; ADR-015 define estado, ADR-016 UI universal, ADR-018 Expo Router e adaptador próprio, ADR-007/012 autenticação e notificações internas. Versões exatas, distribuição e detalhes de armazenamento seguro de sessão ficam para fundação/ambientes.
+ADR-004/005 definem monorepo/pnpm; ADR-015 define estado, ADR-016 UI universal, ADR-018 Expo Router e adaptador próprio, ADR-007/012 autenticação e notificações internas. Versões exatas e detalhes de armazenamento seguro de sessão ficam para fundação/ambientes. Complemento aprovado por Maria em 27/12/2026: estratégia Mobile sem distribuição pública; execução em emulador/aparelho físico, testes conforme ADR-019/020 e demonstração em vídeo com GitHub público. EAS Build e APK de distribuição são opcionais; não publicar em lojas nem criar infraestrutura de distribuição. Nenhuma mudança no framework, navegação ou testes.
 
 ## Justificativa
 
