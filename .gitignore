@@ -27,3 +27,7 @@ supabase/.temp/
 supabase/.branches/
 .DS_Store
 Thumbs.db
+
+# Test diagnostics
+cypress/screenshots/
+cypress/videos/

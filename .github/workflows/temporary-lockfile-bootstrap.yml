@@ -1,0 +1,29 @@
+name: Temporary lockfile bootstrap
+on:
+  push:
+    branches: [chore/monorepo-foundation]
+permissions:
+  contents: read
+jobs:
+  lock:
+    name: generate-lockfile
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    env:
+      CYPRESS_INSTALL_BINARY: '0'
+      CI: '1'
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1
+        with:
+          node-version-file: .node-version
+      - run: npm install --global pnpm@10.34.10
+      - name: Generate exact pnpm lockfile
+        run: |
+          pnpm install --lockfile-only --no-frozen-lockfile
+          printf 'LOCK_BLOB %s\n' "$(git hash-object pnpm-lock.yaml)"
+          printf 'LOCK_BYTES %s\n' "$(wc -c < pnpm-lock.yaml)"
+          base64 -w 1200 pnpm-lock.yaml | sed 's/^/LOCK_B64 /'
+          printf '\nLOCK_END\n'

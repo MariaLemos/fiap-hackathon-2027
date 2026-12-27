@@ -40,6 +40,10 @@ jobs:
         run: |
           pnpm check:boundaries
           pnpm test:boundaries
+      - name: Lint TypeScript and JavaScript
+        run: pnpm lint
+      - name: Native component tests (Jest + RNTL)
+        run: pnpm --filter @hackathon/mobile test:unit
       - name: Check Expo SDK compatibility
         run: pnpm --filter @hackathon/mobile check:expo
       - name: Typecheck real applications and shared packages
@@ -55,6 +59,25 @@ jobs:
             if curl --fail --silent http://127.0.0.1:3000/ -o /tmp/hackathon-page.html; then
               grep -F 'Hackathon 2027' /tmp/hackathon-page.html
               grep -F 'Aguardando interação.' /tmp/hackathon-page.html
+              exit 0
+            fi
+            sleep 1
+          done
+          exit 1
+      - name: Install pinned Cypress binary
+        run: |
+          pnpm --filter @hackathon/web exec cypress install
+          pnpm --filter @hackathon/web exec cypress verify
+      - name: Cypress component testing
+        run: pnpm --filter @hackathon/web test:ct
+      - name: Cypress end-to-end browser and axe
+        run: |
+          pnpm --filter @hackathon/web start --hostname 127.0.0.1 --port 3000 > /tmp/hackathon-e2e.log 2>&1 &
+          server_pid=$!
+          trap 'kill "$server_pid" 2>/dev/null || true; cat /tmp/hackathon-e2e.log' EXIT
+          for attempt in $(seq 1 30); do
+            if curl --fail --silent http://127.0.0.1:3000/ -o /dev/null; then
+              pnpm --filter @hackathon/web test:e2e
               exit 0
             fi
             sleep 1

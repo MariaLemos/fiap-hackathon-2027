@@ -1,0 +1,42 @@
+const { defineConfig } = require('cypress');
+const path = require('node:path');
+
+module.exports = defineConfig({
+  video: false,
+  screenshotOnRunFailure: true,
+  e2e: {
+    baseUrl: 'http://127.0.0.1:3000',
+    specPattern: 'cypress/e2e/**/*.cy.js',
+    supportFile: 'cypress/support/e2e.js',
+  },
+  component: {
+    devServer: {
+      framework: 'react',
+      bundler: 'webpack',
+      webpackConfig: {
+        resolve: {
+          extensions: ['.web.tsx', '.web.ts', '.web.jsx', '.web.js', '.tsx', '.ts', '.jsx', '.js', '.json'],
+          alias: {
+            'react-native$': 'react-native-web',
+            'react$': require.resolve('react'),
+            'react-dom$': require.resolve('react-dom'),
+          },
+          modules: [path.join(__dirname, 'node_modules'), 'node_modules'],
+        },
+        module: {
+          rules: [{
+            test: /\.tsx?$/,
+            exclude: /node_modules/,
+            use: {
+              loader: require.resolve('ts-loader'),
+              options: { transpileOnly: true, compilerOptions: { jsx: 'react-jsx', noEmit: false } },
+            },
+          }],
+        },
+      },
+    },
+    specPattern: 'cypress/component/**/*.cy.tsx',
+    supportFile: false,
+    indexHtmlFile: 'cypress/support/component-index.html',
+  },
+});

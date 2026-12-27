@@ -1,4 +1,3 @@
-const { test } = require('node:test');
 const assert = require('node:assert/strict');
 const { inspectSpecifier, inspectSource, checkRepository } = require('./check-boundaries.cjs');
 
