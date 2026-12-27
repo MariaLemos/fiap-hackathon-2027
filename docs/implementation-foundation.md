@@ -36,3 +36,8 @@
 - ADR-003, ADR-020, índice e registro sincronizados com as revisões mais recentes da Library; ADR-021 parcial, plano e pendências importados da fonte, sem promoção de propostas. Hashes registrados preservados (3 arquivos registrados mudaram na fonte).
 - Gates permanentes: instalação congelada, Expo SDK, typecheck, build Web/export bundle Android e smoke HTTP. A exportação JS não prova execução de app Android; ainda falta executar em emulador/aparelho, estruturar os testes, lint/regras de import e gate agregado com main protegida. B01 permanece em execução.
 - Referências: https://docs.expo.dev/versions/v58.0.0/ ; https://docs.expo.dev/router/installation/ ; https://tamagui.dev/docs/core/config-v6 ; https://tamagui.dev/docs/core/config-v6-colors ; https://nextjs.org/blog/december-2026-security-release
+
+## Incremento de verificação estrutural (B01)
+
+- `pnpm check:boundaries`: verifica a direção de dependências prevista no ADR-006 em manifests de runtime e fontes TS/JS pela AST TypeScript (incluindo import/export de tipo, reexport, import dinâmico literal e require). Não é uma prova de ausência de dependências transitivas: adicionar revisão de dependências e limites internos ao expandir os módulos.
+- `pnpm test:boundaries`: testes positivos/negativos do gate estrutural em Node, inclusive fontes e manifests atuais; não substitui a suíte Jest/RNTL/Cypress prevista no ADR-019. Ambos executam no workflow foundation sem acrescentar dependência ao lockfile.

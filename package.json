@@ -12,7 +12,9 @@
     "dev:web": "turbo run dev --filter=@hackathon/web",
     "dev:mobile": "turbo run dev --filter=@hackathon/mobile",
     "build": "turbo run build",
-    "typecheck": "turbo run typecheck"
+    "typecheck": "turbo run typecheck",
+    "check:boundaries": "node scripts/check-boundaries.cjs",
+    "test:boundaries": "node --test scripts/check-boundaries.test.cjs"
   },
   "devDependencies": {
     "turbo": "2.11.17"

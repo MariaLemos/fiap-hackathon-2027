@@ -36,6 +36,10 @@ jobs:
           pnpm exec turbo --version
       - name: Confirm lockfile unchanged
         run: git diff --exit-code -- pnpm-lock.yaml
+      - name: Check architecture dependency boundaries and negative tests
+        run: |
+          pnpm check:boundaries
+          pnpm test:boundaries
       - name: Check Expo SDK compatibility
         run: pnpm --filter @hackathon/mobile check:expo
       - name: Typecheck real applications and shared packages
