@@ -1,0 +1,13 @@
+packages:
+  - 'apps/*'
+  - 'packages/*'
+
+nodeLinker: isolated
+sharedWorkspaceLockfile: true
+saveExact: true
+
+# Native peers pulled transitively by Expo/Tamagui must match the Expo SDK 58 matrix.
+overrides:
+  react-native-worklets: '0.13.3'
+  react-native-reanimated: '4.7.1'
+  react-native-gesture-handler: '3.3.0'

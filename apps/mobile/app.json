@@ -1,0 +1,18 @@
+{
+  "expo": {
+    "name": "Hackathon 2027",
+    "slug": "fiap-hackathon-2027",
+    "version": "0.0.0",
+    "scheme": "fiap-hackathon-2027",
+    "plugins": [
+      "expo-router"
+    ],
+    "platforms": [
+      "android",
+      "ios"
+    ],
+    "android": {
+      "package": "com.hackathon2027.app"
+    }
+  }
+}

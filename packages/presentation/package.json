@@ -1,0 +1,25 @@
+{
+  "name": "@hackathon/presentation",
+  "version": "0.0.0",
+  "private": true,
+  "description": "Telas, hooks e contratos de navegação compartilhados.",
+  "main": "./src/index.ts",
+  "types": "./src/index.ts",
+  "exports": {
+    ".": "./src/index.ts"
+  },
+  "scripts": {
+    "typecheck": "tsc --noEmit"
+  },
+  "dependencies": {
+    "@hackathon/ui": "workspace:*"
+  },
+  "peerDependencies": {
+    "react": "19.3.0"
+  },
+  "devDependencies": {
+    "react": "19.3.0",
+    "@types/react": "19.3.4",
+    "typescript": "6.0.3"
+  }
+}

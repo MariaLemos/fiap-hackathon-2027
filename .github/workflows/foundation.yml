@@ -1,0 +1,167 @@
+name: Foundation validation
+
+on:
+  pull_request:
+  push:
+    branches: [main, chore/monorepo-foundation]
+
+permissions:
+  contents: read
+
+env:
+  CI: '1'
+  NEXT_TELEMETRY_DISABLED: '1'
+  EXPO_NO_TELEMETRY: '1'
+
+jobs:
+  docs:
+    name: documentation
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          persist-credentials: false
+      - name: Verify architecture documents and negative self-tests
+        run: python3 docs/architecture/verificar_documentacao_hackathon.py --root docs/architecture --self-test
+  workspace:
+    name: workspace-install
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        with:
+          node-version-file: .node-version
+      - name: Install pinned pnpm
+        run: npm install --global pnpm@10.34.10
+      - name: Install from frozen lockfile
+        run: pnpm install --frozen-lockfile
+      - name: Inspect workspace and Turbo
+        run: |
+          pnpm --version
+          pnpm list -r --depth -1
+          pnpm exec turbo --version
+      - name: Confirm lockfile unchanged
+        run: git diff --exit-code -- pnpm-lock.yaml
+      - name: Check architecture dependency boundaries and negative tests
+        run: |
+          pnpm check:boundaries
+          pnpm test:boundaries
+      - name: Lint TypeScript and JavaScript
+        run: pnpm lint
+      - name: Check Expo SDK compatibility
+        run: pnpm --filter @hackathon/mobile check:expo
+      - name: Typecheck real applications and shared packages
+        run: pnpm typecheck
+      - name: Build Next.js and export Android JavaScript bundle
+        id: builds
+        run: pnpm build
+      - name: Smoke Web production server
+        run: |
+          pnpm --filter @hackathon/web start --hostname 127.0.0.1 --port 3000 > /tmp/hackathon-web.log 2>&1 &
+          server_pid=$!
+          trap 'kill "$server_pid" 2>/dev/null || true; cat /tmp/hackathon-web.log' EXIT
+          for attempt in $(seq 1 30); do
+            if curl --fail --silent http://127.0.0.1:3000/ -o /tmp/hackathon-page.html; then
+              grep -F 'Hackathon 2027' /tmp/hackathon-page.html
+              grep -F 'Aguardando interação.' /tmp/hackathon-page.html
+              exit 0
+            fi
+            sleep 1
+          done
+          exit 1
+      - name: Install pinned Cypress binary
+        id: cypress-install
+        run: |
+          pnpm --filter @hackathon/web exec cypress install
+          pnpm --filter @hackathon/web exec cypress verify
+      - name: Cypress component testing
+        run: pnpm --filter @hackathon/web test:ct
+      - name: Cypress end-to-end browser and axe
+        if: ${{ !cancelled() && steps.builds.conclusion == 'success' && steps.cypress-install.conclusion == 'success' }}
+        run: |
+          pnpm --filter @hackathon/web start --hostname 127.0.0.1 --port 3000 > /tmp/hackathon-e2e.log 2>&1 &
+          server_pid=$!
+          trap 'kill "$server_pid" 2>/dev/null || true; cat /tmp/hackathon-e2e.log' EXIT
+          for attempt in $(seq 1 30); do
+            if curl --fail --silent http://127.0.0.1:3000/ -o /dev/null; then
+              pnpm --filter @hackathon/web test:e2e
+              exit 0
+            fi
+            sleep 1
+          done
+          exit 1
+      - name: Preserve synthetic Cypress failure screenshots
+        if: failure()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: cypress-foundation-failure
+          path: apps/web/cypress/screenshots/
+          retention-days: 7
+          if-no-files-found: ignore
+  native-unit:
+    name: native-unit
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1
+        with:
+          node-version-file: .node-version
+      - run: npm install --global pnpm@10.34.10
+      - run: pnpm install --frozen-lockfile
+      - name: Native component tests (Jest + RNTL)
+        run: pnpm --filter @hackathon/mobile test:unit
+  database:
+    name: local-pgtap
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          persist-credentials: false
+      - uses: supabase/setup-cli@689adcfb80d947100a1eab127289b97d1fb07b13 # v3.2.0
+        with:
+          version: '3.8.0'
+      - name: Check local isolation and initialize ephemeral project
+        run: |
+          test -z "${SUPABASE_ACCESS_TOKEN:-}"
+          test -z "${SUPABASE_DB_URL:-}"
+          test ! -e supabase/.temp/project-ref
+          test ! -e supabase/.temp/pooler-url
+          if [ ! -e supabase/config.toml ] && [ ! -e supabase/config.jsonc ] && [ ! -e supabase/config.json ]; then
+            supabase init
+          fi
+          supabase --version
+      - name: Start disposable local stack
+        run: supabase start -x studio,mailpit,imgproxy,storage-api,realtime,edge-runtime,logflare,vector,supavisor > /tmp/local-supabase-start.log
+      - name: Test local database with pgTAP
+        run: supabase test db --local
+      - name: Stop disposable local stack
+        if: always()
+        run: |
+          if command -v supabase >/dev/null && { [ -e supabase/config.toml ] || [ -e supabase/config.jsonc ] || [ -e supabase/config.json ]; }; then
+            supabase stop --no-backup
+          fi
+  ci-required:
+    name: ci-required
+    needs: [docs, workspace, native-unit, database]
+    if: ${{ always() }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1
+        with:
+          node-version-file: .node-version
+      - name: Verify all mandatory job results
+        env:
+          CI_NEEDS: ${{ toJSON(needs) }}
+        run: node scripts/check-ci-results.cjs

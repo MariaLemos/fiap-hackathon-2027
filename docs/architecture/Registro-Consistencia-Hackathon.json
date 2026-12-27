@@ -1,0 +1,922 @@
+{
+  "schema": 1,
+  "review_date": "2026-12-27",
+  "review_status": "revisado_documentalmente",
+  "approval_scope": "ADR-020 GitHub Actions e entrega automatizada após autorização explícita de release aprovada por Maria; preservar decisões anteriores e preservar o gate de release. Restrição adicional confirmada por Maria: nenhum serviço/assinatura/plano pago; no máximo um domínio opcional mediante aprovação de nome e preço, nenhuma aquisição autorizada. ADR-021 segue proposta. Subdecisão de e-mail da ADR-021 aprovada por Maria: Brevo Free, SMTP no Supabase Auth e API REST HTTPS via Edge Functions para e-mails próprios. Subdecisão Mobile aprovada por Maria: execução/validação em emulador e aparelho físico, Maestro/GitHub Actions, código público e vídeo; sem distribuição pública, lojas ou cadastro de distribuição; APK de distribuição e EAS Build opcionais. Vercel Hobby acadêmico não comercial (CLI externa, HTTPS, sem auto-deploy) e Supabase local dev/CI isolado + um único projeto remoto Free exclusivo de demo se houver vaga: decisões já tomadas, reafirmadas por Maria em 27/12/2026 às 14h39 BRT, sem alterar outros projetos, plano pago/trial/cartão/domínio pago obrigatório; elegibilidade, provisionamento e gates pendentes. Apenas agendamento permanece proposta. Nenhuma ADR integral adicional.",
+  "adr": [
+    {
+      "id": "ADR-001",
+      "file": "ADR-001-Estrategia-Backend-Hackathon.md",
+      "status": "Aceito",
+      "depends_on": [],
+      "review_with": [
+        "ADR-002",
+        "ADR-003",
+        "ADR-007",
+        "ADR-012",
+        "ADR-013",
+        "ADR-014",
+        "ADR-015"
+      ]
+    },
+    {
+      "id": "ADR-002",
+      "file": "ADR-002-Framework-Web-Hackathon.md",
+      "status": "Aceito",
+      "depends_on": [
+        "ADR-001"
+      ],
+      "review_with": [
+        "ADR-003",
+        "ADR-007",
+        "ADR-015",
+        "ADR-016",
+        "ADR-017",
+        "ADR-018"
+      ]
+    },
+    {
+      "id": "ADR-003",
+      "file": "ADR-003-Framework-Mobile-Hackathon.md",
+      "status": "Aceito",
+      "depends_on": [
+        "ADR-001",
+        "ADR-002"
+      ],
+      "review_with": [
+        "ADR-004",
+        "ADR-005",
+        "ADR-007",
+        "ADR-012",
+        "ADR-015",
+        "ADR-016",
+        "ADR-018"
+      ]
+    },
+    {
+      "id": "ADR-004",
+      "file": "ADR-004-Monorepo-Hackathon.md",
+      "status": "Aceito",
+      "depends_on": [
+        "ADR-001",
+        "ADR-002",
+        "ADR-003"
+      ],
+      "review_with": [
+        "ADR-005",
+        "ADR-006",
+        "ADR-019",
+        "ADR-020"
+      ]
+    },
+    {
+      "id": "ADR-005",
+      "file": "ADR-005-Gerenciador-De-Pacotes-Hackathon.md",
+      "status": "Aceito",
+      "depends_on": [
+        "ADR-002",
+        "ADR-003",
+        "ADR-004"
+      ],
+      "review_with": []
+    },
+    {
+      "id": "ADR-006",
+      "file": "ADR-006-Arquitetura-Interna-Hackathon.md",
+      "status": "Aceito",
+      "depends_on": [
+        "ADR-001",
+        "ADR-002",
+        "ADR-003",
+        "ADR-004",
+        "ADR-005"
+      ],
+      "review_with": [
+        "ADR-007",
+        "ADR-008",
+        "ADR-009",
+        "ADR-010",
+        "ADR-011",
+        "ADR-012",
+        "ADR-013",
+        "ADR-014",
+        "ADR-015",
+        "ADR-016",
+        "ADR-017",
+        "ADR-018",
+        "ADR-019"
+      ]
+    },
+    {
+      "id": "ADR-007",
+      "file": "ADR-007-Identidade-Acesso-Familiar-Hackathon.md",
+      "status": "Aceito",
+      "depends_on": [
+        "ADR-001",
+        "ADR-006"
+      ],
+      "review_with": [
+        "ADR-008",
+        "ADR-009",
+        "ADR-010",
+        "ADR-011",
+        "ADR-012",
+        "ADR-014",
+        "ADR-015"
+      ]
+    },
+    {
+      "id": "ADR-008",
+      "file": "ADR-008-Tarefas-Rotina-Hackathon.md",
+      "status": "Aceito",
+      "depends_on": [
+        "ADR-001",
+        "ADR-006",
+        "ADR-007"
+      ],
+      "review_with": [
+        "ADR-011",
+        "ADR-012",
+        "ADR-013",
+        "ADR-014",
+        "ADR-016",
+        "ADR-019"
+      ]
+    },
+    {
+      "id": "ADR-009",
+      "file": "ADR-009-Gamificacao-Hackathon.md",
+      "status": "Aceito",
+      "depends_on": [
+        "ADR-001",
+        "ADR-007",
+        "ADR-008"
+      ],
+      "review_with": [
+        "ADR-014"
+      ]
+    },
+    {
+      "id": "ADR-010",
+      "file": "ADR-010-Agenda-Escolar-Hackathon.md",
+      "status": "Aceito",
+      "depends_on": [
+        "ADR-007",
+        "ADR-008",
+        "ADR-009"
+      ],
+      "review_with": [
+        "ADR-007",
+        "ADR-019"
+      ]
+    },
+    {
+      "id": "ADR-011",
+      "file": "ADR-011-Acessibilidade-Personalizacao-Hackathon.md",
+      "status": "Aceito",
+      "depends_on": [
+        "ADR-002",
+        "ADR-003",
+        "ADR-006",
+        "ADR-007"
+      ],
+      "review_with": [
+        "ADR-016",
+        "ADR-019"
+      ]
+    },
+    {
+      "id": "ADR-012",
+      "file": "ADR-012-Alertas-Notificacoes-Hackathon.md",
+      "status": "Aceito",
+      "depends_on": [
+        "ADR-001",
+        "ADR-007",
+        "ADR-008",
+        "ADR-010",
+        "ADR-011"
+      ],
+      "review_with": [
+        "ADR-007",
+        "ADR-015",
+        "ADR-019"
+      ]
+    },
+    {
+      "id": "ADR-013",
+      "file": "ADR-013-Geracao-Ocorrencias-Hackathon.md",
+      "status": "Aceito",
+      "depends_on": [
+        "ADR-001",
+        "ADR-007",
+        "ADR-008",
+        "ADR-009"
+      ],
+      "review_with": [
+        "ADR-008",
+        "ADR-014"
+      ]
+    },
+    {
+      "id": "ADR-014",
+      "file": "ADR-014-Carteira-Historico-Pontos-Hackathon.md",
+      "status": "Aceito",
+      "depends_on": [
+        "ADR-001",
+        "ADR-007",
+        "ADR-008",
+        "ADR-009"
+      ],
+      "review_with": [
+        "ADR-009",
+        "ADR-019"
+      ]
+    },
+    {
+      "id": "ADR-015",
+      "file": "ADR-015-Gerenciamento-Estado-Hackathon.md",
+      "status": "Aceito",
+      "depends_on": [
+        "ADR-001",
+        "ADR-002",
+        "ADR-003",
+        "ADR-004",
+        "ADR-006",
+        "ADR-007",
+        "ADR-008",
+        "ADR-011",
+        "ADR-012",
+        "ADR-014"
+      ],
+      "review_with": [
+        "ADR-017",
+        "ADR-007",
+        "ADR-012"
+      ]
+    },
+    {
+      "id": "ADR-016",
+      "file": "ADR-016-Design-System-Hackathon.md",
+      "status": "Aceito",
+      "depends_on": [
+        "ADR-002",
+        "ADR-003",
+        "ADR-004",
+        "ADR-005",
+        "ADR-006",
+        "ADR-011",
+        "ADR-015"
+      ],
+      "review_with": []
+    },
+    {
+      "id": "ADR-017",
+      "file": "ADR-017-Formularios-Validacao-Hackathon.md",
+      "status": "Aceito",
+      "depends_on": [
+        "ADR-001",
+        "ADR-006",
+        "ADR-007",
+        "ADR-008",
+        "ADR-010",
+        "ADR-011",
+        "ADR-015",
+        "ADR-016"
+      ],
+      "review_with": []
+    },
+    {
+      "id": "ADR-018",
+      "file": "ADR-018-Navegacao-Universal-Hackathon.md",
+      "status": "Aceito",
+      "depends_on": [
+        "ADR-002",
+        "ADR-003",
+        "ADR-004",
+        "ADR-006",
+        "ADR-007",
+        "ADR-011",
+        "ADR-016"
+      ],
+      "review_with": []
+    },
+    {
+      "id": "ADR-019",
+      "file": "ADR-019-Estrategia-Testes-Hackathon.md",
+      "status": "Aceito",
+      "depends_on": [
+        "ADR-001",
+        "ADR-002",
+        "ADR-003",
+        "ADR-004",
+        "ADR-005",
+        "ADR-006",
+        "ADR-007",
+        "ADR-008",
+        "ADR-009",
+        "ADR-010",
+        "ADR-011",
+        "ADR-012",
+        "ADR-013",
+        "ADR-014",
+        "ADR-015",
+        "ADR-016",
+        "ADR-017",
+        "ADR-018"
+      ],
+      "review_with": [
+        "ADR-007",
+        "ADR-008",
+        "ADR-010",
+        "ADR-011",
+        "ADR-012",
+        "ADR-015",
+        "ADR-020"
+      ]
+    },
+    {
+      "id": "ADR-020",
+      "file": "ADR-020-CI-CD-Hackathon.md",
+      "status": "Aceito",
+      "depends_on": [
+        "ADR-001",
+        "ADR-002",
+        "ADR-003",
+        "ADR-004",
+        "ADR-005",
+        "ADR-006",
+        "ADR-019"
+      ],
+      "review_with": [
+        "ADR-004",
+        "ADR-019"
+      ]
+    }
+  ],
+  "requirements": [
+    {
+      "id": "CR-01",
+      "pages": "3",
+      "title": "Acesso inicial mediado pelo responsável",
+      "adrs": [
+        "ADR-007",
+        "ADR-001"
+      ],
+      "criterion": "Cadastro pelo adulto, pareamento restrito, sem acesso a dados de irmãos ou família antes do vínculo.",
+      "status": "contemplado no planejamento"
+    },
+    {
+      "id": "CR-02",
+      "pages": "3–4",
+      "title": "Meu dia: manhã/tarde/noite, uma atividade destacada e ícones/fotos grandes",
+      "adrs": [
+        "ADR-008",
+        "ADR-011",
+        "ADR-016"
+      ],
+      "criterion": "Linha do tempo com três períodos e uma atividade destacada; toda tarefa tem representação visual.",
+      "status": "contemplado no planejamento"
+    },
+    {
+      "id": "CR-03",
+      "pages": "4",
+      "title": "Tarefa guiada e relógio visual",
+      "adrs": [
+        "ADR-008",
+        "ADR-015",
+        "ADR-019"
+      ],
+      "criterion": "Executar etapas em ordem; pausa/retomada e retorno previsíveis, sem usar tempo para autorizar pontos.",
+      "status": "contemplado no planejamento"
+    },
+    {
+      "id": "CR-04",
+      "pages": "4",
+      "title": "Eu escolho: ordem flexível e uma entre três",
+      "adrs": [
+        "ADR-008",
+        "ADR-013",
+        "ADR-019"
+      ],
+      "criterion": "Reordenar tarefas flexíveis; escolher exatamente uma das três sem obrigação pelas demais.",
+      "status": "contemplado no planejamento"
+    },
+    {
+      "id": "CR-05",
+      "pages": "4",
+      "title": "Modo foco",
+      "adrs": [
+        "ADR-008",
+        "ADR-011",
+        "ADR-012",
+        "ADR-015"
+      ],
+      "criterion": "Durante atividade, relógio visual, sem alertas internos nem distrações; ajuda permanece disponível.",
+      "status": "contemplado no planejamento"
+    },
+    {
+      "id": "CR-06",
+      "pages": "4",
+      "title": "Progresso, habilidades e conquistas",
+      "adrs": [
+        "ADR-009",
+        "ADR-014"
+      ],
+      "criterion": "Mostrar progresso de habilidade observado e conquistas sem reduzi-los ao saldo.",
+      "status": "contemplado no planejamento"
+    },
+    {
+      "id": "CR-07",
+      "pages": "4",
+      "title": "Troca de pontos por experiências",
+      "adrs": [
+        "ADR-009",
+        "ADR-014",
+        "ADR-007"
+      ],
+      "criterion": "Resgatar experiência com histórico e débito atômico; insuficiência não gera saldo negativo.",
+      "status": "contemplado no planejamento"
+    },
+    {
+      "id": "CR-08",
+      "pages": "4",
+      "title": "Preciso de ajuda, sem punição",
+      "adrs": [
+        "ADR-008",
+        "ADR-012",
+        "ADR-019"
+      ],
+      "criterion": "Solicitar ajuda, alertar responsável conectado, receber retorno; sem alteração punitiva de pontos/status.",
+      "status": "contemplado no planejamento"
+    },
+    {
+      "id": "PA-01",
+      "pages": "4",
+      "title": "Responsável entra com e-mail e senha",
+      "adrs": [
+        "ADR-001",
+        "ADR-007"
+      ],
+      "criterion": "Responsável autenticado acessa somente famílias com vínculo ativo.",
+      "status": "contemplado no planejamento"
+    },
+    {
+      "id": "PA-02",
+      "pages": "4",
+      "title": "Painel semanal por filho",
+      "adrs": [
+        "ADR-008",
+        "ADR-013"
+      ],
+      "criterion": "Mostrar concluídas, pendentes e aguardando confirmação em semana local.",
+      "status": "contemplado no planejamento"
+    },
+    {
+      "id": "PA-03",
+      "pages": "4",
+      "title": "Fila: aprovação individual e em lote",
+      "adrs": [
+        "ADR-007",
+        "ADR-008",
+        "ADR-014"
+      ],
+      "criterion": "Confirmar ações autorizadas individualmente ou em lote; registrar ator e creditar uma vez.",
+      "status": "contemplado no planejamento"
+    },
+    {
+      "id": "PA-04",
+      "pages": "4",
+      "title": "CRUD de tarefas e campos exigidos",
+      "adrs": [
+        "ADR-008",
+        "ADR-013",
+        "ADR-017"
+      ],
+      "criterion": "Título, ícone/categoria, etapas opcionais, recorrência, horário/período, confirmação e pontos persistidos/validados.",
+      "status": "contemplado no planejamento"
+    },
+    {
+      "id": "PA-05",
+      "pages": "4",
+      "title": "Cadastro de recompensas e experiências",
+      "adrs": [
+        "ADR-009",
+        "ADR-014"
+      ],
+      "criterion": "Responsável cria/edita oferta e custo; criança/responsável resgata com autoria real.",
+      "status": "contemplado no planejamento"
+    },
+    {
+      "id": "PA-06",
+      "pages": "4",
+      "title": "Múltiplos responsáveis, iguais permissões e histórico",
+      "adrs": [
+        "ADR-007",
+        "ADR-008",
+        "ADR-014"
+      ],
+      "criterion": "Convite aceito pelo destinatário; direitos equivalentes na família e autoria auditável.",
+      "status": "contemplado no planejamento"
+    },
+    {
+      "id": "PA-07",
+      "pages": "4",
+      "title": "Gestão de múltiplos filhos",
+      "adrs": [
+        "ADR-007"
+      ],
+      "criterion": "Cadastrar múltiplos filhos; impedir acesso indevido a outros perfis.",
+      "status": "contemplado no planejamento"
+    },
+    {
+      "id": "PA-08",
+      "pages": "4",
+      "title": "Agenda escolar no mesmo dia",
+      "adrs": [
+        "ADR-010",
+        "ADR-008"
+      ],
+      "criterion": "Prova, entrega e evento aparecem na linha do tempo; permissões respeitam autoria e criança.",
+      "status": "contemplado no planejamento"
+    },
+    {
+      "id": "PA-09",
+      "pages": "4",
+      "title": "Alertas resumidos",
+      "adrs": [
+        "ADR-012",
+        "ADR-015",
+        "ADR-019"
+      ],
+      "criterion": "Resumo por responsável, leitura individual, persistência e recuperação após desconexão.",
+      "status": "contemplado no planejamento"
+    },
+    {
+      "id": "AC-01",
+      "pages": "5",
+      "title": "Até quatro níveis de fonte e escala do sistema",
+      "adrs": [
+        "ADR-011",
+        "ADR-016",
+        "ADR-019"
+      ],
+      "criterion": "Quatro níveis reais, respeitando escala do sistema e evitando truncamento/ações inacessíveis.",
+      "status": "contemplado no planejamento"
+    },
+    {
+      "id": "AC-02",
+      "pages": "5",
+      "title": "Claro/escuro, contraste padrão/alto",
+      "adrs": [
+        "ADR-011",
+        "ADR-016",
+        "ADR-019"
+      ],
+      "criterion": "Ambos os ajustes funcionam independentemente da estética.",
+      "status": "contemplado no planejamento"
+    },
+    {
+      "id": "AC-03",
+      "pages": "5",
+      "title": "Fonte de leitura facilitada/dislexia",
+      "adrs": [
+        "ADR-011",
+        "ADR-016"
+      ],
+      "criterion": "Selecionar tipografia; aplicada ao perfil nas duas interfaces.",
+      "status": "contemplado no planejamento"
+    },
+    {
+      "id": "AC-04",
+      "pages": "5",
+      "title": "Modo simples (uma coisa por tela) ou padrão",
+      "adrs": [
+        "ADR-008",
+        "ADR-011",
+        "ADR-016",
+        "ADR-019"
+      ],
+      "criterion": "Uma ação/atividade principal por tela no simples; distinguir de destaque e foco.",
+      "status": "contemplado no planejamento"
+    },
+    {
+      "id": "AC-05",
+      "pages": "5–6",
+      "title": "Movimento reduzido, sons independentes, animações controláveis",
+      "adrs": [
+        "ADR-011",
+        "ADR-012",
+        "ADR-016",
+        "ADR-019"
+      ],
+      "criterion": "Respeitar preferências; reduzir movimento e controlar sons de forma independente.",
+      "status": "contemplado no planejamento"
+    },
+    {
+      "id": "AC-06",
+      "pages": "5–6",
+      "title": "Legibilidade, áreas clicáveis, feedback e complexidade",
+      "adrs": [
+        "ADR-011",
+        "ADR-016",
+        "ADR-019"
+      ],
+      "criterion": "Testar contraste/espaçamento, alvos ampliados, teclado/leitor de tela e feedback claro; reduzir complexidade real.",
+      "status": "contemplado no planejamento"
+    },
+    {
+      "id": "TC-01",
+      "pages": "3,5",
+      "title": "Web e Mobile com frameworks permitidos e coerência visual/cognitiva",
+      "adrs": [
+        "ADR-002",
+        "ADR-003",
+        "ADR-016",
+        "ADR-018"
+      ],
+      "criterion": "Next.js/Expo compilam; tela compartilhada e fluxo coerente em ambos.",
+      "status": "contemplado no planejamento"
+    },
+    {
+      "id": "TC-02",
+      "pages": "3,5",
+      "title": "Componentização, módulos e Clean Architecture",
+      "adrs": [
+        "ADR-004",
+        "ADR-006",
+        "ADR-016",
+        "ADR-018"
+      ],
+      "criterion": "Core independente de SDK/framework/UI, portas/adaptadores, módulos e UI compartilhada; microapps só se usados.",
+      "status": "contemplado no planejamento"
+    },
+    {
+      "id": "TC-03",
+      "pages": "3",
+      "title": "Testes e boas práticas",
+      "adrs": [
+        "ADR-019",
+        "ADR-006"
+      ],
+      "criterion": "Rodar testes por camada, isolamento, concorrência, integração e acessibilidade; não usar dados reais.",
+      "status": "contemplado no planejamento"
+    },
+    {
+      "id": "TC-04",
+      "pages": "3",
+      "title": "CI/CD",
+      "adrs": [
+        "ADR-019",
+        "ADR-020"
+      ],
+      "criterion": "Executar GitHub Actions com checks obrigatórios em PR/main e entrega automatizada após autorização explícita de release; bloquear falhas e validar o SHA.",
+      "status": "contemplado no planejamento"
+    },
+    {
+      "id": "ET-01",
+      "pages": "6",
+      "title": "Projetos no GitHub público",
+      "adrs": [
+        "ADR-004"
+      ],
+      "criterion": "Verificar repositório visível publicamente e sem segredos.",
+      "status": "execução pendente"
+    },
+    {
+      "id": "ET-02",
+      "pages": "6",
+      "title": "Vídeo de até 15 minutos e entrega FIAP",
+      "adrs": [],
+      "criterion": "Vídeo explica decisões e funcionalidades, links válidos em .docx/.txt ou .zip aceito; não subir .env/README diretamente.",
+      "status": "execução pendente"
+    }
+  ],
+  "sentinels": [
+    {
+      "id": "UI-01",
+      "file": "ADR-006-Arquitetura-Interna-Hackathon.md",
+      "required": [
+        "apresentação universal",
+        "ui/",
+        "sem import direto de roteadores"
+      ],
+      "forbidden": [
+        "interfaces Web/Mobile próprias",
+        "design-tokens/             #"
+      ]
+    },
+    {
+      "id": "UI-02",
+      "file": "ADR-011-Acessibilidade-Personalizacao-Hackathon.md",
+      "required": [
+        "UI universal Tamagui",
+        "uma atividade ou ação principal por tela"
+      ],
+      "forbidden": [
+        "implementação de interface específica para Web e Mobile"
+      ]
+    },
+    {
+      "id": "UI-03",
+      "file": "ADR-016-Design-System-Hackathon.md",
+      "required": [
+        "packages/ui",
+        "Não criar duas"
+      ],
+      "forbidden": []
+    },
+    {
+      "id": "AUTH-01",
+      "file": "ADR-007-Identidade-Acesso-Familiar-Hackathon.md",
+      "required": [
+        "operações de bootstrap estritas",
+        "Criar diretamente tarefa sugerida",
+        "Escolher aparência/tema",
+        "Próprios eventos de sua autoria"
+      ],
+      "forbidden": []
+    },
+    {
+      "id": "TASK-01",
+      "file": "ADR-008-Tarefas-Rotina-Hackathon.md",
+      "required": [
+        "categoria e representação visual",
+        "uma atividade em destaque por vez",
+        "pausa, retomada"
+      ],
+      "forbidden": []
+    },
+    {
+      "id": "SCHOOL-01",
+      "file": "ADR-010-Agenda-Escolar-Hackathon.md",
+      "required": [
+        "proteção transacional contra duplicidade",
+        "Evento de autoria infantil permanece limitado"
+      ],
+      "forbidden": []
+    },
+    {
+      "id": "NOTIF-01",
+      "file": "ADR-012-Alertas-Notificacoes-Hackathon.md",
+      "required": [
+        "vínculo familiar vigente",
+        "linha/payload",
+        "sem recarga manual"
+      ],
+      "forbidden": []
+    },
+    {
+      "id": "POINTS-01",
+      "file": "ADR-014-Carteira-Historico-Pontos-Hackathon.md",
+      "required": [
+        "projeção materializada do histórico",
+        "impeça saldo negativo"
+      ],
+      "forbidden": []
+    },
+    {
+      "id": "STATE-01",
+      "file": "ADR-015-Gerenciamento-Estado-Hackathon.md",
+      "required": [
+        "ciclo de vida de formulários usa RHF",
+        "Zustand"
+      ],
+      "forbidden": [
+        "Campos de formulário, modal"
+      ]
+    },
+    {
+      "id": "TEST-01",
+      "file": "ADR-019-Estrategia-Testes-Hackathon.md",
+      "required": [
+        "Sincronização real entre sessões",
+        "alternar sessões não comprova simultaneidade",
+        "não reutilizam resultados em cache"
+      ],
+      "forbidden": []
+    },
+    {
+      "id": "CACHE-01",
+      "file": "ADR-004-Monorepo-Hackathon.md",
+      "required": [
+        "não reutilizam resultados em cache",
+        "pnpm (ADR-005)"
+      ],
+      "forbidden": [
+        "O gerenciador de pacotes será escolhido em decisão posterior"
+      ]
+    },
+    {
+      "id": "MODEL-01",
+      "file": "Modelo-Relacional-Hackathon.md",
+      "required": [
+        "| family_id | uuid | FK families; escopo familiar da fonte",
+        "| category | text | snapshot obrigatório |",
+        "operações delimitadas de bootstrap",
+        "Aceitações concorrentes da mesma sugestão"
+      ],
+      "forbidden": [
+        "| category | text? | categoria validada |"
+      ]
+    },
+    {
+      "id": "GUIDE-01",
+      "file": "Diretriz-Avaliacao-Decisoes-Tecnicas.md",
+      "required": [
+        "A decisão foi aprovada no ADR-019",
+        "Portão obrigatório de fechamento",
+        "--self-test"
+      ],
+      "forbidden": [
+        "A decisão permanece pendente. A comparação deverá explicitar"
+      ]
+    },
+    {
+      "id": "CI-01",
+      "file": "ADR-020-CI-CD-Hackathon.md",
+      "required": [
+        "ci-required",
+        "disparo explícito",
+        "sem credenciais de deploy",
+        "--self-test",
+        "não reaproveitar resultados de pgTAP",
+        "EAS Build é opcional",
+        "não exigir distribuição pública Mobile"
+      ],
+      "forbidden": [
+        "aguardando aprovação de Maria",
+        "## Decisão proposta"
+      ]
+    }
+  ],
+  "model_table_count": 34,
+  "reviewed_changes": [
+    "ADR-004-Monorepo-Hackathon.md",
+    "ADR-019-Estrategia-Testes-Hackathon.md",
+    "ADR-020-CI-CD-Hackathon.md",
+    "Diretriz-Avaliacao-Decisoes-Tecnicas.md",
+    "Indice-Decisoes-e-Rastreabilidade-Hackathon.md",
+    "Registro-Consistencia-Hackathon.json",
+    "verificar_documentacao_hackathon.py",
+    "ADR-003-Framework-Mobile-Hackathon.md"
+  ],
+  "pending_decisions": [
+    {
+      "id": "ADR-021",
+      "title": "Ambientes, deploy e agendamento",
+      "status": "proposta com aprovação parcial de e-mail, Mobile, Web e ambientes; mecanismo/parâmetros de agendamento pendentes",
+      "approved_parts": [
+        {
+          "id": "EMAIL-01",
+          "date": "2026-12-27",
+          "decision": "Brevo Free, SMTP no Supabase Auth e API REST HTTPS via Edge Functions para convites/e-mails próprios, atrás de adaptador.",
+          "implementation": "pendente; ativação e entregabilidade a testar, sem gasto"
+        },
+        {
+          "id": "MOBILE-01",
+          "date": "2026-12-27",
+          "decision": "React Native + Expo; execução em emulador e aparelho físico, Maestro/GitHub Actions, código-fonte público e vídeo <=15 min; EAS Build e APK de distribuição opcionais, distribuição pública/lojas/registro de distribuição fora do escopo.",
+          "implementation": "pendente; validar execução/testes Mobile e demonstrar os fluxos de entrega, sem exigir distribuição pública"
+        },
+        {
+          "id": "WEB-01",
+          "date": "2026-12-27",
+          "decision": "Vercel Hobby para Next.js App Router/SSR com HTTPS no projeto acadêmico, sem domínio pago obrigatório, CLI externa sem auto-deploy; decisão já tomada, reafirmada por Maria às 14h39 BRT.",
+          "implementation": "confirmar elegibilidade/quota Free, sem cobrança, upgrade/trial/cartão; nenhum provisionamento ou release antes dos gates e autorização"
+        },
+        {
+          "id": "ENV-01",
+          "date": "2026-12-27",
+          "decision": "Supabase local dev/CI isolado e um único projeto remoto Free exclusivo de demo, se houver vaga gratuita; decisão já tomada, reafirmada por Maria às 14h39 BRT.",
+          "implementation": "confirmar elegibilidade/vaga; não alterar outros projetos, não provisionar staging adicional, sem cobrança, segredos e dados reais fora dos bundles/repo; gates e autorização antes de release"
+        }
+      ]
+    }
+  ],
+  "hashes": {
+    "ADR-001-Estrategia-Backend-Hackathon.md": "6ab22d1c3444223773e58bc93228635fe660adf78120f033eb2230e8254b70d8",
+    "ADR-002-Framework-Web-Hackathon.md": "f803d05456f8eb9ff856ff7120d2fafe8a7430069699d637274b6e7e548a6fab",
+    "ADR-003-Framework-Mobile-Hackathon.md": "c16d859f98367829be57d73fd55e125f01b55852ba15c9e3eb7fc649808bec57",
+    "ADR-004-Monorepo-Hackathon.md": "28aec9c46289f199cf6f9bd900c1a7025d9b38ba42cd49277971ecff9ef57c9f",
+    "ADR-005-Gerenciador-De-Pacotes-Hackathon.md": "92095cf22b4aebbfa7dc1d351e486b7b0884e4681ebc6d682f6b7f95254e9e84",
+    "ADR-006-Arquitetura-Interna-Hackathon.md": "931105f7b27b082eac9b6a8835a7a9d36118c3976bd2a641bad65c8bf168a73b",
+    "ADR-007-Identidade-Acesso-Familiar-Hackathon.md": "d6b0d243e4836e0eb06e4492ae4018b734c0ae301d375c54f606ca5d43ced3a0",
+    "ADR-008-Tarefas-Rotina-Hackathon.md": "958335dc84f50e662c16d8a7a1e29d83403960f3123661ae2a6534e2303a3522",
+    "ADR-009-Gamificacao-Hackathon.md": "3b95822e30df1dae437f91b7d414271ba5db09a83bb394381b98ac23d21a8710",
+    "ADR-010-Agenda-Escolar-Hackathon.md": "fc9bf7e73f1d03955a79e6495ee3118faf308c942b3f4ee8437c718889455de0",
+    "ADR-011-Acessibilidade-Personalizacao-Hackathon.md": "9cc2004e54a40f44d78a0cc856daeedac61c0c1b480dd24f9aed57950316bc6c",
+    "ADR-012-Alertas-Notificacoes-Hackathon.md": "64dde129126f05408690da77dd4241eef17b89969cd14d7694073880da4a634f",
+    "ADR-013-Geracao-Ocorrencias-Hackathon.md": "39e8ab3799269b78998243f13aecc96582ca9b11b3e303b0641e9e3c3c8ef276",
+    "ADR-014-Carteira-Historico-Pontos-Hackathon.md": "7343ed77d157a957a23b880e414c2004974641637257768ab111627c1e7ddb9d",
+    "ADR-015-Gerenciamento-Estado-Hackathon.md": "dabae57b3e68d0420eada594a40559fd60020f63faf89d7d98ab00bd78d7820b",
+    "ADR-016-Design-System-Hackathon.md": "b24470b1336344a7a08a34031a0e8c655df94d7d893e06c5d0e37811223bada7",
+    "ADR-017-Formularios-Validacao-Hackathon.md": "93987dc5aa324fd19a785e2006434a03676f3d9c35712131047cf4228a09ee84",
+    "ADR-018-Navegacao-Universal-Hackathon.md": "dce9b5666c82602582f21ef29128ed2a55f2be3cef256ef5710b37279b90767a",
+    "ADR-019-Estrategia-Testes-Hackathon.md": "06d194a3aa3217f16e4ac7e9086d426b1989b34b9aa2fcef6b415ab4b5b61a99",
+    "Modelo-Relacional-Hackathon.md": "b18b9e156567e986270614f400a2aaa3f0f1a339252e4c988b8ab53e0e3e22bc",
+    "Diretriz-Avaliacao-Decisoes-Tecnicas.md": "e84445b97e3786a301b94269ac8b2851d1fe2d9cc3b101acb9f63fd9010d13c5",
+    "Indice-Decisoes-e-Rastreabilidade-Hackathon.md": "60d194d0b59c8915eb5227573da06c2f610f4549454792e5d9d33fce1cc8a712",
+    "verificar_documentacao_hackathon.py": "8d2b52d1e1c6e52f0813864abd3f7c3ebe536cd0f99bdc827fa57a5d2d7fcf64",
+    "ADR-020-CI-CD-Hackathon.md": "07b5ac21828f89e161389df7c60ea21a9eb851ee3e1770ef93c8045b8f858ac7"
+  }
+}

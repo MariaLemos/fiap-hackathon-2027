@@ -1,0 +1,8 @@
+appId: com.hackathon2027.app
+---
+# O script android-foundation-smoke.sh limpa o app e confirma ADB antes do driver.
+- launchApp
+- assertVisible: "Hackathon 2027"
+- assertVisible: "Aguardando interação."
+- tapOn: "Testar interação"
+- assertVisible: "Interação confirmada."

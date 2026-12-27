@@ -1,0 +1,33 @@
+# Dependencies and generated outputs
+node_modules/
+.pnpm-store/
+.turbo/
+.next/
+.expo/
+dist/
+build/
+coverage/
+out/
+*.tsbuildinfo
+__pycache__/
+*.pyc
+# Local environments and private credentials
+.env
+.env.*
+!.env.example
+!.env.*.example
+*.pem
+*.key
+*.jks
+*.keystore
+*.p12
+*.mobileprovision
+*.log
+supabase/.temp/
+supabase/.branches/
+.DS_Store
+Thumbs.db
+
+# Test diagnostics
+cypress/screenshots/
+cypress/videos/
