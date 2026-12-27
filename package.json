@@ -8,7 +8,11 @@
     "pnpm": "10.34.10"
   },
   "scripts": {
-    "check:docs": "python3 docs/architecture/verificar_documentacao_hackathon.py --root docs/architecture --self-test"
+    "check:docs": "python3 docs/architecture/verificar_documentacao_hackathon.py --root docs/architecture --self-test",
+    "dev:web": "turbo run dev --filter=@hackathon/web",
+    "dev:mobile": "turbo run dev --filter=@hackathon/mobile",
+    "build": "turbo run build",
+    "typecheck": "turbo run typecheck"
   },
   "devDependencies": {
     "turbo": "2.11.17"
