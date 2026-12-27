@@ -1,5 +1,6 @@
 const { defineConfig } = require('cypress');
 const path = require('node:path');
+const webpack = require('webpack');
 
 module.exports = defineConfig({
   video: false,
@@ -14,6 +15,11 @@ module.exports = defineConfig({
       framework: 'react',
       bundler: 'webpack',
       webpackConfig: {
+        // Tamagui expects browser-target constants to be replaced by the bundler,
+        // as Next does for its Web build. Never inject runner environment variables.
+        plugins: [new webpack.DefinePlugin({
+          'process.env': JSON.stringify({ NODE_ENV: 'development', TAMAGUI_TARGET: 'web', TEST_NATIVE_PLATFORM: 'web', TAMAGUI_DYNAMIC_COLOR_IOS: '0' }),
+        })],
         resolve: {
           extensions: ['.web.tsx', '.web.ts', '.web.jsx', '.web.js', '.tsx', '.ts', '.jsx', '.js', '.json'],
           alias: {

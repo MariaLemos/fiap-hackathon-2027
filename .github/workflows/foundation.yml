@@ -57,6 +57,7 @@ jobs:
       - name: Typecheck real applications and shared packages
         run: pnpm typecheck
       - name: Build Next.js and export Android JavaScript bundle
+        id: builds
         run: pnpm build
       - name: Smoke Web production server
         run: |
@@ -73,12 +74,14 @@ jobs:
           done
           exit 1
       - name: Install pinned Cypress binary
+        id: cypress-install
         run: |
           pnpm --filter @hackathon/web exec cypress install
           pnpm --filter @hackathon/web exec cypress verify
       - name: Cypress component testing
         run: pnpm --filter @hackathon/web test:ct
       - name: Cypress end-to-end browser and axe
+        if: ${{ !cancelled() && steps.builds.conclusion == 'success' && steps.cypress-install.conclusion == 'success' }}
         run: |
           pnpm --filter @hackathon/web start --hostname 127.0.0.1 --port 3000 > /tmp/hackathon-e2e.log 2>&1 &
           server_pid=$!
@@ -91,6 +94,14 @@ jobs:
             sleep 1
           done
           exit 1
+      - name: Preserve synthetic Cypress failure screenshots
+        if: failure()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: cypress-foundation-failure
+          path: apps/web/cypress/screenshots/
+          retention-days: 7
+          if-no-files-found: ignore
   native-unit:
     name: native-unit
     runs-on: ubuntu-latest
