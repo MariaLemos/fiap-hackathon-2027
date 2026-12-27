@@ -44,7 +44,7 @@
 
 ## Infraestrutura B01 ampliada (em validação)
 
-- ESLint 9.39.5 e typescript-eslint 8.77.0; Jest 29.7.0 com os casos positivos/negativos de direção de dependências. Jest-expo 58.0.18/RNTL 14.1.1 montam UI real com provider e testam interação; não confundem renderização de teste com dispositivo nativo.
+- ESLint 9.39.5 e typescript-eslint 8.77.0; Jest 30.5.2 (versão esperada pelo Expo SDK 58, constatada pelo gate) com os casos positivos/negativos de direção de dependências. Jest-expo 58.0.18/RNTL 14.1.1 montam UI real com provider e testam interação; não confundem renderização de teste com dispositivo nativo.
 - Cypress 15.21.2, CT sobre a tela compartilhada e mudança de tema, E2E sobre servidor Next construído, axe sobre a página real. Não há Cypress Cloud.
 - Supabase CLI 3.8.0 somente local e efêmero; teste pgTAP transacional com duas identidades sintéticas e anon, sem tabela de produto/migrations reais. B02 adicionará schema, seeds, autorização e concorrência do produto.
 - Android: ID interno com.hackathon2027.app, prebuild e assemble APK para execução no emulador do runner com Maestro 2.14.0 (checksum da distribuição verificado). O APK de teste não é distribuição pública. Nenhum serviço de cloud EAS contratado.
