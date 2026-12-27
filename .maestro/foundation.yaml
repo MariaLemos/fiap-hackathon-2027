@@ -1,7 +1,15 @@
 appId: com.hackathon2027.app
 ---
-# O script android-foundation-smoke.sh limpa o app e confirma ADB antes do driver.
 - launchApp
+- assertVisible: "Pequenos passos, grandes conquistas"
+- tapOn: "Área das crianças"
+- assertVisible: "Meu dia"
+- tapOn: "Ver atividade de exemplo"
+- assertVisible: "Preparar o material escolar"
+- tapOn: "Voltar para Meu dia"
+- assertVisible: "Meu dia"
+- takeScreenshot: "b03-crianca"
+- openLink: "fiap-hackathon-2027://foundation"
 - assertVisible: "Hackathon 2027"
 - assertVisible: "Aguardando interação."
 - tapOn: "Testar interação"

@@ -1,0 +1,30 @@
+'use client';
+import { createContext, useContext, type ComponentType, type PropsWithChildren, type ReactNode } from 'react';
+
+export type AppRoute = '/' | '/adulto' | '/crianca' | '/crianca/agenda' | '/crianca/recompensas' | '/adulto/configuracoes' | `/crianca/tarefas/${string}`;
+export const validTaskId = (id: unknown): id is string => typeof id === 'string' && /^[a-zA-Z0-9_-]{1,64}$/.test(id);
+export const routes = {
+  home: '/' as const, adult: '/adulto' as const, child: '/crianca' as const,
+  agenda: '/crianca/agenda' as const, rewards: '/crianca/recompensas' as const, settings: '/adulto/configuracoes' as const,
+  task: (id: string): AppRoute => {
+    if (!validTaskId(id)) throw new Error('Identificador inválido');
+    return `/crianca/tarefas/${encodeURIComponent(id)}`;
+  },
+};
+export type RouteLinkProps = PropsWithChildren<{ to: AppRoute; label: string }>;
+export interface AppNavigation {
+  push: (route: AppRoute) => void;
+  replace: (route: AppRoute) => void;
+  back: () => void;
+  Link: ComponentType<RouteLinkProps>;
+  logo: ReactNode;
+}
+const NavigationContext = createContext<AppNavigation | null>(null);
+export function NavigationProvider({ children, navigation }: PropsWithChildren<{ navigation: AppNavigation }>) {
+  return <NavigationContext.Provider value={navigation}>{children}</NavigationContext.Provider>;
+}
+export function useAppNavigation(): AppNavigation {
+  const navigation = useContext(NavigationContext);
+  if (!navigation) throw new Error('NavigationProvider ausente');
+  return navigation;
+}
