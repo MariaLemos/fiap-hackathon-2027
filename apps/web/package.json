@@ -15,7 +15,7 @@
     "next": "16.5.2",
     "react": "19.3.0",
     "react-dom": "19.3.0",
-    "react-native": "0.88.1",
+    "react-native": "0.88.2",
     "react-native-web": "0.21.0",
     "tamagui": "3.3.3"
   },
@@ -23,6 +23,7 @@
     "@types/node": "22.19.0",
     "@types/react": "19.3.4",
     "@types/react-dom": "19.3.0",
-    "typescript": "5.9.3"
+    "typescript": "6.0.3",
+    "@react-native/metro-config": "0.88.2"
   }
 }

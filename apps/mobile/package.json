@@ -14,19 +14,20 @@
   "dependencies": {
     "@hackathon/presentation": "workspace:*",
     "@hackathon/ui": "workspace:*",
-    "expo": "58.1.1",
-    "expo-router": "58.0.35",
+    "expo": "58.1.5",
+    "expo-router": "58.1.2",
     "expo-linking": "58.0.18",
     "expo-constants": "58.0.16",
     "expo-status-bar": "58.0.6",
     "react": "19.3.0",
-    "react-native": "0.88.1",
+    "react-native": "0.88.2",
     "react-native-safe-area-context": "5.11.1",
     "react-native-screens": "4.31.0",
     "tamagui": "3.3.3"
   },
   "devDependencies": {
     "@types/react": "19.3.4",
-    "typescript": "5.9.3"
+    "typescript": "6.0.3",
+    "@react-native/metro-config": "0.88.2"
   }
 }
