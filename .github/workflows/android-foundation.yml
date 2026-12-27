@@ -66,11 +66,7 @@ jobs:
           arch: x86_64
           emulator-options: -no-window -gpu swiftshader_indirect -no-snapshot -noaudio -no-boot-anim
           disable-animations: true
-          script: |
-            adb install apps/mobile/android/app/build/outputs/apk/release/app-release.apk
-            maestro --version
-            mkdir -p "$RUNNER_TEMP/maestro-results"
-            maestro test --format junit --output "$RUNNER_TEMP/maestro-results/report.xml" --test-output-dir "$RUNNER_TEMP/maestro-results" --debug-output "$RUNNER_TEMP/maestro-results" .maestro/foundation.yaml
+          script: bash scripts/android-foundation-smoke.sh
       - name: Preserve synthetic Maestro report and diagnostics (no APK)
         if: always() && steps.androidtest.outcome != 'skipped'
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
