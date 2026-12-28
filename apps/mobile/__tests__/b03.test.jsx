@@ -1,7 +1,7 @@
 import React from 'react';
 import { Text } from 'react-native';
 import { render, screen, fireEvent } from '@testing-library/react-native';
-import { UIProvider, Feedback } from '@hackathon/ui';
+import { UIProvider, Feedback, brandFontBindingForPlatform } from '@hackathon/ui';
 import { ChildScreen, TaskDetailsScreen, NavigationProvider, routes } from '@hackathon/presentation';
 
 const nav = { push: jest.fn(), replace: jest.fn(), back: jest.fn(), Link: ({ label }) => <Text accessibilityRole="link">{label}</Text>, logo: <Text>CresceDia</Text> };
@@ -24,4 +24,17 @@ test('feedback não depende de cor e oferece recuperação', async () => {
   expect(screen.getByText('Não foi possível carregar')).toBeTruthy();
   await fireEvent.press(screen.getByText('Tentar novamente'));
   expect(retry).toHaveBeenCalledTimes(1);
+});
+
+test.each([
+  ['android', 'Manrope_400Regular', 'Manrope_400Regular', 'Manrope_700Bold'],
+  ['ios', 'Manrope', 'Manrope-Regular', 'Manrope-Bold'],
+])('resolve os nomes registrados dos pesos 400/700 no %s', (platform, family, regular, bold) => {
+  const binding = brandFontBindingForPlatform(platform);
+  expect(binding.family).toBe(family);
+  expect(binding.face).toEqual({ 400: { normal: regular }, 700: { normal: bold } });
+  expect(binding.face[400].normal).not.toBe(binding.face[700].normal);
+});
+test('na Web preserva Manrope CSS e não usa alias de arquivo nativo', () => {
+  expect(brandFontBindingForPlatform('web')).toEqual({ family: 'Manrope, sans-serif', face: {} });
 });
