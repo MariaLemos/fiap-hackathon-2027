@@ -28,11 +28,33 @@ def recipient():
     f.require(code==200 and body.get("access_token"),"B05 verified login failed")
     return email,body["access_token"]
 
+def public_invitation_envelope(reply):
+    """Allow only the public flat DTO; extra/nested fields are never permitted."""
+    if not isinstance(reply,dict) or not isinstance(reply.get("ok"),bool):
+        return False
+    if not reply["ok"]:
+        return set(reply)=={"ok","error"} and isinstance(reply["error"],str)
+    data=reply.get("data")
+    return (set(reply)=={"ok","data"} and isinstance(data,dict) and
+        set(data)=={"id","email","createdAt","expiresAt","status","delivery"} and
+        all(isinstance(value,str) for value in data.values()))
+
+def verify_public_invitation_envelope():
+    example={"id":"fixture-id","email":"fixture@example.com","createdAt":"fixture-date",
+             "expiresAt":"fixture-date","status":"pending","delivery":"sent"}
+    f.require(public_invitation_envelope({"ok":True,"data":example}),"Public DTO baseline rejected")
+    f.require(public_invitation_envelope({"ok":False,"error":"forbidden"}),"Public error baseline rejected")
+    for forbidden in ("token","attemptId"):
+        f.require(not public_invitation_envelope({"ok":True,"data":{**example,forbidden:"synthetic"}}),"Nested credential regression not rejected")
+        f.require(not public_invitation_envelope({"ok":True,"data":example,forbidden:"synthetic"}),"Envelope credential regression not rejected")
+    f.require(not public_invitation_envelope({"ok":True,"data":{**example,"delivery":{"token":"synthetic"}}}),"Deep nested response regression not rejected")
+    print("B05 public invitation response allowlist self-tests: PASS")
+
 def issue(token,family,email=None,invitation_id=None):
     args={"action":"resend","familyId":family,"invitationId":invitation_id} if invitation_id else {"action":"issue","familyId":family,"email":email}
     status,reply=f.request(f.API+"/functions/v1/guardian-invite",args,token)
     f.require(status==200 and isinstance(reply,dict) and isinstance(reply.get("ok"),bool),"Edge typed envelope failed")
-    f.require("token" not in reply and "attemptId" not in reply,"Edge returned credential")
+    f.require(public_invitation_envelope(reply),"Edge returned a non-public invitation envelope")
     return reply
 
 def capture(email,previous=None):
@@ -137,6 +159,7 @@ def concurrent_horizon_extension(owner,peer,family,child):
         subprocess.run(["docker","exec","-i","supabase_db_crescedia-local","psql","-X","-qAt","-U","postgres","-d","postgres","-v","ON_ERROR_STOP=1","-c","update private.task_generation_policy set horizon_days=30;"],check=True,stdout=subprocess.DEVNULL,stderr=subprocess.DEVNULL,timeout=10)
 
 def main():
+    verify_public_invitation_envelope()
     f.require(not any(os.environ.get(k) for k in ("SUPABASE_ACCESS_TOKEN","SUPABASE_DB_URL")) and not Path("supabase/.temp/project-ref").exists(),"Remote fixture forbidden")
     status=json.loads(subprocess.check_output(["supabase","status","-o","json"],text=True,stderr=subprocess.DEVNULL))
     f.require((status.get("API_URL") or status.get("api_url")) in (f.API,"http://localhost:54321"),"Unexpected API target")
