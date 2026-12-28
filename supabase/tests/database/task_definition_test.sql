@@ -1,7 +1,7 @@
 -- B06 local structural/behavior pgTAP. No production identities or scheduler.
 begin;
 set local search_path=public,extensions;
-select plan(25);
+select plan(28);
 select ok((select count(*)=5 from pg_class c join pg_namespace n on n.oid=c.relnamespace where n.nspname='public' and c.relrowsecurity and c.relname in ('tasks','task_assignments','task_steps','task_occurrences','task_occurrence_steps')),'five task tables enforce RLS');
 select ok(not has_table_privilege('anon','public.tasks','SELECT'),'anonymous role no task reads');
 select ok(not has_table_privilege('authenticated','public.tasks','INSERT'),'no client definition write');
@@ -37,6 +37,9 @@ select is(public.save_task_definition((select id from public.families where name
 select is(public.save_task_definition((select id from public.families where name='B06 family A'),null,pg_temp.task_input()||jsonb_build_object('scheduledTime','24:00','dayPeriod',null))->>'error','validation_error','server rejects noncanonical 24:00');
 select is(public.save_task_definition((select id from public.families where name='B06 family A'),null,pg_temp.task_input()||jsonb_build_object('scheduledTime','07:30:15','dayPeriod',null))->>'error','validation_error','server rejects seconds');
 select is(public.save_task_definition((select id from public.families where name='B06 family A'),null,pg_temp.task_input()||jsonb_build_object('startsOn','12/28/2026'))->>'error','validation_error','server rejects non-ISO local date');
+select is(public.save_task_definition((select id from public.families where name='B06 family A'),null,pg_temp.task_input()||jsonb_build_object('title',E'\t\n'))->>'error','validation_error','server rejects whitespace-only title');
+select is(public.save_task_definition((select id from public.families where name='B06 family A'),null,pg_temp.task_input()||jsonb_build_object('title',U&'\00A0\FEFF'))->>'error','validation_error','server rejects Unicode whitespace-only title');
+select is(public.save_task_definition((select id from public.families where name='B06 family A'),null,pg_temp.task_input()||jsonb_build_object('steps',jsonb_build_array(jsonb_build_object('instruction',E'\n\t','durationMinutes',null))))->>'error','validation_error','server rejects whitespace-only step');
 select is(public.save_task_definition((select id from public.families where name='B06 family A'),null,pg_temp.task_input())->>'ok','true','guardian saves validated recurring task');
 select is((select count(*)::integer from public.task_occurrences where task_id=(select id from public.tasks where title='Preparar mochila')),4,'two dates and two children in configurable seven-day horizon');
 select is((select count(*)::integer from public.task_occurrence_steps),4,'each occurrence has independent step snapshot');

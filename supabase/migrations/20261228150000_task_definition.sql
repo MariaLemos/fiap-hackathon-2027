@@ -9,9 +9,16 @@ insert into private.task_generation_policy(horizon_days) values (30);
 alter table private.task_generation_policy enable row level security;
 revoke all on private.task_generation_policy from public,anon,authenticated;
 
+-- Match ECMAScript String.trim whitespace at the server/DTO boundary.
+create function private.task_trim(p_value text) returns text
+language sql immutable strict set search_path='' as $$
+ select btrim(p_value,U&'\0009\000A\000B\000C\000D\0020\00A0\1680\2000\2001\2002\2003\2004\2005\2006\2007\2008\2009\200A\2028\2029\202F\205F\3000\FEFF')
+$$;
+revoke execute on function private.task_trim(text) from public,anon,authenticated;
+
 create table public.tasks (
  id uuid primary key default gen_random_uuid(), family_id uuid not null references public.families(id),
- title text not null check(length(btrim(title)) between 1 and 120), description text check(description is null or length(description)<=1000),
+ title text not null check(length(private.task_trim(title)) between 1 and 120), description text check(description is null or length(description)<=1000),
  category text not null check(category in ('routine','school','wellbeing','home','other')),
  icon_key text not null check(icon_key in ('star','book','tooth','home','sports','sleep','meal')),
  duration_minutes integer check(duration_minutes>0), points integer not null check(points>=0),
@@ -40,7 +47,7 @@ create table public.task_assignments (
 create unique index task_active_assignment on public.task_assignments(task_id,child_profile_id) where archived_at is null;
 create table public.task_steps (
  id uuid primary key default gen_random_uuid(), task_id uuid not null references public.tasks(id),
- position integer not null check(position>=1), instruction text not null check(length(btrim(instruction)) between 1 and 500),
+ position integer not null check(position>=1), instruction text not null check(length(private.task_trim(instruction)) between 1 and 500),
  duration_minutes integer check(duration_minutes>0), archived_at timestamptz
 );
 create unique index task_active_step on public.task_steps(task_id,position) where archived_at is null;
@@ -172,7 +179,7 @@ begin
 end $$;
 create function public.save_task_definition(p_family_id uuid,p_task_id uuid,p_input jsonb) returns jsonb
 language plpgsql security definer set search_path='' as $$
-declare actor uuid; target uuid; children uuid[]; v_weekdays smallint[]; step jsonb; position integer:=0; horizon integer; start_date date; end_date date;
+declare actor uuid; target uuid; children uuid[]; v_weekdays smallint[]; normalized_steps jsonb; step jsonb; position integer:=0; horizon integer; start_date date; end_date date;
 begin
  if not coalesce(private.is_active_guardian(p_family_id),false) then return private.err('forbidden'); end if;
  actor:=private.active_profile();
@@ -197,17 +204,20 @@ begin
  or p_input->>'startsOn' is null or p_input->>'startsOn' !~ '^[0-9]{4}-[0-9]{2}-[0-9]{2}$'
  or (p_input->>'endsOn' is not null and p_input->>'endsOn' !~ '^[0-9]{4}-[0-9]{2}-[0-9]{2}$')
  then return private.err('validation_error'); end if;
+ select coalesce(jsonb_agg(jsonb_build_object('instruction',private.task_trim(value->>'instruction'),
+   'durationMinutes',(value->>'durationMinutes')::integer) order by ord),'[]'::jsonb) into normalized_steps
+ from jsonb_array_elements(p_input->'steps') with ordinality as input(value,ord);
  start_date:=(p_input->>'startsOn')::date; end_date:=(p_input->>'endsOn')::date;
  if start_date is null then return private.err('validation_error'); end if;
  if p_task_id is null then
  insert into public.tasks(family_id,title,description,category,icon_key,duration_minutes,points,confirmation_mode,recurrence,starts_on,ends_on,weekdays,scheduled_time,day_period,created_by)
- values(p_family_id,btrim(p_input->>'title'),nullif(btrim(p_input->>'description'),''),p_input->>'category',p_input->>'iconKey',
+ values(p_family_id,private.task_trim(p_input->>'title'),nullif(private.task_trim(p_input->>'description'),''),p_input->>'category',p_input->>'iconKey',
  (p_input->>'durationMinutes')::integer,(p_input->>'points')::integer,p_input->>'confirmationMode',p_input->>'recurrence',start_date,end_date,v_weekdays,
  (p_input->>'scheduledTime')::time,p_input->>'dayPeriod',actor) returning id into target;
  else
  select id into target from public.tasks where id=p_task_id and family_id=p_family_id and archived_at is null for update;
  if target is null then return private.err('forbidden'); end if;
- update public.tasks set title=btrim(p_input->>'title'),description=nullif(btrim(p_input->>'description'),''),category=p_input->>'category',
+ update public.tasks set title=private.task_trim(p_input->>'title'),description=nullif(private.task_trim(p_input->>'description'),''),category=p_input->>'category',
  icon_key=p_input->>'iconKey',duration_minutes=(p_input->>'durationMinutes')::integer,points=(p_input->>'points')::integer,
  confirmation_mode=p_input->>'confirmationMode',recurrence=p_input->>'recurrence',starts_on=start_date,ends_on=end_date,
  weekdays=v_weekdays,scheduled_time=(p_input->>'scheduledTime')::time,day_period=p_input->>'dayPeriod',updated_at=clock_timestamp()
@@ -220,12 +230,12 @@ begin
  where not exists(select 1 from public.task_assignments a where a.task_id=target and a.child_profile_id=c.id and a.archived_at is null);
  -- Keep unchanged step rows (and historical references) when the ordered definition stays the same.
  if coalesce((select jsonb_agg(jsonb_build_object('instruction',s.instruction,'durationMinutes',s.duration_minutes) order by s.position)
- from public.task_steps s where s.task_id=target and s.archived_at is null),'[]'::jsonb) is distinct from p_input->'steps' then
+ from public.task_steps s where s.task_id=target and s.archived_at is null),'[]'::jsonb) is distinct from normalized_steps then
  update public.task_steps set archived_at=clock_timestamp() where task_id=target and archived_at is null;
- for step in select value from jsonb_array_elements(p_input->'steps') loop
+ for step in select value from jsonb_array_elements(normalized_steps) loop
  position:=position+1;
  insert into public.task_steps(task_id,position,instruction,duration_minutes)
- values(target,position,btrim(step->>'instruction'),(step->>'durationMinutes')::integer);
+ values(target,position,private.task_trim(step->>'instruction'),(step->>'durationMinutes')::integer);
  end loop;
  end if;
  select horizon_days into horizon from private.task_generation_policy;

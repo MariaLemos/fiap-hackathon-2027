@@ -12,6 +12,10 @@ const familyId='00000000-0000-4000-8000-000000000001',childId='00000000-0000-400
 const draft={title:'Preparar mochila',description:null,category:'school',iconKey:'book',durationMinutes:10,points:4,confirmationMode:'guardian',recurrence:'weekly',startsOn:'2028-02-29',endsOn:null,weekdays:[1,3],scheduledTime:'07:30',dayPeriod:null,childIds:[childId],steps:[{instruction:'Separar cadernos',durationMinutes:null}]};
 test('task draft validates date, schedule, recurrence, visual and assigned children',()=>{
  expect(core.validTaskDraft(draft)).toBe(true);
+ expect(core.validTaskDraft({...draft,title:'\t\n\u00a0\ufeff'})).toBe(false);
+ expect(core.validTaskDraft({...draft,steps:[{instruction:'\n\t',durationMinutes:null}]})).toBe(false);
+ expect(core.validTaskDraft({...draft,title:'🌟'.repeat(120)})).toBe(true);
+ expect(core.validTaskDraft({...draft,title:'🌟'.repeat(121)})).toBe(false);
  for(const patch of [{startsOn:'2027-02-29'},{weekdays:[1,1]},{dayPeriod:'morning'},{iconKey:'invalid'},{points:-1},{childIds:[]},{scheduledTime:'25:00'},{confirmationMode:'invalid'}]){
    expect(core.validTaskDraft({...draft,...patch})).toBe(false);
  }

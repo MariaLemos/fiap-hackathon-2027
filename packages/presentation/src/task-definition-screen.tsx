@@ -19,8 +19,8 @@ const confirmationLabels={self:'Autoconfirmação',guardian:'Confirmação do re
 const weekdayLabels=['Seg','Ter','Qua','Qui','Sex','Sáb','Dom'];
 const optionalInteger=z.string().refine(v=>v===''||/^\d+$/.test(v)&&Number(v)>0&&Number(v)<=2147483647,'Use minutos inteiros positivos ou deixe vazio.');
 const schema=z.object({
- title:z.string().trim().min(1,'Informe o título.').max(120),
- description:z.string().trim().max(1000),category:z.enum(taskCategories),iconKey:z.enum(taskIcons),
+ title:z.string().trim().min(1,'Informe o título.').refine(v=>[...v].length<=120,'Use até 120 caracteres.'),
+ description:z.string().trim().refine(v=>[...v].length<=1000,'Use até 1000 caracteres.'),category:z.enum(taskCategories),iconKey:z.enum(taskIcons),
  durationMinutes:optionalInteger,points:z.string().refine(v=>/^\d+$/.test(v)&&Number(v)<=2147483647,'Informe pontos inteiros, zero ou mais.'),
  confirmationMode:z.enum(taskConfirmations),recurrence:z.enum(taskRecurrences),
  startsOn:z.string().refine(validLocalDate,'Informe uma data válida AAAA-MM-DD.'),
@@ -28,7 +28,7 @@ const schema=z.object({
  weekdays:z.array(z.number().int().min(1).max(7)),
  schedule:z.enum(['period','time']),scheduledTime:z.string(),dayPeriod:z.enum(taskPeriods),
  childIds:z.array(z.string()).min(1,'Selecione ao menos uma criança.'),
- steps:z.array(z.object({instruction:z.string().trim().min(1,'Informe a instrução.').max(500),durationMinutes:optionalInteger})).max(50),
+ steps:z.array(z.object({instruction:z.string().trim().min(1,'Informe a instrução.').refine(v=>[...v].length<=500,'Use até 500 caracteres.'),durationMinutes:optionalInteger})).max(50),
 }).superRefine((v,ctx)=>{
  if(v.recurrence==='weekly'&&v.weekdays.length===0)ctx.addIssue({code:'custom',path:['weekdays'],message:'Selecione os dias da semana.'});
  if(v.recurrence!=='once'&&v.endsOn){

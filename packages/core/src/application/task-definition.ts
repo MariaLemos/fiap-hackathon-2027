@@ -28,7 +28,12 @@ export interface TaskDefinitionPort {
 const uuid=(value: unknown): value is string=>typeof value==='string'&&/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(value);
 const object=(value: unknown): value is Record<string,unknown>=>typeof value==='object'&&value!==null&&!Array.isArray(value);
 const oneOf=(value: unknown, allowed: readonly string[])=>typeof value==='string'&&allowed.includes(value);
-const text=(value: unknown,min: number,max: number)=>typeof value==='string'&&value.trim().length>=min&&value.trim().length<=max;
+const text=(value: unknown,min: number,max: number)=>{
+  if(typeof value!=='string')return false;
+  // PostgreSQL length(text) counts Unicode code points, not UTF-16 code units.
+  const length=[...value.trim()].length;
+  return length>=min&&length<=max;
+};
 const whole=(value: unknown,min: number)=>typeof value==='number'&&Number.isInteger(value)&&value>=min&&value<=2147483647;
 const nullableDuration=(value: unknown)=>value===null||whole(value,1);
 export function validLocalDate(value: unknown): value is string {

@@ -263,6 +263,44 @@ appId: com.hackathon2027.app
 - eraseText: 1
 - inputText: "9"
 - hideKeyboard
+# Editing starts near the top of the long form. Traverse actual section anchors
+# rather than guessing a single long scroll duration from the points field.
+- scrollUntilVisible:
+    element:
+      text: "Ícone"
+    direction: DOWN
+    timeout: 15000
+    visibilityPercentage: 85
+- scrollUntilVisible:
+    element:
+      text: "Crianças atribuídas"
+    direction: DOWN
+    timeout: 15000
+    visibilityPercentage: 85
+- scrollUntilVisible:
+    element:
+      text: "Recorrência"
+    direction: DOWN
+    timeout: 15000
+    visibilityPercentage: 85
+- scrollUntilVisible:
+    element:
+      text: "Programação"
+    direction: DOWN
+    timeout: 15000
+    visibilityPercentage: 85
+- scrollUntilVisible:
+    element:
+      text: "Confirmação"
+    direction: DOWN
+    timeout: 15000
+    visibilityPercentage: 85
+- scrollUntilVisible:
+    element:
+      text: "Etapas opcionais"
+    direction: DOWN
+    timeout: 15000
+    visibilityPercentage: 85
 - scrollUntilVisible:
     element:
       text: "Salvar tarefa"
