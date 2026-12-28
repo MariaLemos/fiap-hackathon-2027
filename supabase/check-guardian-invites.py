@@ -3,6 +3,7 @@
 import base64
 import concurrent.futures
 import importlib.util
+import http.client
 import json
 import os
 from pathlib import Path
@@ -74,8 +75,30 @@ def main():
     f.require(issue(anon,fa,email)=={"ok":False,"error":"unauthorized"},"Child/anonymous issued invite")
     status,_=f.request(f.API+"/rest/v1/rpc/issue_guardian_invitation",{"p_actor_auth_id":ga,"p_family_id":fa,"p_email":email},a)
     f.require(status>=400,"Authenticated caller accessed server token RPC")
+    # Actual chunked request, no Content-Length: body cap must work while streaming.
+    conn=http.client.HTTPConnection('127.0.0.1',54321,timeout=20)
+    try:
+        chunks=[b'{"action":"issue","email":"',b'a'*2048,b'b'*2048,b'c'*128,b'"}']
+        conn.request('POST','/functions/v1/guardian-invite',body=iter(chunks),headers={'apikey':f.KEY,'Authorization':'Bearer '+a,'Content-Type':'application/json'},encode_chunked=True)
+        response=conn.getresponse()
+        payload=json.loads(response.read())
+        f.require(response.status==200 and payload=={"ok":False,"error":"validation_error"},"Oversized chunked body was not rejected")
+    finally:
+        conn.close()
+    f.require(f.ok(a,"list_guardian_invites",{"p_family_id":fa})["invitations"]==[],"Oversized request wrote invitation")
     first=issue(a,fa,email)
-    f.require(first.get("ok") and first["data"]["delivery"]=="sent","Local Mailpit Edge delivery failed")
+    if not (first.get("ok") and first["data"]["delivery"]=="sent"):
+        # Controlled local diagnostic: print only service names and pre-defined
+        # delivery stage/HTTP codes from Edge logs; never raw request/error logs.
+        names=subprocess.check_output(["docker","ps","--format","{{.Names}}"],text=True,timeout=10)
+        for name in names.splitlines():
+            if re.fullmatch(r"supabase_(?:mailpit|inbucket|edge_runtime|edge-runtime)_crescedia-local",name):
+                print("B05 local service:",name)
+                if "edge" in name:
+                    logs=subprocess.run(["docker","logs",name],text=True,capture_output=True,timeout=10)
+                    for stage in re.findall(r"B05_MAILPIT (?:http_status=[0-9]{3}|recipient_rejected|transport_error|transport_not_configured|probe_(?:mailpit|inbucket)(?:=[0-9]{3}|_error))",logs.stdout+"\n"+logs.stderr):
+                        print(stage)
+        raise RuntimeError("Local Mailpit Edge delivery failed")
     token,msg=capture(email)
     f.require(accept(b,token)=={"ok":False,"error":"invalid_code"},"Wrong verified recipient accepted")
     f.require(accept(anon,token)=={"ok":False,"error":"unauthorized"},"Anonymous accepted invitation")
@@ -143,6 +166,19 @@ def main():
     f.require(len(f.ok(survivor,"list_guardian_invites",{"p_family_id":fa})["members"])==2,"Reactivation did not preserve membership")
     audit=subprocess.check_output(["docker","exec","-i","supabase_db_crescedia-local","psql","-X","-qAt","-U","postgres","-d","postgres","-v","ON_ERROR_STOP=1","-c", "select count(distinct actor_profile_id)>=2 and count(*) filter(where action='accepted')=2 and count(*) filter(where action='membership_revoked')=1 from private.family_invitation_audit where family_id='"+str(uuid.UUID(fa))+"'::uuid;"],text=True,stderr=subprocess.DEVNULL,timeout=10).strip()
     f.require(audit=="t","Actor audit incomplete")
+    # Orphaned Auth identity: clean its stale membership even when only
+    # one effective guardian remains. Deleting only this synthetic Auth fixture.
+    part=removed.split(".")[1]
+    orphan_auth=str(uuid.UUID(json.loads(base64.urlsafe_b64decode(part+"="*(-len(part)%4)))["sub"]))
+    subprocess.run(["docker","exec","-i","supabase_db_crescedia-local","psql","-X","-qAt","-U","postgres","-d","postgres","-v","ON_ERROR_STOP=1","-c",
+        "delete from auth.users where id='"+orphan_auth+"'::uuid;"],check=True,stdout=subprocess.DEVNULL,stderr=subprocess.DEVNULL,timeout=10)
+    members=f.ok(survivor,"list_guardian_invites",{"p_family_id":fa})["members"]
+    orphan=next(m for m in members if not m["isSelf"])
+    survivor_member=next(m for m in members if m["isSelf"])
+    f.expect_error(survivor,"revoke_guardian_membership",{"p_family_id":fa,"p_membership_id":survivor_member["id"]},"invalid_state")
+    f.ok(survivor,"revoke_guardian_membership",{"p_family_id":fa,"p_membership_id":orphan["id"]})
+    f.require(len(f.ok(survivor,"list_guardian_invites",{"p_family_id":fa})["members"])==1,"Orphan cleanup lost live guardian")
+    print("B05 bounded chunked body and orphan cleanup preserve last active guardian: PASS")
     print("B05 local Edge/Mailpit, recipient verification, rotation, concurrent acceptance, equivalent permissions, RLS, expiry/revocation, concurrent last guardian and old JWT denial: PASS")
 if __name__=="__main__":
     main()

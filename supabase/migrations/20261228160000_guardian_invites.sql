@@ -178,7 +178,7 @@ begin
   if (select count(*) from public.family_memberships m join public.profiles p on p.id=m.guardian_profile_id
     join private.profile_access a on a.profile_id=p.id and a.revoked_at is null and a.access_kind='guardian_account'
     join auth.users u on u.id=a.auth_user_id and u.deleted_at is null and u.email_confirmed_at is not null
-    where m.family_id=p_family_id and m.revoked_at is null and p.archived_at is null)<=1 then return private.err('invalid_state'); end if;
+    where m.family_id=p_family_id and m.revoked_at is null and p.archived_at is null and m.id<>target.id)=0 then return private.err('invalid_state'); end if;
   update public.family_memberships set revoked_at=clock_timestamp() where id=target.id;
   update private.family_invitations set revoked_at=clock_timestamp() where family_id=p_family_id and invited_by=target.guardian_profile_id and accepted_at is null and revoked_at is null;
   insert into private.family_invitation_audit(family_id,actor_profile_id,membership_id,action) values(p_family_id,actor,target.id,'membership_revoked');
