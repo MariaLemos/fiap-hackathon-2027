@@ -59,6 +59,83 @@ def expire(invite_id):
     subprocess.run(["docker","exec","-i","supabase_db_crescedia-local","psql","-X","-qAt","-U","postgres","-d","postgres","-v","ON_ERROR_STOP=1","-c",
         "update private.family_invitations set created_at=clock_timestamp()-interval '2 days', expires_at=clock_timestamp()-interval '1 day' where id='"+safe_id+"'::uuid;"],check=True,stdout=subprocess.DEVNULL,stderr=subprocess.DEVNULL,timeout=10)
 
+
+def revoke_waiting_mutations(owner,target,family,child):
+    """Deterministic family-lock race; actual RPCs wait before authorization recheck."""
+    def uid(token):
+        part=token.split(".")[1]
+        return str(uuid.UUID(json.loads(base64.urlsafe_b64decode(part+"="*(-len(part)%4)))["sub"]))
+    target_profile=f.ok(target,"access_context")["profile"]["id"]
+    membership=next(m["id"] for m in f.ok(owner,"list_guardian_invites",{"p_family_id":family})["members"] if m["profileId"]==target_profile)
+    safe_family=str(uuid.UUID(family)); safe_member=str(uuid.UUID(membership)); actor=uid(owner)
+    command=["docker","exec","-i","supabase_db_crescedia-local","psql","-X","-qAt","-U","postgres","-d","postgres","-v","ON_ERROR_STOP=1"]
+    holder=subprocess.Popen(command,stdin=subprocess.PIPE,stdout=subprocess.PIPE,stderr=subprocess.DEVNULL,text=True,bufsize=1)
+    def send(sql):
+        holder.stdin.write(sql+"\n"); holder.stdin.flush()
+    def receive():
+        line=holder.stdout.readline().strip()
+        f.require(bool(line),"Family mutation race holder exited")
+        return line
+    fixture_task={"title":"Denied race","description":None,"category":"routine","iconKey":"star","durationMinutes":5,"points":1,"confirmationMode":"self","recurrence":"daily","startsOn":"2026-12-28","endsOn":None,"weekdays":None,"scheduledTime":None,"dayPeriod":"morning","childIds":[child],"steps":[]}
+    executor=concurrent.futures.ThreadPoolExecutor(max_workers=3)
+    try:
+        send("begin; set local statement_timeout='15s'; select pg_backend_pid(); select id from public.families where id='"+safe_family+"'::uuid for no key update;")
+        holder_pid=int(receive()); f.require(receive()==safe_family,"Family row not locked")
+        calls=[("create_child",{"p_family_id":family,"p_display_name":"Denied race"}),
+               ("save_task_definition",{"p_family_id":family,"p_task_id":None,"p_input":fixture_task}),
+               ("generate_pairing_code",{"p_child_id":child})]
+        pending=[executor.submit(f.rpc,target,name,args) for name,args in calls]
+        # Follow transitive lock blockers because PostgreSQL queues row waiters.
+        deadline=time.monotonic()+8
+        while time.monotonic()<deadline:
+            f.require(not any(job.done() for job in pending),"Privileged call bypassed family lock")
+            waiting=subprocess.check_output(command+["-c",
+              "with recursive waiters(pid) as (select "+str(holder_pid)+" union select a.pid from pg_stat_activity a join waiters w on w.pid=any(pg_blocking_pids(a.pid))) select count(*)-1 from waiters;"],text=True,stderr=subprocess.DEVNULL,timeout=5).strip()
+            if int(waiting)>=len(pending): break
+            time.sleep(0.1)
+        else: raise RuntimeError("Mutation requests did not reach family lock wait")
+        send("set local role authenticated; select set_config('request.jwt.claim.sub','"+actor+"',true); select public.revoke_guardian_membership('"+safe_family+"'::uuid,'"+safe_member+"'::uuid);")
+        f.require(receive()==actor,"Race fixture actor mismatch")
+        f.require(json.loads(receive()).get("ok"),"Actual guardian membership revocation failed")
+        send("commit; select 'committed';")
+        f.require(receive()=="committed","Race revocation commit failed")
+        for job in pending: f.require(job.result(timeout=20)=={"ok":False,"error":"forbidden"},"Waiting privileged mutation escaped revocation")
+        f.require(not f.read(target,"families") or all(row["id"]!=family for row in f.read(target,"families")),"Revoked target still sees family")
+        f.require(not any(x["displayName"]=="Denied race" for x in f.ok(owner,"access_context")["families"][0]["children"]),"Denied child write persisted")
+        f.require(f.ok(owner,"list_task_definitions",{"p_family_id":family})==[],"Denied task write persisted")
+        print("B05 revocation serializes real B04 child/code and B06 task mutations: PASS")
+    finally:
+        holder.stdin.close();holder.terminate()
+        try: holder.wait(timeout=5)
+        except subprocess.TimeoutExpired: holder.kill();holder.wait(timeout=5)
+        executor.shutdown(wait=True)
+
+
+def concurrent_horizon_extension(owner,peer,family,child):
+    """Actual independent guardian sessions extend the same family horizon exactly once."""
+    from datetime import datetime, timedelta
+    from zoneinfo import ZoneInfo
+    today=datetime.now(ZoneInfo("America/Sao_Paulo")).date()
+    draft={"title":"Temporal fixture","description":None,"category":"routine","iconKey":"star","durationMinutes":5,"points":1,"confirmationMode":"self","recurrence":"daily","startsOn":str(today-timedelta(days=2)),"endsOn":None,"weekdays":None,"scheduledTime":None,"dayPeriod":"morning","childIds":[child],"steps":[]}
+    task=f.ok(owner,"save_task_definition",{"p_family_id":family,"p_task_id":None,"p_input":draft})
+    saved=f.read(owner,"task_occurrences","select=id,scheduled_date,status,started_at,submitted_at,confirmed_at&task_id=eq."+task["id"])
+    f.require(len(saved)==30 and min(x["scheduled_date"] for x in saved)==str(today),"Initial horizon must start on family local date")
+    subprocess.run(["docker","exec","-i","supabase_db_crescedia-local","psql","-X","-qAt","-U","postgres","-d","postgres","-v","ON_ERROR_STOP=1","-c","update private.task_generation_policy set horizon_days=31;"],check=True,stdout=subprocess.DEVNULL,stderr=subprocess.DEVNULL,timeout=10)
+    try:
+        barrier=threading.Barrier(2)
+        def refresh(token):
+            barrier.wait(timeout=5)
+            return f.ok(token,"refresh_task_occurrences",{"p_family_id":family})
+        with concurrent.futures.ThreadPoolExecutor(max_workers=2) as executor:
+            results=list(executor.map(refresh,[owner,peer]))
+        f.require(sorted(results)==[0,1],"Concurrent horizon refresh did not materialize exactly once")
+        after=f.read(owner,"task_occurrences","select=id,scheduled_date,status,started_at,submitted_at,confirmed_at&task_id=eq."+task["id"])
+        f.require(len(after)==31 and len({x["scheduled_date"] for x in after})==31 and {x["id"] for x in saved}<={x["id"] for x in after},"Horizon refresh duplicated or replaced existing opportunities")
+        f.require(all(x["status"]=="pending" and not any(x[k] for k in ("started_at","submitted_at","confirmed_at")) for x in after),"Temporal refresh invented execution")
+        print("B06 concurrent family horizon extension exactly once, no past or execution invented: PASS")
+    finally:
+        subprocess.run(["docker","exec","-i","supabase_db_crescedia-local","psql","-X","-qAt","-U","postgres","-d","postgres","-v","ON_ERROR_STOP=1","-c","update private.task_generation_policy set horizon_days=30;"],check=True,stdout=subprocess.DEVNULL,stderr=subprocess.DEVNULL,timeout=10)
+
 def main():
     f.require(not any(os.environ.get(k) for k in ("SUPABASE_ACCESS_TOKEN","SUPABASE_DB_URL")) and not Path("supabase/.temp/project-ref").exists(),"Remote fixture forbidden")
     status=json.loads(subprocess.check_output(["supabase","status","-o","json"],text=True,stderr=subprocess.DEVNULL))
@@ -178,6 +255,7 @@ def main():
     f.expect_error(survivor,"revoke_guardian_membership",{"p_family_id":fa,"p_membership_id":survivor_member["id"]},"invalid_state")
     f.ok(survivor,"revoke_guardian_membership",{"p_family_id":fa,"p_membership_id":orphan["id"]})
     f.require(len(f.ok(survivor,"list_guardian_invites",{"p_family_id":fa})["members"])==1,"Orphan cleanup lost live guardian")
+    f.require(issue(survivor,fa,rev_email)=={"ok":False,"error":"rate_limited"},"Family send limit did not cover different guardian")
     # An active membership may survive Auth deletion or profile archival.
     # Preserve an independently active guardian in the second family so the
     # invitation denial cannot be attributed to an empty/archived family.
@@ -187,6 +265,13 @@ def main():
     f.require(invite_survivor.get("ok"),"Second family guardian invite failed")
     survivor_token,_=capture(survivor_email)
     f.require(accept(survivor,survivor_token).get("ok"),"Second family guardian acceptance failed")
+    b_child=f.create_child(b,fb,"Race child")
+    revoke_waiting_mutations(b,survivor,fb,b_child)
+    rejoin=issue(b,fb,survivor_email)
+    f.require(rejoin.get("ok"),"Rejoin race fixture failed")
+    rejoin_token,_=capture(survivor_email)
+    f.require(accept(survivor,rejoin_token).get("ok"),"Revoked guardian failed rejoin for issuer regression")
+    concurrent_horizon_extension(b,survivor,fb,b_child)
     archived_invite=issue(b,fb,exp_email)
     f.require(archived_invite.get("ok"),"Archive issuer fixture invite failed")
     archived_token,_=capture(exp_email,expired_message)

@@ -23,7 +23,7 @@ export function Surface({ children, tone = 'neutral' }: PropsWithChildren<{ tone
   return <YStack backgroundColor={color} padding={20} borderRadius={24} gap={12} borderWidth={1} borderColor={brand.border}>{children}</YStack>;
 }
 export function ScreenFrame({ logo, navigation, children }: PropsWithChildren<{ logo: ReactNode; navigation?: ReactNode }>) {
-  return <ScrollView flex={1} width="100%" backgroundColor={brand.paper}>
+  return <ScrollView flex={1} width="100%" backgroundColor={brand.paper} keyboardShouldPersistTaps="handled" keyboardDismissMode="on-drag" automaticallyAdjustKeyboardInsets>
     <YStack width="100%" maxWidth={960} alignSelf="center" padding={20} gap={24}>
       <XStack gap={16} alignItems="center" flexWrap="wrap">{logo}{navigation}</XStack>
       {children}

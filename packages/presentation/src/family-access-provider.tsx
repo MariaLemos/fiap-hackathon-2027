@@ -1,7 +1,7 @@
 'use client';
 import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState, type PropsWithChildren } from 'react';
 import { QueryClient, QueryClientProvider, useQuery, useQueryClient } from '@tanstack/react-query';
-import { createFamilyAccessUseCases, type AccessContext, type AccessError, type FamilyAccessPort, type GuardianInvitePort } from '@hackathon/core';
+import { createFamilyAccessUseCases, createTaskDefinitionUseCases, type TaskDefinitionPort, type AccessContext, type AccessError, type FamilyAccessPort, type GuardianInvitePort } from '@hackathon/core';
 import { BrandText, Feedback, ScreenFrame, Surface, AccessAction } from '@hackathon/ui';
 import { routes, useAppNavigation, type AppRoute } from './navigation';
 
@@ -11,7 +11,7 @@ export type AccessScopeState =
   | { status: 'error'; error: AccessError }
   | { status: 'ready'; context: AccessContext };
 type AccessScope = {
-  state: AccessScopeState; port: FamilyAccessPort | null; guardianInvites?: GuardianInvitePort; epoch: number; deviceLabel: string; active: boolean;
+  state: AccessScopeState; port: FamilyAccessPort | null; guardianInvites?: GuardianInvitePort; taskDefinitions?: TaskDefinitionPort; epoch: number; deviceLabel: string; active: boolean;
   refresh: () => Promise<void>; signOut: () => Promise<void>;
   deniedChildRoute: boolean; setDeniedChildRoute: (denied: boolean) => void;
 };
@@ -32,6 +32,7 @@ function AccessScopeProvider({ children, port: rawPort, deviceLabel, active }: P
   const queryClient = useQueryClient();
   const port = useMemo(() => rawPort ? createFamilyAccessUseCases(rawPort) : null, [rawPort]);
   const guardianInvites=rawPort && 'listGuardianInvites' in rawPort ? rawPort as FamilyAccessPort & GuardianInvitePort : undefined;
+  const taskDefinitions = useMemo(() => rawPort && 'listTaskDefinitions' in rawPort ? createTaskDefinitionUseCases(rawPort as FamilyAccessPort & TaskDefinitionPort) : undefined, [rawPort]);
   const epochRef = useRef(0);
   const [epoch, setEpoch] = useState(0);
   const signOutBusy = useRef(false);
@@ -106,7 +107,7 @@ function AccessScopeProvider({ children, port: rawPort, deviceLabel, active }: P
   const recover = useCallback(async () => {
     if (leavingError) await signOut(); else await refresh();
   }, [leavingError, signOut, refresh]);
-  return <ScopeContext.Provider value={{ state, port, guardianInvites, epoch, deviceLabel, active, refresh: recover, signOut, deniedChildRoute, setDeniedChildRoute }}>
+  return <ScopeContext.Provider value={{ state, port, guardianInvites, taskDefinitions, epoch, deviceLabel, active, refresh: recover, signOut, deniedChildRoute, setDeniedChildRoute }}>
     {children}
   </ScopeContext.Provider>;
 }

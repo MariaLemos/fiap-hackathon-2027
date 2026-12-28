@@ -1,10 +1,7 @@
 name: Android foundation validation
 
 on:
-  pull_request:
-  push:
-    branches: [main, chore/monorepo-foundation]
-  workflow_dispatch:
+  workflow_call:
 
 permissions:
   contents: read
@@ -97,8 +94,12 @@ jobs:
           emulator-options: -no-window -gpu swiftshader_indirect -no-snapshot -noaudio -no-boot-anim
           disable-animations: true
           script: bash scripts/android-foundation-smoke.sh
-      - name: Preserve synthetic Maestro report and diagnostics (no APK)
+      - name: Verify Maestro diagnostic paths
+        id: maestro-artifacts
         if: always() && steps.androidtest.outcome != 'skipped'
+        run: python3 scripts/check-artifacts.py "$RUNNER_TEMP/maestro-results"
+      - name: Preserve synthetic Maestro report and diagnostics (no APK)
+        if: always() && steps.maestro-artifacts.outcome == 'success'
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: android-foundation-maestro

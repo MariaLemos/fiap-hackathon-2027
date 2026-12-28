@@ -1,0 +1,27 @@
+import React from 'react';
+import { Text } from 'react-native';
+import { render,screen,fireEvent,waitFor } from '@testing-library/react-native';
+import { UIProvider } from '@hackathon/ui';
+import { FamilyAccessProvider,NavigationProvider,AccessRouteBoundary,GuardianInviteAcceptanceScreen } from '@hackathon/presentation';
+test('aceite tem erros específicos, e convite inválido/expirado não fornece sucesso',async()=>{
+ const accept=jest.fn(async()=>({ok:false,error:'invalid_code'}));
+ const port={subscribeIdentityChange:()=>()=>{},getContext:async()=>({ok:true,data:{kind:'signed-out'}}),listGuardianInvites:async()=>({ok:false,error:'forbidden'}),acceptGuardianInvite:accept};
+ const navigation={logo:<Text>CresceDia</Text>,push:jest.fn(),replace:jest.fn(),back:jest.fn(),Link:({children})=>children};
+ await render(<UIProvider><NavigationProvider navigation={navigation}><FamilyAccessProvider port={port} deviceLabel="Fixture"><AccessRouteBoundary route="invite-entry"><GuardianInviteAcceptanceScreen/></AccessRouteBoundary></FamilyAccessProvider></NavigationProvider></UIProvider>);
+ await fireEvent.press(await screen.findByText('Confirmar aceite'));
+ expect(await screen.findByText('Informe o código completo do convite.')).toBeTruthy();
+ expect(accept).not.toHaveBeenCalled();
+ await fireEvent.changeText(screen.getByLabelText('Seu nome'),'Responsável fictício');
+ await fireEvent.changeText(screen.getByLabelText('Código do convite'),'0'.repeat(64));
+ await fireEvent.press(screen.getByText('Confirmar aceite'));
+ expect(await screen.findByText('Informe um e-mail válido.')).toBeTruthy();
+ expect(screen.getByText('Informe uma senha de pelo menos 6 caracteres.')).toBeTruthy();
+ expect(accept).not.toHaveBeenCalled();
+ await fireEvent.changeText(screen.getByLabelText('E-mail do convite'),'fixture@example.test');
+ await fireEvent.changeText(screen.getByLabelText('Senha'),'fixture-password');
+ await fireEvent(screen.getByLabelText('Código do convite'),'submitEditing',{nativeEvent:{text:'0'.repeat(64)}});
+ expect(await screen.findByText(/Não foi possível aceitar este convite/)).toBeTruthy();
+ await waitFor(()=>expect(accept).toHaveBeenCalledTimes(1));
+ expect(navigation.replace).not.toHaveBeenCalled();
+ expect(screen.getByLabelText('Código do convite').props.accessibilityHint).toContain('Não foi possível aceitar este convite');
+});

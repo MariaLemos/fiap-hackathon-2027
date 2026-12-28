@@ -113,12 +113,13 @@ def create_child(t,f,label):
 
 
 def replacement_race(guardian_token,child_id,old_code):
-    """Force code lock -> issuer waiting -> actual consume; never log fixture secrets."""
+    """Force family then code lock -> issuer waiting -> actual consume; never log fixture secrets."""
     consumer=anonymous()
     claims_part=consumer.split(".")[1]
     claims=json.loads(base64.urlsafe_b64decode(claims_part+"="*(-len(claims_part)%4)))
     uid=str(uuid.UUID(claims["sub"]))
     code_id=str(uuid.UUID(old_code["id"]))
+    safe_child=str(uuid.UUID(child_id))
     require(re.fullmatch(r"[0-9]{8}",old_code["code"]) is not None,"Race fixture code invalid")
     # Local privileged harness orchestrates locks only. RPC runs as authenticated
     # using the real anonymous Auth identity, then PostgREST verifies actual RLS.
@@ -133,12 +134,13 @@ def replacement_race(guardian_token,child_id,old_code):
         return line
     executor=concurrent.futures.ThreadPoolExecutor(max_workers=1)
     try:
-        send("begin; set local statement_timeout='15s'; select pg_backend_pid(); select id from private.child_pairing_codes where id='"+code_id+"'::uuid for update;")
+        send("begin; set local statement_timeout='15s'; select pg_backend_pid(); select id from public.families where id=(select child_family_id from public.profiles where id='"+safe_child+"'::uuid) for no key update; select id from private.child_pairing_codes where id='"+code_id+"'::uuid for update;")
         holder_pid=int(receive())
+        require(bool(uuid.UUID(receive())),"Race fixture failed to hold family")
         require(receive()==code_id,"Race fixture failed to hold code")
         pending=executor.submit(rpc,guardian_token,"generate_pairing_code",{"p_child_id":child_id})
         # Poll the actual database lock wait, not a guessed sleep. At this
-        # point the issuer obtained the child lock and waits on our code row.
+        # point the issuer waits on the same family row, before acquiring code.
         deadline=time.monotonic()+8
         while time.monotonic()<deadline:
             require(not pending.done(),"Replacement passed the held code lock")

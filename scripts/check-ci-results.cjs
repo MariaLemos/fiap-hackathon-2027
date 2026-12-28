@@ -1,4 +1,4 @@
-const required = ['docs', 'workspace', 'native-unit', 'database'];
+const required = ['docs', 'preflight', 'workspace', 'native-unit', 'database', 'android'];
 
 function failedDependencies(needs) {
   if (!needs || typeof needs !== 'object' || Array.isArray(needs)) return ['invalid needs payload'];

@@ -43,6 +43,12 @@ appId: com.hackathon2027.app
     start: 5%, 85%
     end: 5%, 30%
     duration: 650
+- scrollUntilVisible:
+    element:
+      id: invite-accept-submit
+    direction: DOWN
+    timeout: 10000
+    visibilityPercentage: 85
 - assertVisible:
     id: invite-accept-submit
 - tapOn:

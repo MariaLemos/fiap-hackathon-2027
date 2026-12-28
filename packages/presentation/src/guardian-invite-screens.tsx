@@ -40,13 +40,14 @@ function Coordination({family,port}:{family:FamilySummary;port:GuardianInvitePor
   const [confirm,setConfirm]=useState<{kind:'invite'|'member';id:string;label:string}>();
   const [notice,setNotice]=useState('');
   function update(){void client.invalidateQueries({queryKey,exact:true});}
+  const sendInvite=()=>{void form.handleSubmit(value=>action.run(()=>port.issueGuardianInvite({familyId:family.id,email:value.email}),data=>{form.reset();setNotice(data.delivery==='sent'?'Convite enviado. O acesso só será liberado quando aceito.':'Convite registrado. O envio ainda não foi confirmado.');update();}))();};
   const statusLabel={pending:'Aguardando aceite',accepted:'Aceito',revoked:'Revogado',expired:'Expirado'};
   const deliveryLabel={pending:'Envio pendente',sent:'Envio registrado',failed:'Envio falhou'};
   return <ScreenFrame logo={nav.logo}><AccessPanel>
     <BrandText title>Responsáveis de {family.name}</BrandText>
     <BrandText>Responsáveis com acesso ativo têm as mesmas permissões. Convide uma pessoa com sua própria conta.</BrandText>
-    <Surface><AccessField label="E-mail do novo responsável" kind="email" field={recipient} disabled={action.pending} testID="invite-email"/>
-      <AccessAction disabled={action.pending} onPress={()=>{void form.handleSubmit(value=>action.run(()=>port.issueGuardianInvite({familyId:family.id,email:value.email}),data=>{form.reset();setNotice(data.delivery==='sent'?'Convite enviado. O acesso só será liberado quando aceito.':'Convite registrado. O envio ainda não foi confirmado.');update();}))();}}>Enviar convite</AccessAction>
+    <Surface><AccessField label="E-mail do novo responsável" kind="email" field={recipient} disabled={action.pending} testID="invite-email" required onSubmit={sendInvite}/>
+      <AccessAction disabled={action.pending} onPress={sendInvite}>Enviar convite</AccessAction>
       <Problem error={action.error}/>{notice?<AccessNotice kind="info">{notice}</AccessNotice>:null}
     </Surface>
     <AccessAction secondary onPress={()=>{void list.refetch();}} disabled={list.isFetching||action.pending}>Atualizar responsáveis e convites</AccessAction>
@@ -88,20 +89,32 @@ export function GuardianInviteAcceptanceScreen(){
   const action=useAction();
   const context=state.status==='ready'?state.context:null;
   const needsLogin=context?.kind!=='guardian'&&context?.kind!=='unbound-guardian';
-  const form=useForm<AcceptInput>({resolver:zodResolver(acceptSchema),defaultValues:{token:'',displayName:'',email:'',password:''}});
+  const form=useForm<AcceptInput>({resolver:zodResolver(acceptSchema),defaultValues:{token:'',displayName:'',email:'',password:''},mode:'onTouched'});
   const code=useInviteField(form.control,'token'),name=useInviteField(form.control,'displayName'),email=useInviteField(form.control,'email'),password=useInviteField(form.control,'password');
+  useEffect(()=>{
+    if(action.error==='invalid_code'&&!action.pending){
+      form.setError('token',{type:'server',message:"Não foi possível aceitar este convite. Confira o código, o e-mail confirmado e se o convite ainda está válido."});
+      form.setFocus('token');
+    }
+  },[action.error,action.pending,form.setError,form.setFocus]);
   const submit=()=>{void form.handleSubmit(value=>{
     if(!guardianInvites){action.setError('unavailable');return;}
-    if(needsLogin&&(!emailSchema.safeParse({email:value.email}).success||value.password.length<6)){action.setError('validation_error');return;}
+    if(needsLogin){
+      const invalidEmail=!emailSchema.safeParse({email:value.email}).success;
+      const invalidPassword=value.password.length<6||value.password.length>1024;
+      if(invalidEmail)form.setError('email',{type:'manual',message:'Informe um e-mail válido.'});
+      if(invalidPassword)form.setError('password',{type:'manual',message:'Informe uma senha de pelo menos 6 caracteres.'});
+      if(invalidEmail||invalidPassword){form.setFocus(invalidEmail?'email':'password');return;}
+    }
     return action.run(()=>guardianInvites.acceptGuardianInvite({token:value.token,displayName:value.displayName,...(needsLogin?{credentials:{email:value.email,password:value.password}}:{})}),()=>{form.reset();nav.replace(routes.family);});
   })();};
   return <ScreenFrame logo={nav.logo}><AccessPanel><BrandText title>Aceitar convite</BrandText>
     <BrandText>Use o código recebido por e-mail. Apenas o destinatário com e-mail confirmado pode aceitar.</BrandText>
     <Surface>
-      {needsLogin&&<><AccessField label="E-mail do convite" testID="accept-email" kind="email" field={email} disabled={action.pending}/><AccessField label="Senha" testID="accept-password" kind="password" field={password} disabled={action.pending}/></>}
-      <AccessField label="Seu nome" testID="accept-name" field={name} disabled={action.pending}/>
-      <AccessField label="Código do convite" testID="accept-code" kind="code" field={code} disabled={action.pending} onSubmit={submit}/>
-      <Problem error={action.error}/>
+      {needsLogin&&<><AccessField label="E-mail do convite" testID="accept-email" kind="email" field={email} required disabled={action.pending}/><AccessField label="Senha" testID="accept-password" kind="password" field={password} required disabled={action.pending}/></>}
+      <AccessField label="Seu nome" testID="accept-name" field={name} required disabled={action.pending}/>
+      <AccessField label="Código do convite" testID="accept-code" kind="code" field={code} required hint="Cole o código completo recebido no e-mail." disabled={action.pending} onSubmit={submit}/>
+      <Problem error={action.error==='invalid_code'?undefined:action.error}/>
       <AccessAction testID="invite-accept-submit" disabled={action.pending} onPress={submit}>{action.pending?'Aguarde…':'Confirmar aceite'}</AccessAction>
       {needsLogin&&<AccessAction secondary disabled={action.pending} onPress={()=>nav.replace(routes.signup)}>Criar conta e confirmar e-mail</AccessAction>}
       <AccessAction secondary disabled={action.pending} onPress={()=>nav.replace(context?.kind==='guardian'||context?.kind==='unbound-guardian'?routes.family:routes.login)}>Voltar</AccessAction>

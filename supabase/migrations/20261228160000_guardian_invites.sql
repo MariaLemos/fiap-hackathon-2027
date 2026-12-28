@@ -75,14 +75,16 @@ revoke execute on function private.invitation_guardian_active(uuid,uuid,uuid) fr
 create function public.issue_guardian_invitation(p_actor_auth_id uuid,p_family_id uuid,p_email text,p_invitation_id uuid default null)
 returns jsonb language plpgsql security definer set search_path='' as $$
 declare actor uuid; target private.family_invitations%rowtype; policy private.family_invitation_policy%rowtype;
-  new_token text; new_attempt uuid; email_value text; ts timestamptz:=clock_timestamp();
+  new_token text; new_attempt uuid; email_value text; issuer_ok boolean; ts timestamptz:=clock_timestamp();
 begin
   select p.id into actor from auth.users u join private.profile_access a on a.auth_user_id=u.id
   join public.profiles p on p.id=a.profile_id where u.id=p_actor_auth_id and u.email_confirmed_at is not null
   and not u.is_anonymous and u.deleted_at is null and a.access_kind='guardian_account' and a.revoked_at is null and p.kind='guardian' and p.archived_at is null;
   if actor is null or not exists(select 1 from public.family_memberships m where m.family_id=p_family_id and m.guardian_profile_id=actor and m.revoked_at is null) then return private.err('forbidden'); end if;
   perform 1 from public.families where id=p_family_id and archived_at is null for no key update;
-  if not found or not private.invitation_guardian_active(p_family_id,actor,p_actor_auth_id) then return private.err('forbidden'); end if;
+  if not found then return private.err('forbidden'); end if;
+  select private.invitation_guardian_active(p_family_id,actor,p_actor_auth_id) into issuer_ok;
+  if not issuer_ok then return private.err('forbidden'); end if;
   select * into policy from private.family_invitation_policy where singleton;
   if (select count(*) from private.family_invitation_audit where family_id=p_family_id and action in ('issued','resent') and created_at>ts-policy.send_window)>=policy.send_limit
     then return private.err('rate_limited'); end if;
@@ -138,9 +140,7 @@ create function public.revoke_guardian_invitation(p_family_id uuid,p_invitation_
 language plpgsql security definer set search_path='' as $$
 declare target private.family_invitations%rowtype;
 begin
-  if not coalesce(private.is_active_guardian(p_family_id),false) then return private.err('forbidden'); end if;
-  perform 1 from public.families where id=p_family_id and archived_at is null for no key update;
-  if not coalesce(private.is_active_guardian(p_family_id),false) then return private.err('forbidden'); end if;
+  if not private.lock_guardian_family(p_family_id) then return private.err('forbidden'); end if;
   update private.family_invitations set revoked_at=clock_timestamp() where id=p_invitation_id and family_id=p_family_id and accepted_at is null and revoked_at is null returning * into target;
   if target.id is null then return private.err('invalid_state'); end if;
   insert into private.family_invitation_audit(family_id,actor_profile_id,invitation_id,action) values(p_family_id,private.active_profile(),target.id,'revoked');
@@ -148,7 +148,7 @@ begin
 end $$;
 create function public.accept_guardian_invitation(p_token text,p_display_name text) returns jsonb
 language plpgsql security definer set search_path='' as $$
-declare target private.family_invitations%rowtype; actor uuid; email_value text; membership uuid;
+declare target private.family_invitations%rowtype; actor uuid; email_value text; membership uuid; issuer_ok boolean;
 begin
   if private.identity_kind() is distinct from 'guardian' then return private.err('unauthorized'); end if;
   if p_token is null or p_token !~ '^[0-9a-f]{64}$' then return private.err('invalid_code'); end if;
@@ -161,8 +161,9 @@ begin
   select * into target from private.family_invitations where token_verifier=private.invitation_verifier(p_token) for update;
   -- The verified recipient may have changed while waiting for the family lock.
   select lower(btrim(email)) into email_value from auth.users where id=auth.uid() and email_confirmed_at is not null and not is_anonymous and deleted_at is null;
+  select private.invitation_guardian_active(target.family_id,target.invited_by) into issuer_ok;
   if target.id is null or target.email_normalized is distinct from email_value or target.accepted_at is not null or target.revoked_at is not null
-    or target.expires_at<=clock_timestamp() or not private.invitation_guardian_active(target.family_id,target.invited_by)
+    or target.expires_at<=clock_timestamp() or not issuer_ok
     then return private.err('invalid_code'); end if;
   actor:=private.active_profile();
   if actor is null then
@@ -183,15 +184,13 @@ create function public.revoke_guardian_membership(p_family_id uuid,p_membership_
 language plpgsql security definer set search_path='' as $$
 declare actor uuid; target public.family_memberships%rowtype;
 begin
-  if not coalesce(private.is_active_guardian(p_family_id),false) then return private.err('forbidden'); end if;
-  perform 1 from public.families where id=p_family_id and archived_at is null for no key update;
-  if not coalesce(private.is_active_guardian(p_family_id),false) then return private.err('forbidden'); end if;
+  if not private.lock_guardian_family(p_family_id) then return private.err('forbidden'); end if;
   actor:=private.active_profile();
   select * into target from public.family_memberships where id=p_membership_id and family_id=p_family_id and revoked_at is null;
   if target.id is null then return private.err('invalid_state'); end if;
   if (select count(*) from public.family_memberships m join public.profiles p on p.id=m.guardian_profile_id
     join private.profile_access a on a.profile_id=p.id and a.revoked_at is null and a.access_kind='guardian_account'
-    join auth.users u on u.id=a.auth_user_id and u.deleted_at is null and u.email_confirmed_at is not null
+    join auth.users u on u.id=a.auth_user_id and u.deleted_at is null and u.email_confirmed_at is not null and not u.is_anonymous and u.email is not null
     where m.family_id=p_family_id and m.revoked_at is null and p.archived_at is null and m.id<>target.id)=0 then return private.err('invalid_state'); end if;
   update public.family_memberships set revoked_at=clock_timestamp() where id=target.id;
   update private.family_invitations set revoked_at=clock_timestamp() where family_id=p_family_id and invited_by=target.guardian_profile_id and accepted_at is null and revoked_at is null;
