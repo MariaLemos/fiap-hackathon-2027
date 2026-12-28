@@ -95,13 +95,32 @@ export function createFamilyAccessPort(url: string | undefined, publicKey: strin
   // Increment when a caller initiates a transition, preventing stale RPC results from repopulating the UI.
   let generation = 0;
   let blocked = false;
+  let retainedRevoked = false;
   let transitioning = 0;
+  let clearing = false;
+  let pendingIdentityChange = false;
+  let lastIdentity: string | null = null;
   let transition: Promise<unknown> = Promise.resolve();
   const listeners = new Set<() => void>();
-  const notify = () => { for (const listener of listeners) listener(); };
-  const { data: subscription } = client.auth.onAuthStateChange(event => {
-    if (event === 'SIGNED_OUT') { ++generation; notify(); }
-    // Mutations/login/anonymous creation notify at completion. TOKEN_REFRESHED shouldn't clear the same identity.
+  const flushIdentityChange = () => {
+    if (!pendingIdentityChange || transitioning || clearing) return;
+    pendingIdentityChange=false;
+    for (const listener of listeners) {
+      try { listener(); } catch { /* one subscriber cannot corrupt identity state */ }
+    }
+  };
+  const identityChanged = () => { pendingIdentityChange=true; flushIdentityChange(); };
+  const { data: subscription } = client.auth.onAuthStateChange((event, session) => {
+    const identity=session?.user.id ?? null;
+    if (event === 'INITIAL_SESSION') { lastIdentity=identity; return; }
+    if (event === 'SIGNED_OUT') {
+      lastIdentity=null;
+      if (!transitioning && !clearing) { ++generation; identityChanged(); }
+    } else if (event === 'SIGNED_IN' && identity && identity!==lastIdentity) {
+      lastIdentity=identity;
+      if (!transitioning && !clearing && !retainedRevoked) { ++generation; identityChanged(); }
+    }
+    // Explicit transitions notify only once after completion. Same-user refresh never clears forms/cache.
   });
   // Instance owner unsubscribes its listeners; SDK subscription is retained only for the instance lifecycle.
   void subscription;
@@ -111,16 +130,16 @@ export function createFamilyAccessPort(url: string | undefined, publicKey: strin
   const change = <T>(action: () => Promise<Result<T>>): Promise<Result<T>> => {
     const start=++generation;
     transitioning++;
-    notify();
     const next=transition.then(() => safe<T>(async () => {
       if (start!==generation) return failure<T>('invalid_state');
-      return action();
-    })).finally(() => { transitioning--; notify(); });
+      const result=await action();
+      return start===generation ? result : failure<T>('invalid_state');
+    })).finally(() => { transitioning--; flushIdentityChange(); });
     transition=next.then(() => undefined, () => undefined);
     return next;
   };
   async function rpc<Name extends keyof AccessRpcArguments,T>(name: Name, args: AccessRpcArguments[Name], valid: (o: unknown) => o is T): Promise<Result<T>> {
-    if (blocked || storageFailed) return failure('unauthorized');
+    if (retainedRevoked || blocked || storageFailed) return failure('unauthorized');
     const snapshot=generation;
     const controller=new AbortController();
     const timer=setTimeout(()=>controller.abort(),8000);
@@ -134,19 +153,26 @@ export function createFamilyAccessPort(url: string | undefined, publicKey: strin
   }
   async function clearSession(): Promise<Result<null>> {
     blocked=true;
+    clearing=true;
     try {
       const { error }=await client.auth.signOut({ scope:'local' });
       // Attempt explicit deletion even if remote logout failed.
       if (checkedStorage) await checkedStorage.removeItem(storageKey);
-      if (error || storageFailed) return failure();
+      if (storageFailed) return failure();
+      if (error) {
+        const {data,error: sessionError}=await client.auth.getSession();
+        if (sessionError || data.session) return failure();
+      }
       blocked=false;
+      lastIdentity=null;
       return success(null);
     } catch {
       try { if (checkedStorage) await checkedStorage.removeItem(storageKey); } catch { /* fail closed */ }
       return failure();
-    }
+    } finally { clearing=false; }
   }
   async function getContext(): Promise<Result<AccessContext>> {
+    if (retainedRevoked) return success<AccessContext>({kind:'revoked'});
     if (blocked) return failure('unauthorized');
     const snapshot=generation;
     const { data,error }=await client.auth.getSession();
@@ -155,9 +181,12 @@ export function createFamilyAccessPort(url: string | undefined, publicKey: strin
     if (!data.session) return success<AccessContext>({kind:'signed-out'});
     const result=await rpc('access_context',{},context);
     if (result.ok && result.data.kind==='revoked') {
-      ++generation;
+      // Retain only a non-sensitive marker; the credential and old data are removed.
+      // QueryClient refetch after notification must not replace this with signed-out.
+      retainedRevoked=true;
+      if (!transitioning) ++generation;
       await clearSession();
-      notify();
+      identityChanged();
     }
     return result;
   }
@@ -171,17 +200,28 @@ export function createFamilyAccessPort(url: string | undefined, publicKey: strin
       if (!(await requireSignedOut())) return failure('invalid_state');
       const {data,error}=await client.auth.signUp({email:input.email,password:input.password});
       if (error) return failure(error.status===429?'rate_limited':'validation_error');
-      if (data.session) { await clearSession(); return failure('invalid_state'); }
+      if (data.session) { await clearSession(); identityChanged(); return failure('invalid_state'); }
       return success({confirmationRequired:true as const});
     }),
     loginGuardian: input => change(async () => {
       if (!(await requireSignedOut())) return failure('invalid_state');
       const {error}=await client.auth.signInWithPassword({email:input.email,password:input.password});
       if (error) return failure(error.code==='email_not_confirmed'?'email_confirmation_required':error.status===429?'rate_limited':'unauthorized');
+      retainedRevoked=false;
+      identityChanged();
       return getContext();
     }),
-    signOut: () => change(clearSession),
-    getContext: () => read(getContext),
+    signOut: () => change(async () => {
+      const result=await clearSession();
+      if (result.ok) retainedRevoked=false;
+      identityChanged();
+      return result;
+    }),
+    getContext: async () => {
+      if (!transitioning && retainedRevoked) return success<AccessContext>({kind:'revoked'});
+      const result=await read(getContext);
+      return !transitioning && retainedRevoked ? success<AccessContext>({kind:'revoked'}) : result;
+    },
     createFamily: input => read(()=>rpc('create_family',{p_name:input.name,p_guardian_name:input.guardianName,p_timezone:input.timezone},context)),
     createChild: input => read(()=>rpc('create_child',{p_family_id:input.familyId,p_display_name:input.displayName},child)),
     generatePairingCode: input => read(()=>rpc('generate_pairing_code',{p_child_id:input.childId},pairing)),
@@ -190,14 +230,19 @@ export function createFamilyAccessPort(url: string | undefined, publicKey: strin
       const {data,error}=await client.auth.getSession();
       if (error) return failure();
       if (data.session && !data.session.user.is_anonymous) return failure('unauthorized');
+      if (data.session && retainedRevoked) return failure('invalid_state');
       if (!data.session) {
         const signed=await client.auth.signInAnonymously();
         if (signed.error) return failure(signed.error.status===429?'rate_limited':'unavailable');
+        retainedRevoked=false;
+        identityChanged();
       }
       const current=await getContext();
       if (!current.ok) return current;
       if (current.data.kind!=='unpaired-child') return failure('invalid_state');
-      return rpc('pair_child_device',{p_code:input.code,p_device_label:input.deviceLabel??null},context);
+      const paired=await rpc('pair_child_device',{p_code:input.code,p_device_label:input.deviceLabel??null},context);
+      if (paired.ok) identityChanged();
+      return paired;
     }),
     listChildDevices: input => read(()=>rpc('list_child_devices',{p_child_id:input.childId},devices)),
     revokeProfileAccess: input => read(()=>rpc('revoke_profile_access',{p_access_id:input.accessId},nothing)),
@@ -205,3 +250,4 @@ export function createFamilyAccessPort(url: string | undefined, publicKey: strin
     subscribeIdentityChange: listener => { listeners.add(listener); return () => {listeners.delete(listener);}; },
   };
 }
+

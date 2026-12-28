@@ -29,7 +29,7 @@ function adapter({session=null,reply={ok:true,data:{kind:'unpaired-child'}},stor
     signUp:jest.fn(async()=>({data:{session:null},error:null})),
     signOut:jest.fn(async()=>{if(!signoutError){current=null;authCallback('SIGNED_OUT');}return {error:signoutError};})
   };
-  const rpc=jest.fn((name,args)=>{calls.push([name,args]);return {abortSignal:jest.fn(async()=>({data:typeof reply==='function'?reply(name,args):reply,error:null,status:200}))};});
+  const rpc=jest.fn((name,args)=>{calls.push([name,args]);return {abortSignal:jest.fn(async()=>({data:typeof reply==='function'?await reply(name,args):reply,error:null,status:200}))};});
   const createClient=jest.fn(()=>({auth,rpc}));
   const {createFamilyAccessPort}=load('packages/infrastructure/src/family-access-adapter.ts',{
     '@supabase/supabase-js':{createClient},'./supabase-config':config
@@ -81,6 +81,9 @@ test('revocation clears session with injected storage and does not reuse identit
   expect(await a.port.getContext()).toEqual({ok:true,data:{kind:'revoked'}});
   expect(a.auth.signOut).toHaveBeenCalledWith({scope:'local'});
   expect(storage.removeItem).toHaveBeenCalled();
+  expect(await a.port.getContext()).toEqual({ok:true,data:{kind:'revoked'}});
+  expect(a.rpc).toHaveBeenCalledTimes(1);
+  expect(await a.port.signOut()).toEqual({ok:true,data:null});
   expect(await a.port.getContext()).toEqual({ok:true,data:{kind:'signed-out'}});
 });
 test('logout failure still deletes injected storage and blocks stale access',async()=>{
@@ -90,3 +93,44 @@ test('logout failure still deletes injected storage and blocks stale access',asy
   expect(storage.removeItem).toHaveBeenCalled();
   expect(await a.port.getContext()).toEqual({ok:false,error:'unauthorized'});
 });
+
+test('no premature identity notification or rejected login notification',async()=>{
+  const a=adapter({reply:{ok:true,data:{kind:'unbound-guardian'}}});
+  const listener=jest.fn();
+  const unsubscribe=a.port.subscribeIdentityChange(listener);
+  a.auth.signInWithPassword.mockResolvedValueOnce({error:{code:'invalid_credentials'}});
+  const rejected=a.port.loginGuardian({email:'fixture@example.com',password:'synthetic'});
+  expect(listener).not.toHaveBeenCalled();
+  expect(await rejected).toEqual({ok:false,error:'unauthorized'});
+  expect(listener).not.toHaveBeenCalled();
+  const accepted=a.port.loginGuardian({email:'fixture@example.com',password:'synthetic'});
+  expect(listener).not.toHaveBeenCalled();
+  expect(await accepted).toEqual({ok:true,data:{kind:'unbound-guardian'}});
+  expect(listener).toHaveBeenCalledTimes(1);
+  unsubscribe();
+});
+test('late RPC is discarded after logout begins',async()=>{
+  let resolveReply;
+  const a=adapter({session:{user:{is_anonymous:false}},reply:()=>new Promise(resolve=>{resolveReply=resolve;})});
+  const pending=a.port.createChild({familyId,displayName:'Fixture'});
+  expect(a.rpc).toHaveBeenCalledTimes(1);
+  const leaving=a.port.signOut();
+  resolveReply({ok:true,data:{id:childId,displayName:'Fixture',avatarKey:null}});
+  expect(await pending).toEqual({ok:false,error:'invalid_state'});
+  expect(await leaving).toEqual({ok:true,data:null});
+});
+test('revoked marker persists without old token and fresh anonymous identity can re-pair',async()=>{
+  let first=true;
+  const result={kind:'child',profile:{id:childId,displayName:'Fixture',avatarKey:null},family:{id:familyId,name:'Fixture family'}};
+  const a=adapter({session:{user:{is_anonymous:true}},reply:name=>{
+    if(name==='pair_child_device') return {ok:true,data:result};
+    if(first){first=false;return {ok:true,data:{kind:'revoked'}};}
+    return {ok:true,data:{kind:'unpaired-child'}};
+  }});
+  expect(await a.port.getContext()).toEqual({ok:true,data:{kind:'revoked'}});
+  expect(await a.port.getContext()).toEqual({ok:true,data:{kind:'revoked'}});
+  expect(a.rpc).toHaveBeenCalledTimes(1);
+  expect(await a.port.pairChildDevice({code:'12345678'})).toEqual({ok:true,data:result});
+  expect(a.auth.signInAnonymously).toHaveBeenCalledTimes(1);
+});
+
