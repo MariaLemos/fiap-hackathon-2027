@@ -59,14 +59,14 @@ revoke execute on function private.invitation_summary(uuid) from public,anon,aut
 -- Verify the actual live guardian account, not merely a surviving membership.
 -- This helper is private; caller identity is an additional check for issue/resend.
 create function private.invitation_guardian_active(p_family_id uuid,p_profile_id uuid,p_auth_id uuid default null) returns boolean
-language sql stable security definer set search_path='' as $
+language sql stable security definer set search_path='' as $$
   select exists(select 1 from public.family_memberships m
     join public.profiles p on p.id=m.guardian_profile_id
     join private.profile_access a on a.profile_id=p.id and a.access_kind='guardian_account' and a.revoked_at is null
     join auth.users u on u.id=a.auth_user_id and not u.is_anonymous and u.deleted_at is null and u.email_confirmed_at is not null and u.email is not null
     where m.family_id=p_family_id and m.guardian_profile_id=p_profile_id and m.revoked_at is null
       and p.kind='guardian' and p.archived_at is null and (p_auth_id is null or u.id=p_auth_id))
-$;
+$$;
 revoke execute on function private.invitation_guardian_active(uuid,uuid,uuid) from public,anon,authenticated;
 
 -- The Edge validates the caller using Auth.getUser. Only service_role can issue,
