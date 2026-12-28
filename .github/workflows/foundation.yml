@@ -166,6 +166,8 @@ jobs:
           done
       - name: Exercise local Auth confirmation with Mailpit
         run: python3 supabase/check-local.py
+      - name: Exercise real family access, isolation and concurrent pairing
+        run: python3 supabase/check-family-access.py
       - name: Stop disposable local stack
         if: always()
         run: |
