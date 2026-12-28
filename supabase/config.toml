@@ -47,6 +47,11 @@ enable_anonymous_sign_ins = true
 enable_refresh_token_rotation = true
 enable_manual_linking = false
 
+# Local test limits only; verify ingress/CAPTCHA/anonymous signup limits before demo.
+[auth.rate_limit]
+email_sent = 10
+anonymous_users = 30
+
 [auth.email]
 enable_signup = true
 enable_confirmations = true

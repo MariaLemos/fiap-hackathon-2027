@@ -1,16 +1,34 @@
 const { defineConfig } = require('cypress');
 const path = require('node:path');
 const webpack = require('webpack');
+const { spawnSync } = require('node:child_process');
 
 module.exports = defineConfig({
   video: false,
   screenshotOnRunFailure: true,
   e2e: {
+    // Keep both test modes' screenshots in the single CI upload parent.
+    screenshotsFolder: 'cypress/screenshots/e2e',
     baseUrl: 'http://127.0.0.1:3000',
+    setupNodeEvents(on) {
+      on('task', {
+        b04Fixture(input) {
+          const result = spawnSync('python3', ['supabase/b04-ui-fixtures.py'], {
+            cwd: path.resolve(__dirname, '../..'), input: JSON.stringify(input), encoding: 'utf8',
+            timeout: 45000, maxBuffer: 65536, env: { ...process.env, CRESCEDIA_B04_LOCAL_FIXTURE: '1' },
+          });
+          if (result.status !== 0) throw new Error('B04 local fixture operation failed');
+          const output = JSON.parse(result.stdout);
+          if (!output.ok) throw new Error('B04 local fixture rejected');
+          return output;
+        },
+      });
+    },
     specPattern: 'cypress/e2e/**/*.cy.js',
     supportFile: 'cypress/support/e2e.js',
   },
   component: {
+    screenshotsFolder: 'cypress/screenshots/component',
     devServer: {
       framework: 'react',
       bundler: 'webpack',

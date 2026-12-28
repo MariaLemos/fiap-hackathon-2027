@@ -1,0 +1,157 @@
+const fs=require('node:fs');
+const path=require('node:path');
+const vm=require('node:vm');
+const {createRequire}=require('node:module');
+const ts=createRequire(path.join(__dirname,'../apps/web/package.json'))('typescript');
+function load(relative, imports={}) {
+  const source=fs.readFileSync(path.join(__dirname,'..',relative),'utf8');
+  const compiled=ts.transpileModule(source,{compilerOptions:{module:ts.ModuleKind.CommonJS,target:ts.ScriptTarget.ES2022}});
+  const exported={};
+  vm.runInNewContext(compiled.outputText,{exports:exported,require:n=>{
+    if(!(n in imports)) throw Error('Unexpected import '+n);
+    return imports[n];
+  },URL,AbortController,setTimeout,clearTimeout,Set});
+  return exported;
+}
+const config=load('packages/infrastructure/src/supabase-config.ts');
+const {createFamilyAccessUseCases}=load('packages/core/src/application/family-access-use-cases.ts');
+const childId='00000000-0000-4000-8000-000000000001';
+const familyId='00000000-0000-4000-8000-000000000002';
+function adapter({session=null,reply={ok:true,data:{kind:'unpaired-child'}},storage,signoutError=null}={}) {
+  let current=session;
+  let authCallback=()=>{};
+  const calls=[];
+  const auth={
+    getSession:jest.fn(async()=>({data:{session:current},error:null})),
+    onAuthStateChange:jest.fn(cb=>{authCallback=cb;return {data:{subscription:{unsubscribe:jest.fn()}}};}),
+    signInAnonymously:jest.fn(async()=>{current={user:{is_anonymous:true}};return {data:{session:current},error:null};}),
+    signInWithPassword:jest.fn(async()=>{current={user:{is_anonymous:false}};return {data:{session:current},error:null};}),
+    signUp:jest.fn(async()=>({data:{session:null},error:null})),
+    signOut:jest.fn(async()=>{if(!signoutError){current=null;authCallback('SIGNED_OUT');}return {error:signoutError};})
+  };
+  const rpc=jest.fn((name,args)=>{calls.push([name,args]);return {abortSignal:jest.fn(async()=>({data:typeof reply==='function'?await reply(name,args):reply,error:null,status:200}))};});
+  const createClient=jest.fn(()=>({auth,rpc}));
+  const {createFamilyAccessPort}=load('packages/infrastructure/src/family-access-adapter.ts',{
+    '@supabase/supabase-js':{createClient},'./supabase-config':config
+  });
+  return {port:createFamilyAccessPort('http://127.0.0.1:54321','sb_publishable_synthetic',storage),createFamilyAccessPort, createClient,auth,calls,rpc};
+}
+test('core validates inputs without SDK and preserves password whitespace',async()=>{
+  const calls=[];
+  const port={createChild:jest.fn(async input=>{calls.push(input);return {ok:true,data:{id:childId}};}),
+    signUpGuardian:jest.fn(async input=>{calls.push(input);return {ok:true,data:{confirmationRequired:true}};}),
+    pairChildDevice:jest.fn(async()=>({ok:false,error:'invalid_code'}))};
+  const use=createFamilyAccessUseCases(port);
+  expect(await use.createChild({familyId:'not-a-uuid',displayName:'A'})).toEqual({ok:false,error:'validation_error'});
+  expect(port.createChild).not.toHaveBeenCalled();
+  await use.createChild({familyId,displayName:' A '});
+  await use.signUpGuardian({email:' a@example.com ',password:' abcdef '});
+  expect(calls).toEqual([{familyId,displayName:'A'},{email:'a@example.com',password:' abcdef '}]);
+  await use.pairChildDevice({code:'bad'});
+  expect(port.pairChildDevice).toHaveBeenCalledWith({code:'bad'});
+});
+test('missing config is controlled, does not create client',async()=>{
+  const a=adapter();
+  a.createClient.mockClear();
+  const p=a.createFamilyAccessPort(undefined,undefined);
+  expect(await p.getContext()).toEqual({ok:false,error:'unavailable'});
+  expect(a.createClient).not.toHaveBeenCalled();
+});
+test('defaults to no persistence and never starts anonymous access from adult session',async()=>{
+  const a=adapter({session:{user:{is_anonymous:false}}});
+  expect(a.createClient.mock.calls[0][2].auth.persistSession).toBe(false);
+  expect(await a.port.pairChildDevice({code:'12345678'})).toEqual({ok:false,error:'unauthorized'});
+  expect(a.auth.signInAnonymously).not.toHaveBeenCalled();
+  expect(a.rpc).not.toHaveBeenCalled();
+});
+test('pairing uses anonymous Auth and server context only',async()=>{
+  const result={kind:'child',profile:{id:childId,displayName:'Fixture',avatarKey:null},family:{id:familyId,name:'Fixture family'}};
+  const a=adapter({reply:(name)=>name==='access_context'?{ok:true,data:{kind:'unpaired-child'}}:{ok:true,data:result}});
+  expect(await a.port.pairChildDevice({code:'12345678',deviceLabel:'Fixture'})).toEqual({ok:true,data:result});
+  expect(a.auth.signInAnonymously).toHaveBeenCalledTimes(1);
+  expect(a.calls).toEqual([['access_context',{}],['pair_child_device',{p_code:'12345678',p_device_label:'Fixture'}]]);
+});
+test('malformed or unexpected server results never become success',async()=>{
+  const a=adapter({reply:{ok:true,data:{kind:'guardian',profile:{id:'invalid'},families:[]}},session:{user:{is_anonymous:false}}});
+  expect(await a.port.getContext()).toEqual({ok:false,error:'unavailable'});
+});
+test('revocation clears session with injected storage and does not reuse identity',async()=>{
+  const storage={getItem:jest.fn(async()=>null),setItem:jest.fn(async()=>{}),removeItem:jest.fn(async()=>{})};
+  const a=adapter({storage,session:{user:{is_anonymous:true}},reply:{ok:true,data:{kind:'revoked'}}});
+  expect(await a.port.getContext()).toEqual({ok:true,data:{kind:'revoked'}});
+  expect(a.auth.signOut).toHaveBeenCalledWith({scope:'local'});
+  expect(storage.removeItem).toHaveBeenCalled();
+  expect(await a.port.getContext()).toEqual({ok:true,data:{kind:'revoked'}});
+  expect(a.rpc).toHaveBeenCalledTimes(1);
+  expect(await a.port.signOut()).toEqual({ok:true,data:null});
+  expect(await a.port.getContext()).toEqual({ok:true,data:{kind:'signed-out'}});
+});
+test('logout failure still deletes injected storage and blocks stale access',async()=>{
+  const storage={getItem:jest.fn(async()=>null),setItem:jest.fn(async()=>{}),removeItem:jest.fn(async()=>{})};
+  const a=adapter({storage,session:{user:{is_anonymous:true}},signoutError:{message:'private details'}});
+  expect(await a.port.signOut()).toEqual({ok:false,error:'unavailable'});
+  expect(storage.removeItem).toHaveBeenCalled();
+  expect(await a.port.getContext()).toEqual({ok:false,error:'unauthorized'});
+});
+
+test('no premature identity notification or rejected login notification',async()=>{
+  const a=adapter({reply:{ok:true,data:{kind:'unbound-guardian'}}});
+  const listener=jest.fn();
+  const unsubscribe=a.port.subscribeIdentityChange(listener);
+  a.auth.signInWithPassword.mockResolvedValueOnce({error:{code:'invalid_credentials'}});
+  const rejected=a.port.loginGuardian({email:'fixture@example.com',password:'synthetic'});
+  expect(listener).not.toHaveBeenCalled();
+  expect(await rejected).toEqual({ok:false,error:'unauthorized'});
+  expect(listener).not.toHaveBeenCalled();
+  const accepted=a.port.loginGuardian({email:'fixture@example.com',password:'synthetic'});
+  expect(listener).not.toHaveBeenCalled();
+  expect(await accepted).toEqual({ok:true,data:{kind:'unbound-guardian'}});
+  expect(listener).toHaveBeenCalledTimes(1);
+  unsubscribe();
+});
+test('late RPC is discarded after logout begins',async()=>{
+  let resolveReply;
+  const a=adapter({session:{user:{is_anonymous:false}},reply:()=>new Promise(resolve=>{resolveReply=resolve;})});
+  const pending=a.port.createChild({familyId,displayName:'Fixture'});
+  expect(a.rpc).toHaveBeenCalledTimes(1);
+  const leaving=a.port.signOut();
+  resolveReply({ok:true,data:{id:childId,displayName:'Fixture',avatarKey:null}});
+  expect(await pending).toEqual({ok:false,error:'invalid_state'});
+  expect(await leaving).toEqual({ok:true,data:null});
+});
+test('revoked marker persists without old token and fresh anonymous identity can re-pair',async()=>{
+  let first=true;
+  const result={kind:'child',profile:{id:childId,displayName:'Fixture',avatarKey:null},family:{id:familyId,name:'Fixture family'}};
+  const a=adapter({session:{user:{is_anonymous:true}},reply:name=>{
+    if(name==='pair_child_device') return {ok:true,data:result};
+    if(first){first=false;return {ok:true,data:{kind:'revoked'}};}
+    return {ok:true,data:{kind:'unpaired-child'}};
+  }});
+  expect(await a.port.getContext()).toEqual({ok:true,data:{kind:'revoked'}});
+  expect(await a.port.getContext()).toEqual({ok:true,data:{kind:'revoked'}});
+  expect(a.rpc).toHaveBeenCalledTimes(1);
+  expect(await a.port.pairChildDevice({code:'12345678'})).toEqual({ok:true,data:result});
+  expect(a.auth.signInAnonymously).toHaveBeenCalledTimes(1);
+});
+
+
+test('tab-specific SDK keys isolate BroadcastChannel and preserve scope across reload',async()=>{
+  const storage={getItem:jest.fn(async()=>null),setItem:jest.fn(async()=>{}),removeItem:jest.fn(async()=>{})};
+  const a=adapter({storage});
+  const url='http://127.0.0.1:54321',key='sb_publishable_synthetic';
+  const tabA='11111111-1111-4111-8111-111111111111',tabB='22222222-2222-4222-8222-222222222222';
+  a.createClient.mockClear();
+  a.createFamilyAccessPort(url,key,storage,tabA);
+  a.createFamilyAccessPort(url,key,storage,tabB);
+  a.createFamilyAccessPort(url,key,storage,tabA);
+  a.createFamilyAccessPort(url,key,storage);
+  const names=a.createClient.mock.calls.map(call=>call[2].auth.storageKey);
+  // The pinned SDK uses this exact storageKey as its BroadcastChannel name.
+  expect(names[0]).not.toBe(names[1]);
+  expect(names[0]).toBe(names[2]);
+  expect(names[0]).toBe(names[3]+'.'+tabA);
+  expect(names[1]).toBe(names[3]+'.'+tabB);
+  a.createClient.mockClear();
+  expect(await a.createFamilyAccessPort(url,key,storage,'invalid-scope').getContext()).toEqual({ok:false,error:'unavailable'});
+  expect(a.createClient).not.toHaveBeenCalled();
+});

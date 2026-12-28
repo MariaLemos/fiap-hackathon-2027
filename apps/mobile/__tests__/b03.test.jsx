@@ -2,18 +2,23 @@ import React from 'react';
 import { Text } from 'react-native';
 import { render, screen, fireEvent } from '@testing-library/react-native';
 import { UIProvider, Feedback, brandFontBindingForPlatform } from '@hackathon/ui';
-import { ChildScreen, TaskDetailsScreen, NavigationProvider, routes } from '@hackathon/presentation';
+import { ChildScreen, TaskDetailsScreen, NavigationProvider, FamilyAccessProvider, AccessRouteBoundary, routes } from '@hackathon/presentation';
 
-const nav = { push: jest.fn(), replace: jest.fn(), back: jest.fn(), Link: ({ label }) => <Text accessibilityRole="link">{label}</Text>, logo: <Text>CresceDia</Text> };
-const wrap = children => <UIProvider><NavigationProvider navigation={nav}>{children}</NavigationProvider></UIProvider>;
+const nav = { push: jest.fn(), replace: jest.fn(), back: jest.fn(), Link: ({ label, to }) => <Text accessibilityRole="link" onPress={() => nav.push(to)}>{label}</Text>, logo: <Text>CresceDia</Text> };
+const child = { kind:'child', profile:{id:'fixture-child',displayName:'Criança exemplo',avatarKey:null}, family:{id:'fixture-family',name:'Família exemplo'} };
+const port = { getContext: async () => ({ok:true,data:child}), subscribeIdentityChange: () => () => {} };
+const wrap = children => <UIProvider><NavigationProvider navigation={nav}><FamilyAccessProvider port={port} deviceLabel="Fixture"><AccessRouteBoundary route="child">{children}</AccessRouteBoundary></FamilyAccessProvider></NavigationProvider></UIProvider>;
 
 test('a tela compartilhada emite navegação tipada e retorno explícito', async () => {
   const rendered = await render(wrap(<ChildScreen />));
-  await fireEvent.press(screen.getByText('Ver atividade de exemplo'));
-  expect(nav.push).toHaveBeenCalledWith('/crianca/tarefas/demo-1');
-  expect(screen.getByRole('link', { name: 'Ver agenda' })).toBeTruthy();
-  await rendered.rerender(wrap(<TaskDetailsScreen id="demo-1" />));
-  expect(screen.getByText('Preparar o material escolar')).toBeTruthy();
+  expect(await screen.findByText('Olá, Criança exemplo!')).toBeTruthy();
+  const agenda = screen.getByRole('link', { name: 'Ver agenda' });
+  await fireEvent.press(agenda);
+  expect(nav.push).toHaveBeenCalledWith('/crianca/agenda');
+  expect(screen.queryByText('Ver atividade de exemplo')).toBeNull();
+  expect(routes.task('fixture-id')).toBe('/crianca/tarefas/fixture-id');
+  await rendered.rerender(wrap(<TaskDetailsScreen id="fixture-id" />));
+  expect(await screen.findByText('Não foi possível carregar')).toBeTruthy();
   await fireEvent.press(screen.getByText('Voltar para Meu dia'));
   expect(nav.replace).toHaveBeenCalledWith('/crianca');
   expect(() => routes.task('../admin')).toThrow('Identificador inválido');

@@ -1,0 +1,255 @@
+import { createClient } from '@supabase/supabase-js';
+import type { AccessContext, AccessError, ChildSummary, DeviceSummary, FamilyAccessPort, FamilySummary, GuardianSummary, PairingCode, Result } from '@hackathon/core';
+import { resolveSupabaseConfig } from './supabase-config';
+
+// Declare the precise RPC surface consumed by this adapter. Returns remain unknown
+// until the runtime DTO decoder confirms the wire envelope.
+type AccessRpcArguments = {
+  access_context: Record<string, never>;
+  create_family: { p_name: string; p_guardian_name: string; p_timezone: string };
+  create_child: { p_family_id: string; p_display_name: string };
+  generate_pairing_code: { p_child_id: string };
+  pair_child_device: { p_code: string; p_device_label: string | null };
+  list_child_devices: { p_child_id: string };
+  revoke_profile_access: { p_access_id: string };
+  revoke_pairing_code: { p_code_id: string };
+};
+type FamilyAccessDatabase = {
+  public: {
+    Tables: Record<string, never>;
+    Views: Record<string, never>;
+    Functions: { [Name in keyof AccessRpcArguments]: { Args: AccessRpcArguments[Name]; Returns: unknown } };
+  };
+};
+
+export interface AuthSessionStorage {
+  getItem(key: string): string | null | Promise<string | null>;
+  setItem(key: string, value: string): void | Promise<void>;
+  removeItem(key: string): void | Promise<void>;
+}
+
+const failure = <T>(error: AccessError = 'unavailable'): Result<T> => ({ ok: false, error });
+const success = <T>(data: T): Result<T> => ({ ok: true, data });
+const errors = new Set<AccessError>(['unauthorized','forbidden','validation_error','conflict','invalid_state',
+  'invalid_code','rate_limited','unavailable','email_confirmation_required']);
+const object = (value: unknown): value is Record<string, unknown> => typeof value === 'object' && value !== null && !Array.isArray(value);
+const text = (value: unknown): value is string => typeof value === 'string';
+const nullableText = (value: unknown): value is string | null => value === null || text(value);
+const id = (value: unknown): value is string => text(value) && /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(value);
+const guardian = (o: unknown): o is GuardianSummary => object(o) && id(o.id) && text(o.displayName);
+const child = (o: unknown): o is ChildSummary => object(o) && id(o.id) && text(o.displayName) && nullableText(o.avatarKey);
+const family = (o: unknown): o is FamilySummary => object(o) && id(o.id) && text(o.name) && text(o.timezone)
+  && Array.isArray(o.children) && o.children.every(child);
+const context = (o: unknown): o is AccessContext => {
+  if (!object(o)) return false;
+  switch (o.kind) {
+    case 'signed-out': case 'unbound-guardian': case 'unpaired-child': case 'revoked': return true;
+    case 'guardian': return guardian(o.profile) && Array.isArray(o.families) && o.families.every(family);
+    case 'child': return child(o.profile) && object(o.family) && id(o.family.id) && text(o.family.name);
+    default: return false;
+  }
+};
+const pairing = (o: unknown): o is PairingCode => object(o) && id(o.id) && text(o.code) && /^[0-9]{8}$/.test(o.code) && text(o.expiresAt);
+const devices = (o: unknown): o is DeviceSummary[] => Array.isArray(o) && o.every(v => object(v) && id(v.id) &&
+  nullableText(v.label) && text(v.createdAt) && nullableText(v.revokedAt));
+const nothing = (o: unknown): o is null => o === null;
+
+function decode<T>(value: unknown, valid: (o: unknown) => o is T): Result<T> {
+  if (!object(value)) return failure();
+  if (value.ok === true && valid(value.data)) return success(value.data);
+  if (value.ok === false && typeof value.error === 'string' && errors.has(value.error as AccessError)) return failure(value.error as AccessError);
+  return failure();
+}
+
+function unavailablePort(): FamilyAccessPort {
+  const unavailable = async () => failure<never>();
+  return { signUpGuardian: unavailable, loginGuardian: unavailable, signOut: unavailable, getContext: unavailable,
+    createFamily: unavailable, createChild: unavailable, generatePairingCode: unavailable, pairChildDevice: unavailable,
+    listChildDevices: unavailable, revokeProfileAccess: unavailable, revokePairingCode: unavailable,
+    subscribeIdentityChange: () => () => undefined };
+}
+
+/** Create exactly one instance per platform/session composition. Storage is explicitly injected.
+ * No automatic generic storage fallback; no tokens emitted to the presentation layer.
+ * Web callers provide a non-secret tab UUID as sessionScope: in SDK 2.121.0 the
+ * storageKey names both storage and BroadcastChannel. Native uses the stable key.
+ */
+export function createFamilyAccessPort(url: string | undefined, publicKey: string | undefined,
+  storage?: AuthSessionStorage, sessionScope?: string): FamilyAccessPort {
+  const config = resolveSupabaseConfig(url, publicKey);
+  if (!config.ok || (sessionScope !== undefined && !id(sessionScope))) return unavailablePort();
+  const endpoint = new URL(config.config.url);
+  const storageKey = 'crescedia.auth.v1.' + endpoint.protocol.replace(':','') + '.' +
+    endpoint.hostname.replace(/[^A-Za-z0-9_.-]/g,'_') + '.' + (endpoint.port || 'default') + (sessionScope ? '.' + sessionScope.toLowerCase() : '');
+  let storageFailed = false;
+  // Supabase may catch internal storage failures. Track them, fail closed, and never fall back.
+  const checkedStorage = storage ? {
+    async getItem(key: string) { try { return await storage.getItem(key); } catch { storageFailed=true; throw new Error('Session storage unavailable'); } },
+    async setItem(key: string,value: string) { try { await storage.setItem(key,value); } catch { storageFailed=true; throw new Error('Session storage unavailable'); } },
+    async removeItem(key: string) { try { await storage.removeItem(key); } catch { storageFailed=true; throw new Error('Session storage unavailable'); } },
+  } : undefined;
+  let client: ReturnType<typeof createClient<FamilyAccessDatabase>>;
+  try {
+    client = createClient<FamilyAccessDatabase>(config.config.url, config.config.publishableKey, {
+      auth: { storageKey, persistSession: !!checkedStorage, storage: checkedStorage, autoRefreshToken: false, detectSessionInUrl: false },
+    });
+  } catch { return unavailablePort(); }
+  // Increment when a caller initiates a transition, preventing stale RPC results from repopulating the UI.
+  let generation = 0;
+  let blocked = false;
+  let retainedRevoked = false;
+  let transitioning = 0;
+  let clearing = false;
+  let pendingIdentityChange = false;
+  let lastIdentity: string | null = null;
+  let transition: Promise<unknown> = Promise.resolve();
+  const listeners = new Set<() => void>();
+  const flushIdentityChange = () => {
+    if (!pendingIdentityChange || transitioning || clearing) return;
+    pendingIdentityChange=false;
+    for (const listener of listeners) {
+      try { listener(); } catch { /* one subscriber cannot corrupt identity state */ }
+    }
+  };
+  const identityChanged = () => { pendingIdentityChange=true; flushIdentityChange(); };
+  const { data: subscription } = client.auth.onAuthStateChange((event, session) => {
+    const identity=session?.user.id ?? null;
+    if (event === 'INITIAL_SESSION') { lastIdentity=identity; return; }
+    if (event === 'SIGNED_OUT') {
+      lastIdentity=null;
+      if (!transitioning && !clearing) { ++generation; identityChanged(); }
+    } else if (event === 'SIGNED_IN' && identity && identity!==lastIdentity) {
+      lastIdentity=identity;
+      if (!transitioning && !clearing && !retainedRevoked) { ++generation; identityChanged(); }
+    }
+    // Explicit transitions notify only once after completion. Same-user refresh never clears forms/cache.
+  });
+  // Instance owner unsubscribes its listeners; SDK subscription is retained only for the instance lifecycle.
+  void subscription;
+  const safe = async <T>(action: () => Promise<Result<T>>): Promise<Result<T>> => {
+    try { const result=await action(); return storageFailed ? failure() : result; } catch { return failure(); }
+  };
+  const change = <T>(action: () => Promise<Result<T>>): Promise<Result<T>> => {
+    const start=++generation;
+    transitioning++;
+    const next=transition.then(() => safe<T>(async () => {
+      if (start!==generation) return failure<T>('invalid_state');
+      const result=await action();
+      return start===generation ? result : failure<T>('invalid_state');
+    })).finally(() => { transitioning--; flushIdentityChange(); });
+    transition=next.then(() => undefined, () => undefined);
+    return next;
+  };
+  async function rpc<Name extends keyof AccessRpcArguments,T>(name: Name, args: AccessRpcArguments[Name], valid: (o: unknown) => o is T): Promise<Result<T>> {
+    if (retainedRevoked || blocked || storageFailed) return failure('unauthorized');
+    const snapshot=generation;
+    const controller=new AbortController();
+    const timer=setTimeout(()=>controller.abort(),8000);
+    try {
+      const { data,error,status }=await client.rpc(name,args).abortSignal(controller.signal);
+      if (snapshot!==generation || blocked || storageFailed) return failure('invalid_state');
+      if (error) return failure(status===401?'unauthorized':status===403?'forbidden':status===400?'validation_error':'unavailable');
+      return decode(data, valid);
+    } catch { return failure(); }
+    finally { clearTimeout(timer); }
+  }
+  async function clearSession(): Promise<Result<null>> {
+    blocked=true;
+    clearing=true;
+    try {
+      const { error }=await client.auth.signOut({ scope:'local' });
+      // Attempt explicit deletion even if remote logout failed.
+      if (checkedStorage) await checkedStorage.removeItem(storageKey);
+      if (storageFailed) return failure();
+      if (error) {
+        const {data,error: sessionError}=await client.auth.getSession();
+        if (sessionError || data.session) return failure();
+      }
+      blocked=false;
+      lastIdentity=null;
+      return success(null);
+    } catch {
+      try { if (checkedStorage) await checkedStorage.removeItem(storageKey); } catch { /* fail closed */ }
+      return failure();
+    } finally { clearing=false; }
+  }
+  async function getContext(): Promise<Result<AccessContext>> {
+    if (retainedRevoked) return success<AccessContext>({kind:'revoked'});
+    if (blocked) return failure('unauthorized');
+    const snapshot=generation;
+    const { data,error }=await client.auth.getSession();
+    if (error || storageFailed) return failure();
+    if (snapshot!==generation) return failure('invalid_state');
+    if (!data.session) return success<AccessContext>({kind:'signed-out'});
+    const result=await rpc('access_context',{},context);
+    if (result.ok && result.data.kind==='revoked') {
+      // Retain only a non-sensitive marker; the credential and old data are removed.
+      // QueryClient refetch after notification must not replace this with signed-out.
+      retainedRevoked=true;
+      if (!transitioning) ++generation;
+      await clearSession();
+      identityChanged();
+    }
+    return result;
+  }
+  async function requireSignedOut(): Promise<boolean> {
+    const {data,error}=await client.auth.getSession();
+    return !error && !data.session && !blocked && !storageFailed;
+  }
+  const read = <T>(action: () => Promise<Result<T>>): Promise<Result<T>> => transitioning ? Promise.resolve(failure<T>('invalid_state')) : safe(action);
+  return {
+    signUpGuardian: input => change(async () => {
+      if (!(await requireSignedOut())) return failure('invalid_state');
+      const {data,error}=await client.auth.signUp({email:input.email,password:input.password});
+      if (error) return failure(error.status===429?'rate_limited':'validation_error');
+      if (data.session) { await clearSession(); identityChanged(); return failure('invalid_state'); }
+      return success({confirmationRequired:true as const});
+    }),
+    loginGuardian: input => change(async () => {
+      if (!(await requireSignedOut())) return failure('invalid_state');
+      const {error}=await client.auth.signInWithPassword({email:input.email,password:input.password});
+      if (error) return failure(error.code==='email_not_confirmed'?'email_confirmation_required':error.status===429?'rate_limited':'unauthorized');
+      retainedRevoked=false;
+      identityChanged();
+      return getContext();
+    }),
+    signOut: () => change(async () => {
+      const result=await clearSession();
+      if (result.ok) retainedRevoked=false;
+      identityChanged();
+      return result;
+    }),
+    getContext: async () => {
+      if (!transitioning && retainedRevoked) return success<AccessContext>({kind:'revoked'});
+      const result=await read(getContext);
+      return !transitioning && retainedRevoked ? success<AccessContext>({kind:'revoked'}) : result;
+    },
+    createFamily: input => read(()=>rpc('create_family',{p_name:input.name,p_guardian_name:input.guardianName,p_timezone:input.timezone},context)),
+    createChild: input => read(()=>rpc('create_child',{p_family_id:input.familyId,p_display_name:input.displayName},child)),
+    generatePairingCode: input => read(()=>rpc('generate_pairing_code',{p_child_id:input.childId},pairing)),
+    pairChildDevice: input => change(async () => {
+      if (blocked || storageFailed) return failure('unauthorized');
+      const {data,error}=await client.auth.getSession();
+      if (error) return failure();
+      if (data.session && !data.session.user.is_anonymous) return failure('unauthorized');
+      if (data.session && retainedRevoked) return failure('invalid_state');
+      if (!data.session) {
+        const signed=await client.auth.signInAnonymously();
+        if (signed.error) return failure(signed.error.status===429?'rate_limited':'unavailable');
+        retainedRevoked=false;
+        identityChanged();
+      }
+      const current=await getContext();
+      if (!current.ok) return current;
+      if (current.data.kind!=='unpaired-child') return failure('invalid_state');
+      const paired=await rpc('pair_child_device',{p_code:input.code,p_device_label:input.deviceLabel??null},context);
+      if (paired.ok) identityChanged();
+      return paired;
+    }),
+    listChildDevices: input => read(()=>rpc('list_child_devices',{p_child_id:input.childId},devices)),
+    revokeProfileAccess: input => read(()=>rpc('revoke_profile_access',{p_access_id:input.accessId},nothing)),
+    revokePairingCode: input => read(()=>rpc('revoke_pairing_code',{p_code_id:input.codeId},nothing)),
+    subscribeIdentityChange: listener => { listeners.add(listener); return () => {listeners.delete(listener);}; },
+  };
+}
+

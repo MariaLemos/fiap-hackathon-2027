@@ -3,3 +3,9 @@
 export { FoundationScreen } from './foundation-screen';
 export { routes, validTaskId, NavigationProvider, useAppNavigation, type AppNavigation, type AppRoute, type RouteLinkProps } from './navigation';
 export { HomeScreen, AdultScreen, ChildScreen, TaskDetailsScreen, SectionScreen } from './screens';
+export { GuardianAccessView, GuardianConfirmationView, FamilyCreationView, FamilyOverviewView, PairingAuthorizationView, ChildPairingView, ChildSessionBlockedView, accessErrorMessage, type ChildCardView, type PairingCodeView, type DeviceView } from './family-access-views';
+
+export { useGuardianAccessForm, useFamilyCreationForm, useChildCreationForm, useChildPairingForm, suggestedFamilyTimezone } from './family-access-forms';
+
+export { FamilyAccessProvider, AccessRouteBoundary, useFamilyAccess, accessDestination, type AccessRouteKind, type AccessScopeState } from './family-access-provider';
+export { GuardianEntryScreen, FamilyAccessScreen, PairingAuthorizationScreen, ChildPairingScreen } from './family-access-screens';

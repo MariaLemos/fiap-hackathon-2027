@@ -1,2 +1,2 @@
-import { SectionScreen } from '@hackathon/presentation';
-export default function Page() { return <main><SectionScreen section="rewards" /></main>; }
+import { AccessRouteBoundary, SectionScreen } from '@hackathon/presentation';
+export default function Page() { return <main><AccessRouteBoundary route="child"><SectionScreen section="rewards" /></AccessRouteBoundary></main>; }
