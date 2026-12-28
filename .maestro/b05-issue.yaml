@@ -1,0 +1,67 @@
+appId: com.hackathon2027.app
+---
+- launchApp
+- extendedWaitUntil:
+    visible: "Pequenos passos, grandes conquistas"
+    timeout: 25000
+- tapOn: "Área dos responsáveis"
+- tapOn:
+    id: guardian-email
+- inputText: ${B04_EMAIL}
+- hideKeyboard
+- scrollUntilVisible:
+    element:
+      id: guardian-password
+    direction: DOWN
+- tapOn:
+    id: guardian-password
+- inputText: ${B04_PASSWORD}
+- hideKeyboard
+- scrollUntilVisible:
+    element:
+      text: "Entrar"
+    direction: DOWN
+- tapOn: "Entrar"
+- extendedWaitUntil:
+    visible: "Família Android"
+    timeout: 25000
+- scrollUntilVisible:
+    element:
+      text: "Configurações"
+    direction: DOWN
+- tapOn: "Configurações"
+- tapOn: "Gerenciar responsáveis"
+- extendedWaitUntil:
+    visible: "Responsáveis de Família Android"
+    timeout: 20000
+- scrollUntilVisible:
+    element:
+      id: invite-email
+    direction: DOWN
+- tapOn:
+    id: invite-email
+- inputText: ${B05_EMAIL}
+- hideKeyboard
+- scrollUntilVisible:
+    element:
+      text: "Enviar convite"
+    direction: DOWN
+- tapOn: "Enviar convite"
+- extendedWaitUntil:
+    visible: "Convite enviado.*"
+    timeout: 25000
+- takeScreenshot: "b05-convite"
+- scrollUntilVisible:
+    element:
+      text: "Voltar para configurações"
+    direction: DOWN
+- tapOn: "Voltar para configurações"
+- tapOn: "Voltar à área principal"
+- scrollUntilVisible:
+    element:
+      text: "Sair da conta"
+    direction: DOWN
+- tapOn: "Sair da conta"
+- extendedWaitUntil:
+    visible: "Bem-vindo de volta"
+    timeout: 20000

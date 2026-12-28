@@ -32,8 +32,8 @@ function FrameLayout({ logo, children }: PropsWithChildren<Frame>) {
   return <ScreenFrame logo={logo}><AccessPanel>{children}</AccessPanel></ScreenFrame>;
 }
 
-export function GuardianAccessView({ logo, mode, email, password, pending = false, errorCode, onSubmit, onSwitchMode, onCancel }: Frame & FormAction & {
-  mode: 'login' | 'signup'; email: FieldControl; password: FieldControl; onSwitchMode: () => void; onCancel?: () => void;
+export function GuardianAccessView({ logo, mode, email, password, pending = false, errorCode, onSubmit, onSwitchMode, onCancel, onInvite }: Frame & FormAction & {
+  mode: 'login' | 'signup'; email: FieldControl; password: FieldControl; onSwitchMode: () => void; onCancel?: () => void; onInvite?: () => void;
 }) {
   const signup = mode === 'signup';
   return <FrameLayout logo={logo}>
@@ -47,6 +47,7 @@ export function GuardianAccessView({ logo, mode, email, password, pending = fals
       <Pending pending={pending} />
       <AccessAction disabled={pending} onPress={onSubmit}>{pending ? 'Aguarde…' : signup ? 'Criar conta' : 'Entrar'}</AccessAction>
       <AccessAction secondary disabled={pending} onPress={onSwitchMode}>{signup ? 'Já tenho conta' : 'Criar uma conta'}</AccessAction>
+      {onInvite && <AccessAction secondary disabled={pending} onPress={onInvite}>Recebi um convite</AccessAction>}
       {onCancel && <AccessAction secondary disabled={pending} onPress={onCancel}>Voltar ao início</AccessAction>}
     </Surface>
   </FrameLayout>;
@@ -64,8 +65,8 @@ export function GuardianConfirmationView({ logo, onBackToLogin }: Frame & { onBa
   </FrameLayout>;
 }
 
-export function FamilyCreationView({ logo, name, guardianName, timezone, pending = false, errorCode, onSubmit, onSignOut }: Frame & FormAction & {
-  name: FieldControl; guardianName: FieldControl; timezone: FieldControl; onSignOut: () => void;
+export function FamilyCreationView({ logo, name, guardianName, timezone, pending = false, errorCode, onSubmit, onSignOut, onInvite }: Frame & FormAction & {
+  name: FieldControl; guardianName: FieldControl; timezone: FieldControl; onSignOut: () => void; onInvite?: () => void;
 }) {
   return <FrameLayout logo={logo}>
     <BrandText title>Vamos começar sua família</BrandText>
@@ -77,6 +78,7 @@ export function FamilyCreationView({ logo, name, guardianName, timezone, pending
         hint="Confirme o fuso da rotina da família no formato IANA. Ex.: America/Sao_Paulo. Você pode editar o valor sugerido." />
       <Problem errorCode={errorCode} /><Pending pending={pending} />
       <AccessAction disabled={pending} onPress={onSubmit}>{pending ? 'Aguarde…' : 'Criar família'}</AccessAction>
+      {onInvite && <AccessAction secondary disabled={pending} onPress={onInvite}>Recebi um convite</AccessAction>}
       <AccessAction secondary disabled={pending} onPress={onSignOut}>Sair da conta</AccessAction>
     </Surface>
   </FrameLayout>;

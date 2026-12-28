@@ -1,0 +1,53 @@
+appId: com.hackathon2027.app
+---
+- scrollUntilVisible:
+    element:
+      text: "Recebi um convite"
+    direction: DOWN
+- tapOn: "Recebi um convite"
+- extendedWaitUntil:
+    visible: "Aceitar convite"
+    timeout: 20000
+- tapOn:
+    id: accept-email
+- inputText: ${B05_EMAIL}
+- hideKeyboard
+- scrollUntilVisible:
+    element:
+      id: accept-password
+    direction: DOWN
+- tapOn:
+    id: accept-password
+- inputText: ${B04_PASSWORD}
+- hideKeyboard
+- scrollUntilVisible:
+    element:
+      id: accept-name
+    direction: DOWN
+- tapOn:
+    id: accept-name
+- inputText: "Responsavel convidado"
+- hideKeyboard
+- scrollUntilVisible:
+    element:
+      id: accept-code
+    direction: DOWN
+- tapOn:
+    id: accept-code
+- inputText: ${B05_TOKEN}
+- hideKeyboard
+- scrollUntilVisible:
+    element:
+      text: "Aceitar convite"
+    direction: DOWN
+- tapOn: "Aceitar convite"
+- extendedWaitUntil:
+    visible: "Família Android"
+    timeout: 25000
+- assertVisible: "Olá, Responsavel convidado!"
+- scrollUntilVisible:
+    element:
+      text: "Acesso de Criança Android A"
+    direction: DOWN
+- assertVisible: "Acesso de Criança Android A"
+- takeScreenshot: "b05-aceito"

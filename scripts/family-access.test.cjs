@@ -30,11 +30,12 @@ function adapter({session=null,reply={ok:true,data:{kind:'unpaired-child'}},stor
     signOut:jest.fn(async()=>{if(!signoutError){current=null;authCallback('SIGNED_OUT');}return {error:signoutError};})
   };
   const rpc=jest.fn((name,args)=>{calls.push([name,args]);return {abortSignal:jest.fn(async()=>({data:typeof reply==='function'?await reply(name,args):reply,error:null,status:200}))};});
-  const createClient=jest.fn(()=>({auth,rpc}));
+  const functions={invoke:jest.fn(async()=>({data:{ok:false,error:'unavailable'},error:null}))};
+  const createClient=jest.fn(()=>({auth,rpc,functions}));
   const {createFamilyAccessPort}=load('packages/infrastructure/src/family-access-adapter.ts',{
     '@supabase/supabase-js':{createClient},'./supabase-config':config
   });
-  return {port:createFamilyAccessPort('http://127.0.0.1:54321','sb_publishable_synthetic',storage),createFamilyAccessPort, createClient,auth,calls,rpc};
+  return {port:createFamilyAccessPort('http://127.0.0.1:54321','sb_publishable_synthetic',storage),createFamilyAccessPort, createClient,auth,calls,rpc,functions};
 }
 test('core validates inputs without SDK and preserves password whitespace',async()=>{
   const calls=[];
@@ -154,4 +155,30 @@ test('tab-specific SDK keys isolate BroadcastChannel and preserve scope across r
   a.createClient.mockClear();
   expect(await a.createFamilyAccessPort(url,key,storage,'invalid-scope').getContext()).toEqual({ok:false,error:'unavailable'});
   expect(a.createClient).not.toHaveBeenCalled();
+});
+
+test('B05 invitation Edge response has no raw token and scope isolation',async()=>{
+  const a=adapter({session:{user:{is_anonymous:false}}});
+  const summary={id:childId,email:'fixture@example.com',createdAt:'2026-12-28',expiresAt:'2026-12-30',status:'pending',delivery:'sent'};
+  a.functions.invoke.mockResolvedValueOnce({data:{ok:true,data:summary},error:null});
+  expect(await a.port.issueGuardianInvite({familyId,email:'fixture@example.com'})).toEqual({ok:true,data:summary});
+  expect(a.functions.invoke).toHaveBeenCalledWith('guardian-invite',{body:{action:'issue',familyId,email:'fixture@example.com'}});
+});
+test('B05 failed invitation after explicit login clears temporary adult credentials',async()=>{
+  const a=adapter({reply:{ok:false,error:'invalid_code'}});
+  const result=await a.port.acceptGuardianInvite({token:'a'.repeat(64),displayName:'Fixture',credentials:{email:'fixture@example.com',password:'synthetic'}});
+  expect(result).toEqual({ok:false,error:'invalid_code'});
+  expect(a.auth.signInWithPassword).toHaveBeenCalledTimes(1);
+  expect(a.auth.signOut).toHaveBeenCalledWith({scope:'local'});
+  expect(await a.port.getContext()).toEqual({ok:true,data:{kind:'signed-out'}});
+});
+test('B05 active guardian family membership change retires scope on revalidation',async()=>{
+  const ctx={kind:'guardian',profile:{id:childId,displayName:'Fixture'},families:[{id:familyId,name:'Family',timezone:'UTC',children:[]}]};
+  let current=ctx;
+  const a=adapter({session:{user:{is_anonymous:false}},reply:()=>({ok:true,data:current})});
+  const observer=jest.fn();a.port.subscribeIdentityChange(observer);
+  expect((await a.port.getContext()).ok).toBe(true);
+  current={...ctx,families:[...ctx.families,{id:'00000000-0000-4000-8000-000000000003',name:'Other',timezone:'UTC',children:[]}]};
+  expect((await a.port.getContext()).ok).toBe(true);
+  expect(observer).toHaveBeenCalledTimes(1);
 });

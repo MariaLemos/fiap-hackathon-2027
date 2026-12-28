@@ -69,3 +69,16 @@ repair_code="$(fixture_request issue | python3 -c 'import json,sys; result=json.
 mkdir -p "$results/revoked"
 maestro test --format junit --output "$results/revoked/report.xml" --test-output-dir "$results/revoked" --debug-output "$results/revoked" \
   -e "B04_REPAIR_CODE=$repair_code" .maestro/b04-revoked.yaml
+
+# Separate B05 journey after preserving all B04 revocation assertions.
+b05_email="b04-ui-b05-android-$(date +%s)-${GITHUB_RUN_ATTEMPT:-1}@example.com"
+python3 -c 'import json,sys;print(json.dumps(dict(action="register",email=sys.argv[1],password=sys.argv[2])))' "$b05_email" "$fixture_password" | python3 supabase/b05-ui-fixtures.py | python3 -c 'import json,sys;assert json.load(sys.stdin)["ok"] is True'
+clear_result="$(timeout 30 adb shell pm clear "$app_id" | tr -d '\r')"
+[[ "$clear_result" == "Success" ]]
+wait_for_android
+mkdir -p "$results/b05-issue" "$results/b05-accept"
+maestro test --format junit --output "$results/b05-issue/report.xml" --test-output-dir "$results/b05-issue" --debug-output "$results/b05-issue" \
+  -e "B04_EMAIL=$fixture_email" -e "B04_PASSWORD=$fixture_password" -e "B05_EMAIL=$b05_email" .maestro/b05-issue.yaml
+b05_token="$(python3 -c 'import json,sys;print(json.dumps(dict(action="capture",email=sys.argv[1])))' "$b05_email" | python3 supabase/b05-ui-fixtures.py | python3 -c 'import json,sys;r=json.load(sys.stdin);assert r["ok"] is True;print(r["token"])')"
+maestro test --format junit --output "$results/b05-accept/report.xml" --test-output-dir "$results/b05-accept" --debug-output "$results/b05-accept" \
+  -e "B05_EMAIL=$b05_email" -e "B04_PASSWORD=$fixture_password" -e "B05_TOKEN=$b05_token" .maestro/b05-accept.yaml

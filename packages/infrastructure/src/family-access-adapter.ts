@@ -111,6 +111,8 @@ export function createFamilyAccessPort(url: string | undefined, publicKey: strin
   let clearing = false;
   let pendingIdentityChange = false;
   let lastIdentity: string | null = null;
+  let lastGuardianScope: string | null = null;
+  const guardianScope=(value: AccessContext)=>value.kind==='guardian'?value.profile.id+':'+value.families.map(f=>f.id).sort().join(','):null;
   let transition: Promise<unknown> = Promise.resolve();
   const listeners = new Set<() => void>();
   const flushIdentityChange = () => {
@@ -176,6 +178,7 @@ export function createFamilyAccessPort(url: string | undefined, publicKey: strin
       }
       blocked=false;
       lastIdentity=null;
+      lastGuardianScope=null;
       return success(null);
     } catch {
       try { if (checkedStorage) await checkedStorage.removeItem(storageKey); } catch { /* fail closed */ }
@@ -198,6 +201,12 @@ export function createFamilyAccessPort(url: string | undefined, publicKey: strin
       if (!transitioning) ++generation;
       await clearSession();
       identityChanged();
+    }
+    if(result.ok && result.data.kind==='guardian') {
+      const scope=guardianScope(result.data);
+      const changed=lastGuardianScope!==null && lastGuardianScope!==scope;
+      lastGuardianScope=scope;
+      if(changed && !transitioning) { ++generation; identityChanged(); }
     }
     return result;
   }
@@ -234,7 +243,7 @@ export function createFamilyAccessPort(url: string | undefined, publicKey: strin
         newLogin=true; retainedRevoked=false;
       } else if(retainedRevoked) return failure('invalid_state');
       const accepted=await rpc('accept_guardian_invitation',{p_token:input.token.trim(),p_display_name:input.displayName.trim()},context);
-      if(accepted.ok && accepted.data.kind==='guardian') { retainedRevoked=false; identityChanged(); return accepted; }
+      if(accepted.ok && accepted.data.kind==='guardian') { retainedRevoked=false; lastGuardianScope=guardianScope(accepted.data); identityChanged(); return accepted; }
       if(newLogin) { await clearSession(); retainedRevoked=oldRevoked; identityChanged(); }
       return accepted.ok?failure('invalid_state'):accepted;
     }),
