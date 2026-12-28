@@ -12,7 +12,8 @@
     "typecheck": "tsc --noEmit"
   },
   "dependencies": {
-    "@supabase/supabase-js": "2.121.0"
+    "@supabase/supabase-js": "2.121.0",
+    "@hackathon/core": "workspace:*"
   },
   "devDependencies": {
     "typescript": "6.0.3"
