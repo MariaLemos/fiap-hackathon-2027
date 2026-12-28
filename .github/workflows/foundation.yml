@@ -37,6 +37,8 @@ jobs:
           bash -n scripts/android-foundation-smoke.sh
           bash -n scripts/check-secrets.sh
           "$RUNNER_TEMP/preflight-venv/bin/python" scripts/check-preflight.py --self-test
+      - name: Verify diagnostic sanitizer with synthetic secret regression tests
+        run: python3 scripts/check-artifacts.py --self-test
       - name: Scan tracked source and introduced Git history (redacted)
         env:
           PR_BASE_SHA: ${{ github.event.pull_request.base.sha }}
@@ -137,16 +139,16 @@ jobs:
             sleep 1
           done
           exit 1
-      - name: Verify Cypress diagnostic paths
+      - name: Sanitize Cypress evidence before upload
         id: cypress-artifacts
         if: always()
-        run: python3 scripts/check-artifacts.py apps/web/cypress/screenshots/
+        run: python3 scripts/check-artifacts.py --kind cypress apps/web/cypress/screenshots/ "$RUNNER_TEMP/cypress-safe-evidence"
       - name: Preserve synthetic Cypress screenshots
         if: always() && steps.cypress-artifacts.outcome == 'success'
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: cypress-ui-evidence
-          path: apps/web/cypress/screenshots/
+          path: ${{ runner.temp }}/cypress-safe-evidence/
           retention-days: 7
           if-no-files-found: ignore
       - name: Stop disposable client backend
