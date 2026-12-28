@@ -26,7 +26,8 @@ export function AccessField({ label, hint, field, kind = 'text', disabled = fals
     {hint && <Text id={hintId} fontFamily="brand" fontSize={14} lineHeight={1.5} color={brand.muted}>{hint}</Text>}
     <Input
       ref={field.inputRef} value={field.value} onChangeText={field.onChange} onBlur={field.onBlur}
-      editable={!disabled} disabled={disabled} secureTextEntry={password} autoComplete={autocomplete}
+      type={password ? 'password' : kind === 'email' ? 'email' : 'text'}
+      disabled={disabled} secureTextEntry={password} autoComplete={autocomplete}
       autoCapitalize={kind === 'text' ? 'sentences' : 'none'} autoCorrect={kind === 'text'}
       keyboardType={kind === 'email' ? 'email-address' : 'default'}
       {...(isWeb ? {

@@ -24,6 +24,7 @@ test('cadastro/login recebem campos, erro e callbacks sem inventar sucesso', asy
   expect(screen.queryByText('Confirme seu e-mail')).toBeNull();
   await rendered.rerender(wrap(<GuardianAccessView {...props} mode="login" pending />));
   expect(screen.getByText('Aguarde um momento…')).toBeTruthy();
+  expect(screen.getByLabelText('Senha').props.editable).toBe(false);
   await fireEvent.press(screen.getByText('Aguarde…'));
   expect(submit).toHaveBeenCalledTimes(1);
   expect(screen.queryByText('Criar conta')).toBeNull();
