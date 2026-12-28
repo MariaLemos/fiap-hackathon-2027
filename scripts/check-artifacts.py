@@ -345,7 +345,7 @@ def sanitize(source, destination, kind):
                     if match := re.match(r"step-(\d{1,5})-", path.stem):
                         entry["step"] = int(match.group(1))
                     hierarchies.setdefault(flow, []).append(entry)
-            elif path.name in {"maestro.log", "device-logcat.txt"}:
+            elif path.name in {"maestro.log", "device-logcat.txt", "maestro-console.log"}:
                 diagnostics.setdefault(flow, set()).update(categories(path.read_text(encoding="utf-8", errors="replace")))
         # No raw manifest/log/hierarchy, input values or arbitrary image.
     for flow, trees in sorted(hierarchies.items()):
@@ -373,6 +373,7 @@ def self_test():
              "metadata":{"status":"FAILED","error":{"message":"element not found "+values[3]}}}]))
         (raw/"report.xml").write_text('<testsuites><testsuite tests="1" failures="1"><testcase name="'+values[0]+'"><failure>'+values[1]+'</failure></testcase><system-out>'+values[3]+'</system-out></testsuite></testsuites>')
         (raw/"device-logcat.txt").write_text("device offline "+" ".join(values))
+        (raw/"maestro-console.log").write_text("element not found "+" ".join(values))
         (raw/"manifest.json").write_text(json.dumps(values))
         nested = raw/"b05-accept"/"2026-12-28_203318"/"b05-accept"/"screen-hierarchy"
         nested.mkdir(parents=True)
@@ -386,6 +387,7 @@ def self_test():
         result = json.loads((safe/"foundation.commands.json").read_bytes())
         assert result[2]["selectorIds"] == ["guardian-email"] and result[2]["status"] == "FAILED"
         assert "adb-device-offline" in (safe/"diagnostic-categories.json").read_text()
+        assert "assertion-failed" in (safe/"diagnostic-categories.json").read_text()
         trees = json.loads((safe/"b05-accept.hierarchies.json").read_text())
         assert trees[0]["step"] == 21
         scroll = trees[0]["tree"]["children"][0]

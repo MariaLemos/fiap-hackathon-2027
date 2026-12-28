@@ -169,6 +169,7 @@ begin
  select o.id,s.id,s.position,s.instruction,s.duration_minutes from public.task_occurrences o
  join public.task_steps s on s.task_id=o.task_id and s.archived_at is null
  where o.task_id=p_task and o.status='pending' and o.started_at is null and o.submitted_at is null and o.confirmed_at is null
+ and o.started_by is null and o.submitted_by is null and o.confirmed_by is null
  and o.scheduled_date>=today and not exists(select 1 from public.task_occurrence_steps done where done.occurrence_id=o.id and done.done_at is not null)
  on conflict(occurrence_id,position) do nothing;
  return count_rows;

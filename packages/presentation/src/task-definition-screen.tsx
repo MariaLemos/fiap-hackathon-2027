@@ -1,5 +1,5 @@
 'use client';
-import { useState, useRef } from 'react';
+import { useState, useRef, useEffect } from 'react';
 import { useForm, useController, useFieldArray, type Control, type FieldPath } from 'react-hook-form';
 import { zodResolver } from '@hookform/resolvers/zod';
 import { z } from 'zod';
@@ -38,6 +38,9 @@ const schema=z.object({
  if(v.schedule==='time'&&!/^([01]\d|2[0-3]):[0-5]\d$/.test(v.scheduledTime))ctx.addIssue({code:'custom',path:['scheduledTime'],message:'Use o horário HH:MM.'});
 });
 type FormValues=z.infer<typeof schema>;
+/** One ephemeral unsaved editor, scoped to independently verified identity + family. */
+export type TaskEditorMemory={epoch:number;profileId:string;familyId:string;taskId:string|null;values:FormValues};
+function copyValues(v:FormValues):FormValues {return {...v,weekdays:[...v.weekdays],childIds:[...v.childIds],steps:v.steps.map(s=>({...s}))};}
 function todayInFamily(timezone:string) {
  const parts=new Intl.DateTimeFormat('en-CA',{timeZone:timezone,year:'numeric',month:'2-digit',day:'2-digit'}).formatToParts(new Date());
  const get=(key:string)=>parts.find(p=>p.type===key)?.value??'';
@@ -68,9 +71,12 @@ function Choice<T extends string>({label,values,selected,onChange,pending,labels
  return <Surface><BrandText>{label}</BrandText><AccessChoiceGrid label={label} compact={compact}>{values.map(value=><AccessAction key={value} selected={value===selected} secondary={value!==selected}
  disabled={pending} onPress={()=>onChange(value)}>{value===selected?'Selecionado: ':''}{labels[value]}</AccessAction>)}</AccessChoiceGrid></Surface>;
 }
-function TaskEditor({family,task,onSaved,onCancel}:{family:FamilySummary;task?:TaskDefinition;onSaved:()=>void;onCancel:()=>void}) {
+function TaskEditor({family,task,memory,onSaved,onCancel}:{family:FamilySummary;task?:TaskDefinition;memory:TaskEditorMemory;onSaved:()=>void;onCancel:()=>void}) {
  const {taskDefinitions}=useFamilyAccess(); const {logo}=useAppNavigation();
- const form=useForm<FormValues>({resolver:zodResolver(schema),defaultValues:valuesFor(task,family),mode:'onTouched'});
+ const form=useForm<FormValues>({resolver:zodResolver(schema),defaultValues:copyValues(memory.values),mode:'onTouched'});
+ // Capture each edit before a transient authorization failure can unmount the screen.
+ // Mutate only this slot; retired sessions cannot repopulate the provider ref.
+ useEffect(()=>{const sub=form.watch(()=>{memory.values=copyValues(form.getValues());});return ()=>sub.unsubscribe();},[form.watch,form.getValues,memory]);
  const steps=useFieldArray({control:form.control,name:'steps'});
  const [error,setError]=useState<AccessError>();const busy=useRef(false);
  const [submitAtTop,setSubmitAtTop]=useState(false),[invalid,setInvalid]=useState(false);
@@ -122,29 +128,41 @@ function TaskEditor({family,task,onSaved,onCancel}:{family:FamilySummary;task?:T
  <AccessAction secondary disabled={pending} onPress={onCancel}>Cancelar</AccessAction>
  </AccessPanel></ScreenFrame>;
 }
-function FamilyTaskList({family}:{family:FamilySummary}){
- const {taskDefinitions,epoch}=useFamilyAccess();const navigation=useAppNavigation(),client=useQueryClient();
- const [childId,setChildId]=useState<string>();const [editing,setEditing]=useState<TaskDefinition|null>();const [archive,setArchive]=useState<TaskDefinition>();const [error,setError]=useState<AccessError>();
+function FamilyTaskList({family,profileId}:{family:FamilySummary;profileId:string}){
+ const {taskDefinitions,epoch,taskEditorMemory}=useFamilyAccess();const navigation=useAppNavigation(),client=useQueryClient();
+ const [childId,setChildId]=useState<string>();const [editing,setEditing]=useState<TaskEditorMemory|undefined>(()=>{const m=taskEditorMemory.current;return m?.epoch===epoch&&m.profileId===profileId&&m.familyId===family.id?m:undefined;});const [archive,setArchive]=useState<TaskDefinition>();const [error,setError]=useState<AccessError>();
+ const [recoveringTask,setRecoveringTask]=useState(()=>editing?.taskId??null);
  const key=['task-definitions',epoch,family.id] as const;
  const query=useQuery({queryKey:[...key,childId??'all'],queryFn:async()=>{
   if(!taskDefinitions)throw new Error('unavailable');const result=await taskDefinitions.listTaskDefinitions({familyId:family.id,childId});if(!result.ok)throw new Error(result.error);return result.data;
  },gcTime:0});
+ useEffect(()=>{if(recoveringTask&&query.isFetchedAfterMount&&query.isSuccess&&!query.isFetching)setRecoveringTask(null);},[recoveringTask,query.isFetchedAfterMount,query.isSuccess,query.isFetching]);
  const archiveMutation=useMutation({mutationFn:async(taskId:string)=>taskDefinitions?taskDefinitions.archiveTaskDefinition({familyId:family.id,taskId}):({ok:false,error:'unavailable'} as const),gcTime:0});
  const refreshMutation=useMutation({mutationFn:async()=>taskDefinitions?taskDefinitions.refreshTaskOccurrences({familyId:family.id}):({ok:false,error:'unavailable'} as const),gcTime:0});
  const [refreshed,setRefreshed]=useState(false);
  const invalidate=()=>{void client.invalidateQueries({queryKey:key});};
- if(editing!==undefined)return <TaskEditor key={editing?.id??'new'} family={family} task={editing??undefined} onSaved={()=>{setEditing(undefined);invalidate();}} onCancel={()=>setEditing(undefined)}/>;
+ const openEditor=(task?:TaskDefinition)=>{const m:TaskEditorMemory={epoch,profileId,familyId:family.id,taskId:task?.id??null,values:valuesFor(task,family)};taskEditorMemory.current=m;setRecoveringTask(null);setEditing(m);};
+ const closeEditor=(m:TaskEditorMemory)=>{if(taskEditorMemory.current===m)taskEditorMemory.current=undefined;setRecoveringTask(null);setEditing(old=>old===m?undefined:old);};
+ if(editing!==undefined){
+  // A recovered edit must re-read its target under the current authorized scope.
+  const task=editing.taskId===null?undefined:query.data?.find(t=>t.id===editing.taskId);
+  if(editing.taskId===null||task&&!recoveringTask)return <TaskEditor key={editing.taskId??'new'} family={family} task={task} memory={editing} onSaved={()=>{closeEditor(editing);invalidate();}} onCancel={()=>closeEditor(editing)}/>;
+  return <ScreenFrame logo={navigation.logo}><AccessPanel>
+   {query.isError?<Feedback state="error" retry={()=>{void query.refetch();}}/>:query.isPending||recoveringTask?<Feedback state="loading"/>:<AccessNotice kind="error">A tarefa não está mais disponível.</AccessNotice>}
+   <AccessAction secondary onPress={()=>closeEditor(editing)}>Cancelar</AccessAction>
+  </AccessPanel></ScreenFrame>;
+ }
  const busy=archiveMutation.isPending||refreshMutation.isPending;
  return <ScreenFrame logo={navigation.logo}><AccessPanel>
  <BrandText title>Tarefas de {family.name}</BrandText>
  <Surface><BrandText>Filtrar por criança</BrandText><AccessAction selected={childId===undefined} secondary={childId!==undefined} onPress={()=>setChildId(undefined)}>Todas as crianças</AccessAction>
  {family.children.map(c=><AccessAction key={c.id} selected={childId===c.id} secondary={childId!==c.id} onPress={()=>setChildId(c.id)}>{childId===c.id?'Selecionado: ':''}{c.displayName}</AccessAction>)}</Surface>
- <AccessAction disabled={busy||!family.children.length} onPress={()=>setEditing(null)}>Nova tarefa</AccessAction>
+ <AccessAction disabled={busy||!family.children.length} onPress={()=>openEditor()}>Nova tarefa</AccessAction>
  {!family.children.length&&<AccessNotice kind="info">Cadastre uma criança antes de criar tarefas.</AccessNotice>}
  {query.isPending?<Feedback state="loading"/>:query.isError?<Feedback state="error" retry={()=>{void query.refetch();}}/>:query.data?.length===0?<Feedback state="empty"/>:query.data?.map(task=><Surface key={task.id} tone="support">
  <BrandText title>{iconLabels[task.iconKey]} {task.title}</BrandText><BrandText>{categoryLabels[task.category]} · {recurrenceLabels[task.recurrence]} · {task.points} pontos</BrandText>
  <BrandText>{task.childIds.map(id=>family.children.find(c=>c.id===id)?.displayName??'Perfil indisponível').join(', ')}</BrandText>
- <AccessAction secondary disabled={busy} onPress={()=>setEditing(task)}>Editar {task.title}</AccessAction>
+ <AccessAction secondary disabled={busy} onPress={()=>openEditor(task)}>Editar {task.title}</AccessAction>
  <AccessAction secondary disabled={busy} onPress={()=>setArchive(task)}>Arquivar {task.title}</AccessAction></Surface>)}
  {archive&&<Surface tone="attention"><BrandText title>Arquivar {archive.title}?</BrandText><BrandText>As oportunidades futuras ainda não iniciadas serão canceladas. O histórico será preservado.</BrandText>
  <AccessAction disabled={busy} onPress={async()=>{setError(undefined);try{const result=await archiveMutation.mutateAsync(archive.id);if(result.ok){setArchive(undefined);invalidate();}else setError(result.error);}catch{setError('unavailable');}}}>Confirmar arquivamento</AccessAction><AccessAction secondary disabled={busy} onPress={()=>setArchive(undefined)}>Manter tarefa</AccessAction></Surface>}
@@ -155,9 +173,9 @@ function FamilyTaskList({family}:{family:FamilySummary}){
  </AccessPanel></ScreenFrame>;
 }
 export function TaskDefinitionScreen(){
- const {state,epoch}=useFamilyAccess();const {logo}=useAppNavigation();const [familyId,setFamilyId]=useState<string>();
+ const {state,epoch,taskEditorMemory}=useFamilyAccess();const {logo}=useAppNavigation();const [familyId,setFamilyId]=useState<string|undefined>(()=>{const m=taskEditorMemory.current;return state.status==='ready'&&state.context.kind==='guardian'&&m?.epoch===epoch&&m.profileId===state.context.profile.id?m.familyId:undefined;});
  if(state.status!=='ready'||state.context.kind!=='guardian')return null;
  const families=state.context.families;const family=families.length===1?families[0]:families.find(f=>f.id===familyId);
  if(!family)return <ScreenFrame logo={logo}><BrandText title>Escolha a família</BrandText>{families.map(f=><AccessAction key={f.id} onPress={()=>setFamilyId(f.id)}>{f.name}</AccessAction>)}</ScreenFrame>;
- return <FamilyTaskList key={epoch+':'+family.id} family={family}/>;
+ return <FamilyTaskList key={epoch+':'+state.context.profile.id+':'+family.id} family={family} profileId={state.context.profile.id}/>;
 }

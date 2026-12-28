@@ -4,6 +4,7 @@ import { QueryClient, QueryClientProvider, useQuery, useQueryClient } from '@tan
 import { createFamilyAccessUseCases, createTaskDefinitionUseCases, type TaskDefinitionPort, type AccessContext, type AccessError, type FamilyAccessPort, type GuardianInvitePort } from '@hackathon/core';
 import { BrandText, Feedback, ScreenFrame, Surface, AccessAction } from '@hackathon/ui';
 import { routes, useAppNavigation, type AppRoute } from './navigation';
+import type { TaskEditorMemory } from './task-definition-screen';
 
 class AccessFailure extends Error { constructor(readonly code: AccessError) { super(code); } }
 export type AccessScopeState =
@@ -13,6 +14,7 @@ export type AccessScopeState =
 type AccessScope = {
   state: AccessScopeState; port: FamilyAccessPort | null; guardianInvites?: GuardianInvitePort; taskDefinitions?: TaskDefinitionPort; epoch: number; deviceLabel: string; active: boolean;
   refresh: () => Promise<void>; signOut: () => Promise<void>;
+  taskEditorMemory: { current: TaskEditorMemory | undefined };
   deniedChildRoute: boolean; setDeniedChildRoute: (denied: boolean) => void;
 };
 const ScopeContext = createContext<AccessScope | null>(null);
@@ -34,6 +36,8 @@ function AccessScopeProvider({ children, port: rawPort, deviceLabel, active }: P
   const guardianInvites=rawPort && 'listGuardianInvites' in rawPort ? rawPort as FamilyAccessPort & GuardianInvitePort : undefined;
   const taskDefinitions = useMemo(() => rawPort && 'listTaskDefinitions' in rawPort ? createTaskDefinitionUseCases(rawPort as FamilyAccessPort & TaskDefinitionPort) : undefined, [rawPort]);
   const epochRef = useRef(0);
+  // Only unsaved task form values; never persisted or rendered without current access.
+  const taskEditorMemory = useRef<TaskEditorMemory | undefined>(undefined);
   const [epoch, setEpoch] = useState(0);
   const signOutBusy = useRef(false);
   const [leaving, setLeaving] = useState(false);
@@ -41,6 +45,7 @@ function AccessScopeProvider({ children, port: rawPort, deviceLabel, active }: P
   const [deniedChildRoute, setDeniedChildRoute] = useState(false);
   const retireIdentity = useCallback(() => {
     const next = ++epochRef.current;
+    taskEditorMemory.current = undefined;
     setDeniedChildRoute(false);
     // A new scope cannot observe delayed queries from the retired identity.
     void queryClient.cancelQueries();
@@ -104,10 +109,20 @@ function AccessScopeProvider({ children, port: rawPort, deviceLabel, active }: P
     : leavingError ? { status: 'error', error: leavingError }
     : query.isError ? { status: 'error', error: query.error instanceof AccessFailure ? query.error.code : 'unavailable' }
     : query.data ? { status: 'ready', context: query.data } : { status: 'checking' };
+  useEffect(() => {
+    const draft = taskEditorMemory.current;
+    if (!draft) return;
+    if (!active || draft.epoch !== epoch || leaving || leavingError ||
+        (state.status === 'error' && state.error !== 'unavailable') ||
+        (state.status === 'ready' && (state.context.kind !== 'guardian' ||
+          state.context.profile.id !== draft.profileId || !state.context.families.some(f => f.id === draft.familyId)))) {
+      taskEditorMemory.current = undefined;
+    }
+  }, [active, epoch, leaving, leavingError, state]);
   const recover = useCallback(async () => {
     if (leavingError) await signOut(); else await refresh();
   }, [leavingError, signOut, refresh]);
-  return <ScopeContext.Provider value={{ state, port, guardianInvites, taskDefinitions, epoch, deviceLabel, active, refresh: recover, signOut, deniedChildRoute, setDeniedChildRoute }}>
+  return <ScopeContext.Provider value={{ state, port, guardianInvites, taskDefinitions, epoch, deviceLabel, active, refresh: recover, signOut, taskEditorMemory, deniedChildRoute, setDeniedChildRoute }}>
     {children}
   </ScopeContext.Provider>;
 }

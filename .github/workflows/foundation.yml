@@ -37,8 +37,10 @@ jobs:
           bash -n scripts/android-foundation-smoke.sh
           bash -n scripts/check-secrets.sh
           "$RUNNER_TEMP/preflight-venv/bin/python" scripts/check-preflight.py --self-test
-      - name: Verify diagnostic sanitizer with synthetic secret regression tests
-        run: python3 scripts/check-artifacts.py --self-test
+      - name: Verify diagnostic sanitization and private Maestro console
+        run: |
+          python3 scripts/check-artifacts.py --self-test
+          bash scripts/android-foundation-smoke.sh --self-test
       - name: Scan tracked source and introduced Git history (redacted)
         env:
           PR_BASE_SHA: ${{ github.event.pull_request.base.sha }}
