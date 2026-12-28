@@ -32,8 +32,7 @@ describe('B04 — jornada real Web, Supabase local e segunda sessão autenticada
     cy.location('pathname').should('eq','/adulto/familia');
     // A different device consumes the code while this guardian remains on the same screen.
     button('Acesso de '+childB).click();
-    cy.location('pathname').then(path => {
-      expect(path).to.match(/^\/adulto\/pareamento\//);
+    cy.location('pathname').should('match', /^\/adulto\/pareamento\//).then(path => {
       cy.contains('Nenhum aparelho vinculado.').should('be.visible');
       button('Gerar código').click();
       cy.contains(/^\d{8}$/, {timeout:15000}).invoke('text').then(code => {
