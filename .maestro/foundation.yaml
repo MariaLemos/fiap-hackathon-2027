@@ -22,3 +22,7 @@ appId: com.hackathon2027.app
 - assertVisible: "Aguardando interação."
 - tapOn: "Testar interação"
 - assertVisible: "Interação confirmada."
+- tapOn: "Verificar conexão"
+- extendedWaitUntil:
+    visible: "Backend local ou de demonstração respondeu."
+    timeout: 20000

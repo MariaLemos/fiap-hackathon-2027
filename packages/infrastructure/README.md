@@ -1,5 +1,3 @@
 # Infrastructure
 
-Implementações de portas do core e adaptadores Supabase; não exportar credenciais aos clientes.
-
-`src/supabase-config.ts` valida a configuração pública compartilhada. Entradas das plataformas devem passar explicitamente URL e chave publishable/anon via env público, tratar `ok: false` como configuração indisponível e nunca mostrar o valor em logs/erros. URL HTTP é permitida apenas para loopback/emulador local; demo usa HTTPS. A validação da chave pública rejeita formatos privilegiados, mas a autorização dos recursos é responsabilidade do backend e RLS; nunca tratá-la como autorização. A integração dos clientes será feita após a coordenação com B03.
+Adaptadores externos, configuração pública e SDK Supabase único. `probeSupabase` valida a configuração, acessa somente o RPC de readiness e devolve resultado controlado sem vazar URL/chave/erro. Nenhuma autenticação persistente ou domínio implementado; a autorização real continua a cargo do backend/RLS. Consulte docs/implementation-b02-client.md.
