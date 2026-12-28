@@ -1,2 +1,2 @@
-import { HomeScreen } from '@hackathon/presentation';
-export default function Page() { return <main><HomeScreen /></main>; }
+import { AccessRouteBoundary, HomeScreen } from '@hackathon/presentation';
+export default function Page() { return <main><AccessRouteBoundary route="home"><HomeScreen /></AccessRouteBoundary></main>; }

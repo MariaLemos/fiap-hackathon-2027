@@ -1,10 +1,15 @@
 'use client';
 import { createContext, useContext, type ComponentType, type PropsWithChildren, type ReactNode } from 'react';
 
-export type AppRoute = '/' | '/adulto' | '/crianca' | '/crianca/agenda' | '/crianca/recompensas' | '/adulto/configuracoes' | `/crianca/tarefas/${string}`;
+export type AppRoute = '/entrar' | '/cadastro' | '/adulto/familia' | '/parear' | `/adulto/pareamento/${string}` | '/' | '/adulto' | '/crianca' | '/crianca/agenda' | '/crianca/recompensas' | '/adulto/configuracoes' | `/crianca/tarefas/${string}`;
 export const validTaskId = (id: unknown): id is string => typeof id === 'string' && /^[a-zA-Z0-9_-]{1,64}$/.test(id);
 export const routes = {
   home: '/' as const, adult: '/adulto' as const, child: '/crianca' as const,
+  login: '/entrar' as const, signup: '/cadastro' as const, family: '/adulto/familia' as const, pair: '/parear' as const,
+  pairing: (childId: string): AppRoute => {
+    if (!validTaskId(childId)) throw new Error('Identificador inválido');
+    return `/adulto/pareamento/${encodeURIComponent(childId)}`;
+  },
   agenda: '/crianca/agenda' as const, rewards: '/crianca/recompensas' as const, settings: '/adulto/configuracoes' as const,
   task: (id: string): AppRoute => {
     if (!validTaskId(id)) throw new Error('Identificador inválido');

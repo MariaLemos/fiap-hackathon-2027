@@ -1,0 +1,136 @@
+'use client';
+import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState, type PropsWithChildren } from 'react';
+import { QueryClient, QueryClientProvider, useQuery, useQueryClient } from '@tanstack/react-query';
+import { createFamilyAccessUseCases, type AccessContext, type AccessError, type FamilyAccessPort } from '@hackathon/core';
+import { BrandText, Feedback, ScreenFrame, Surface, AccessAction } from '@hackathon/ui';
+import { routes, useAppNavigation, type AppRoute } from './navigation';
+
+class AccessFailure extends Error { constructor(readonly code: AccessError) { super(code); } }
+export type AccessScopeState =
+  | { status: 'checking' }
+  | { status: 'error'; error: AccessError }
+  | { status: 'ready'; context: AccessContext };
+type AccessScope = {
+  state: AccessScopeState; port: FamilyAccessPort | null; epoch: number; deviceLabel: string; active: boolean;
+  refresh: () => Promise<void>; signOut: () => Promise<void>;
+};
+const ScopeContext = createContext<AccessScope | null>(null);
+
+/** One QueryClient per app composition. Never cache credentials or raw sessions. */
+export function FamilyAccessProvider({ children, port, deviceLabel, active = true }: PropsWithChildren<{
+  port: FamilyAccessPort | null; deviceLabel: string; active?: boolean;
+}>) {
+  const [client] = useState(() => new QueryClient({ defaultOptions: { queries: { retry: false } } }));
+  return <QueryClientProvider client={client}>
+    <AccessScopeProvider port={port} deviceLabel={deviceLabel} active={active}>{children}</AccessScopeProvider>
+  </QueryClientProvider>;
+}
+function AccessScopeProvider({ children, port: rawPort, deviceLabel, active }: PropsWithChildren<{
+  port: FamilyAccessPort | null; deviceLabel: string; active: boolean;
+}>) {
+  const queryClient = useQueryClient();
+  const port = useMemo(() => rawPort ? createFamilyAccessUseCases(rawPort) : null, [rawPort]);
+  const epochRef = useRef(0);
+  const [epoch, setEpoch] = useState(0);
+  const signOutBusy = useRef(false);
+  const [leaving, setLeaving] = useState(false);
+  const [leavingError, setLeavingError] = useState<AccessError>();
+  const retireIdentity = useCallback(() => {
+    const next = ++epochRef.current;
+    // A new scope cannot observe delayed queries from the retired identity.
+    void queryClient.cancelQueries();
+    queryClient.clear();
+    setEpoch(next);
+  }, [queryClient]);
+  useEffect(() => port?.subscribeIdentityChange(retireIdentity), [port, retireIdentity]);
+  const query = useQuery({
+    queryKey: ['family-access-context', epoch],
+    enabled: Boolean(port) && active && !leaving,
+    queryFn: async (): Promise<AccessContext> => {
+      if (!port) throw new AccessFailure('unavailable');
+      const result = await port.getContext();
+      if (epoch !== epochRef.current) throw new AccessFailure('invalid_state');
+      if (!result.ok) throw new AccessFailure(result.error);
+      return result.data;
+    },
+    staleTime: 0, gcTime: 0, refetchOnWindowFocus: 'always', refetchOnReconnect: 'always',
+    // Active child access is revalidated with the server even if its token is valid.
+    refetchInterval: query => active && query.state.data?.kind === 'child' ? 5000 : false,
+    refetchIntervalInBackground: false,
+  });
+  const refresh = useCallback(async () => {
+    if (!port || leaving) return;
+    await queryClient.invalidateQueries({ queryKey: ['family-access-context', epochRef.current], exact: true });
+  }, [port, leaving, queryClient]);
+  const wasActive = useRef(active);
+  useEffect(() => {
+    if (!active && wasActive.current) retireIdentity();
+    if (active && !wasActive.current && port) void refresh();
+    wasActive.current = active;
+  }, [active, port, refresh, retireIdentity]);
+  const signOut = useCallback(async () => {
+    if (!port || signOutBusy.current) return;
+    signOutBusy.current = true; setLeavingError(undefined); setLeaving(true); retireIdentity();
+    try {
+      const result = await port.signOut();
+      if (!result.ok) setLeavingError(result.error);
+    } catch { setLeavingError('unavailable'); }
+    finally { signOutBusy.current = false; setLeaving(false); retireIdentity(); }
+  }, [port, retireIdentity]);
+  const state: AccessScopeState = !port || leaving || !active ? { status: 'checking' }
+    : leavingError ? { status: 'error', error: leavingError }
+    : query.isError ? { status: 'error', error: query.error instanceof AccessFailure ? query.error.code : 'unavailable' }
+    : query.data ? { status: 'ready', context: query.data } : { status: 'checking' };
+  const recover = useCallback(async () => {
+    if (leavingError) await signOut(); else await refresh();
+  }, [leavingError, signOut, refresh]);
+  return <ScopeContext.Provider value={{ state, port, epoch, deviceLabel, active, refresh: recover, signOut }}>
+    {children}
+  </ScopeContext.Provider>;
+}
+export function useFamilyAccess() {
+  const scope = useContext(ScopeContext);
+  if (!scope) throw new Error('FamilyAccessProvider ausente');
+  return scope;
+}
+export type AccessRouteKind = 'home' | 'guardian-entry' | 'family' | 'guardian' | 'child-entry' | 'child';
+export function accessDestination(route: AccessRouteKind, context: AccessContext): AppRoute | null {
+  switch (context.kind) {
+    case 'guardian': return route === 'family' || route === 'guardian' ? null : routes.family;
+    case 'unbound-guardian': return route === 'family' ? null : routes.family;
+    case 'child': return route === 'child' ? null : routes.child;
+    case 'unpaired-child':
+    case 'revoked': return route === 'child-entry' ? null : routes.pair;
+    case 'signed-out':
+      if (route === 'home' || route === 'guardian-entry' || route === 'child-entry') return null;
+      return route === 'child' ? routes.pair : routes.login;
+  }
+}
+function AccessFeedback({ error, retry, signOut }: { error?: AccessError; retry: () => void; signOut?: () => void }) {
+  const { logo } = useAppNavigation();
+  return <ScreenFrame logo={logo}><Feedback state={error ? 'error' : 'loading'} retry={retry} />
+    {error && <Surface><BrandText>Não foi possível verificar o acesso com segurança.</BrandText>
+      {signOut && <AccessAction secondary onPress={signOut}>Encerrar acesso neste aparelho</AccessAction>}
+    </Surface>}</ScreenFrame>;
+}
+/** Each app declares the policy at its route entry. Public forms may survive
+ * transition checking; protected views cannot retain old scope data. */
+export function AccessRouteBoundary({ route, children }: PropsWithChildren<{ route: AccessRouteKind }>) {
+  const { state, refresh, signOut, port, active } = useFamilyAccess();
+  const navigation = useAppNavigation();
+  const allowedBefore = useRef(false);
+  const redirecting = useRef<AppRoute | null>(null);
+  const destination = state.status === 'ready' ? accessDestination(route, state.context) : undefined;
+  const allowed = destination === null;
+  const publicEntry = route === 'guardian-entry' || route === 'child-entry';
+  useEffect(() => {
+    if (!active) { allowedBefore.current = false; redirecting.current = null; }
+    else if (allowed) { allowedBefore.current = true; redirecting.current = null; }
+    else if (destination && redirecting.current !== destination) {
+      allowedBefore.current = false; redirecting.current = destination; navigation.replace(destination);
+    }
+  }, [active, allowed, destination, navigation]);
+  if (allowed || (active && publicEntry && allowedBefore.current && !destination && port && state.status === 'checking')) return children;
+  return <AccessFeedback error={state.status === 'error' ? state.error : undefined}
+    retry={() => { void refresh(); }} signOut={port ? () => { void signOut(); } : undefined} />;
+}

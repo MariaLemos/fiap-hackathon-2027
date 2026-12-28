@@ -32,21 +32,22 @@ function FrameLayout({ logo, children }: PropsWithChildren<Frame>) {
   return <ScreenFrame logo={logo}><AccessPanel>{children}</AccessPanel></ScreenFrame>;
 }
 
-export function GuardianAccessView({ logo, mode, email, password, pending = false, errorCode, onSubmit, onSwitchMode }: Frame & FormAction & {
-  mode: 'login' | 'signup'; email: FieldControl; password: FieldControl; onSwitchMode: () => void;
+export function GuardianAccessView({ logo, mode, email, password, pending = false, errorCode, onSubmit, onSwitchMode, onCancel }: Frame & FormAction & {
+  mode: 'login' | 'signup'; email: FieldControl; password: FieldControl; onSwitchMode: () => void; onCancel?: () => void;
 }) {
   const signup = mode === 'signup';
   return <FrameLayout logo={logo}>
     <BrandText title>{signup ? 'Crie sua conta' : 'Bem-vindo de volta'}</BrandText>
     <BrandText>{signup ? 'Organize os pequenos passos da sua família, com seu próprio acesso.' : 'Entre com seu e-mail e senha de responsável.'}</BrandText>
     <Surface>
-      <AccessField label="E-mail" kind="email" field={email} disabled={pending} />
-      <AccessField label="Senha" kind={signup ? 'new-password' : 'password'} field={password} disabled={pending} onSubmit={onSubmit}
+      <AccessField label="E-mail" testID="guardian-email" kind="email" field={email} disabled={pending} />
+      <AccessField label="Senha" testID="guardian-password" kind={signup ? 'new-password' : 'password'} field={password} disabled={pending} onSubmit={onSubmit}
         hint={signup ? 'Use uma senha que você não compartilha com as crianças.' : undefined} />
       <Problem errorCode={errorCode} />
       <Pending pending={pending} />
       <AccessAction disabled={pending} onPress={onSubmit}>{pending ? 'Aguarde…' : signup ? 'Criar conta' : 'Entrar'}</AccessAction>
       <AccessAction secondary disabled={pending} onPress={onSwitchMode}>{signup ? 'Já tenho conta' : 'Criar uma conta'}</AccessAction>
+      {onCancel && <AccessAction secondary disabled={pending} onPress={onCancel}>Voltar ao início</AccessAction>}
     </Surface>
   </FrameLayout>;
 }
@@ -70,9 +71,9 @@ export function FamilyCreationView({ logo, name, guardianName, timezone, pending
     <BrandText title>Vamos começar sua família</BrandText>
     <BrandText>Crie o espaço da família para depois cadastrar os perfis das crianças.</BrandText>
     <Surface tone="support">
-      <AccessField label="Nome da família" field={name} disabled={pending} />
-      <AccessField label="Seu nome" field={guardianName} disabled={pending} />
-      <AccessField label="Fuso horário da família" field={timezone} disabled={pending} onSubmit={onSubmit}
+      <AccessField label="Nome da família" testID="family-name" field={name} disabled={pending} />
+      <AccessField label="Seu nome" testID="guardian-name" field={guardianName} disabled={pending} />
+      <AccessField label="Fuso horário da família" testID="family-timezone" field={timezone} disabled={pending} onSubmit={onSubmit}
         hint="Confirme o fuso da rotina da família no formato IANA. Ex.: America/Sao_Paulo. Você pode editar o valor sugerido." />
       <Problem errorCode={errorCode} /><Pending pending={pending} />
       <AccessAction disabled={pending} onPress={onSubmit}>{pending ? 'Aguarde…' : 'Criar família'}</AccessAction>
@@ -82,9 +83,9 @@ export function FamilyCreationView({ logo, name, guardianName, timezone, pending
 }
 
 export type ChildCardView = Pick<ChildSummary, 'id' | 'displayName'>;
-export function FamilyOverviewView({ logo, familyName, guardianName, children, childName, pending = false, errorCode, onSubmit, onOpenPairing, onSignOut }: Frame & FormAction & {
+export function FamilyOverviewView({ logo, familyName, guardianName, children, childName, pending = false, errorCode, onSubmit, onOpenPairing, onSignOut, onChooseFamily, onSettings }: Frame & FormAction & {
   familyName: string; guardianName: string; children: readonly ChildCardView[]; childName: FieldControl;
-  onOpenPairing: (childId: string) => void; onSignOut: () => void;
+  onOpenPairing: (childId: string) => void; onSignOut: () => void; onChooseFamily?: () => void; onSettings?: () => void;
 }) {
   return <FrameLayout logo={logo}>
     <BrandText title>{familyName}</BrandText>
@@ -99,10 +100,12 @@ export function FamilyOverviewView({ logo, familyName, guardianName, children, c
     </Surface>
     <Surface>
       <BrandText title>Adicionar criança</BrandText>
-      <AccessField label="Nome da criança" field={childName} disabled={pending} onSubmit={onSubmit} hint="Não é necessário informar e-mail ou senha da criança." />
+      <AccessField label="Nome da criança" testID="child-name" field={childName} disabled={pending} onSubmit={onSubmit} hint="Não é necessário informar e-mail ou senha da criança." />
       <Problem errorCode={errorCode} /><Pending pending={pending} />
       <AccessAction disabled={pending} onPress={onSubmit}>{pending ? 'Aguarde…' : 'Cadastrar criança'}</AccessAction>
     </Surface>
+    {onChooseFamily && <AccessAction secondary disabled={pending} onPress={onChooseFamily}>Escolher outra família</AccessAction>}
+    {onSettings && <AccessAction secondary disabled={pending} onPress={onSettings}>Configurações</AccessAction>}
     <AccessAction secondary disabled={pending} onPress={onSignOut}>Sair da conta</AccessAction>
   </FrameLayout>;
 }
@@ -110,11 +113,11 @@ export function FamilyOverviewView({ logo, familyName, guardianName, children, c
 export type PairingCodeView = { id: string; code: string; expiresAtLabel: string };
 export type DeviceView = { id: string; label: string; createdAtLabel: string; revokedAtLabel: string | null };
 export function PairingAuthorizationView({ logo, childName, code, devices, selectedAccessId, pending = false, errorCode,
-  onGenerate, onRevokeCode, onSelectDevice, onConfirmRevocation, onCancelRevocation, onBack }: Frame & ActionState & {
+  onGenerate, onRevokeCode, onSelectDevice, onConfirmRevocation, onCancelRevocation, onBack, devicesState = 'ready', onRetryDevices }: Frame & ActionState & {
   childName: string; code?: PairingCodeView; devices: readonly DeviceView[]; selectedAccessId?: string;
   onGenerate: () => void; onRevokeCode: (codeId: string) => void;
   onSelectDevice: (accessId: string) => void; onConfirmRevocation: (accessId: string) => void;
-  onCancelRevocation: () => void; onBack: () => void;
+  onCancelRevocation: () => void; onBack: () => void; devicesState?: 'ready' | 'loading' | 'error'; onRetryDevices?: () => void;
 }) {
   const selected = devices.find(d => d.id === selectedAccessId && d.revokedAtLabel === null);
   return <FrameLayout logo={logo}>
@@ -134,7 +137,9 @@ export function PairingAuthorizationView({ logo, childName, code, devices, selec
     </Surface>
     <Surface>
       <BrandText title>Aparelhos vinculados</BrandText>
-      {devices.length === 0 && <AccessNotice kind="info">Nenhum aparelho vinculado.</AccessNotice>}
+      {devicesState === 'loading' && <AccessNotice kind="info">Buscando aparelhos vinculados…</AccessNotice>}
+      {devicesState === 'error' && <><AccessNotice kind="error">Não foi possível consultar os aparelhos.</AccessNotice>{onRetryDevices && <AccessAction secondary onPress={onRetryDevices}>Tentar novamente</AccessAction>}</>}
+      {devicesState === 'ready' && devices.length === 0 && <AccessNotice kind="info">Nenhum aparelho vinculado.</AccessNotice>}
       {devices.map(device => <Surface key={device.id}>
         <BrandText title>{device.label}</BrandText>
         <BrandText>Vinculado em: {device.createdAtLabel}</BrandText>
@@ -154,24 +159,25 @@ export function PairingAuthorizationView({ logo, childName, code, devices, selec
   </FrameLayout>;
 }
 
-export function ChildPairingView({ logo, code, pending = false, errorCode, onSubmit }: Frame & FormAction & { code: FieldControl }) {
+export function ChildPairingView({ logo, code, pending = false, errorCode, onSubmit, onCancel }: Frame & FormAction & { code: FieldControl; onCancel?: () => void }) {
   return <FrameLayout logo={logo}>
     <Surface tone="reward">
       <BrandText title>Vamos começar?</BrandText>
       <BrandText>Peça o código de acesso para seu responsável. Você não precisa de e-mail nem senha.</BrandText>
     </Surface>
     <Surface tone="support">
-      <AccessField label="Código de acesso" field={code} kind="code" disabled={pending} onSubmit={onSubmit} />
+      <AccessField label="Código de acesso" testID="child-code" field={code} kind="code" disabled={pending} onSubmit={onSubmit} />
       <Problem errorCode={errorCode} /><Pending pending={pending} />
       <AccessAction disabled={pending} onPress={onSubmit}>{pending ? 'Aguarde…' : 'Entrar no meu perfil'}</AccessAction>
       <BrandText>Se precisar de ajuda, peça um novo código ao seu responsável.</BrandText>
+      {onCancel && <AccessAction secondary disabled={pending} onPress={onCancel}>Voltar ao início</AccessAction>}
     </Surface>
   </FrameLayout>;
 }
 
 /** No cached profile details or adult navigation are available in blocked child states. */
-export function ChildSessionBlockedView({ logo, reason, onPairAgain }: Frame & {
-  reason: 'signed-out' | 'unpaired-child' | 'revoked'; onPairAgain: () => void;
+export function ChildSessionBlockedView({ logo, reason, onPairAgain, onCancel }: Frame & {
+  reason: 'signed-out' | 'unpaired-child' | 'revoked'; onPairAgain: () => void; onCancel?: () => void;
 }) {
   return <FrameLayout logo={logo}>
     <Surface tone="support">
@@ -179,6 +185,7 @@ export function ChildSessionBlockedView({ logo, reason, onPairAgain }: Frame & {
       <BrandText>Peça a ajuda do seu responsável para conseguir um novo código de acesso ao seu perfil.</BrandText>
       <BrandText>Seu progresso fica salvo no perfil. Não é preciso criar outro.</BrandText>
       <AccessAction onPress={onPairAgain}>Informar novo código</AccessAction>
+      {onCancel && <AccessAction secondary onPress={onCancel}>Voltar ao início</AccessAction>}
     </Surface>
   </FrameLayout>;
 }

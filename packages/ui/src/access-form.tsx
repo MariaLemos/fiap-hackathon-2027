@@ -11,8 +11,8 @@ export type FieldControl = {
   error?: string;
 };
 type FieldKind = 'text' | 'email' | 'password' | 'new-password' | 'code';
-export function AccessField({ label, hint, field, kind = 'text', disabled = false, onSubmit }: {
-  label: string; hint?: string; field: FieldControl; kind?: FieldKind; disabled?: boolean; onSubmit?: () => void;
+export function AccessField({ label, hint, field, kind = 'text', disabled = false, onSubmit, testID }: {
+  label: string; hint?: string; field: FieldControl; kind?: FieldKind; disabled?: boolean; onSubmit?: () => void; testID?: string;
 }) {
   const id = useId();
   const labelId = id + '-label';
@@ -25,7 +25,7 @@ export function AccessField({ label, hint, field, kind = 'text', disabled = fals
     <Text id={labelId} fontFamily="brand" fontSize={16} lineHeight={1.5} fontWeight="700" color={brand.ink}>{label}</Text>
     {hint && <Text id={hintId} fontFamily="brand" fontSize={14} lineHeight={1.5} color={brand.muted}>{hint}</Text>}
     <Input
-      ref={field.inputRef} value={field.value} onChangeText={field.onChange} onBlur={field.onBlur}
+      testID={testID} ref={field.inputRef} value={field.value} onChangeText={field.onChange} onBlur={field.onBlur}
       type={password ? 'password' : kind === 'email' ? 'email' : 'text'}
       onSubmitEditing={onSubmit && !disabled ? onSubmit : undefined} enterKeyHint={onSubmit ? 'done' : undefined}
       disabled={disabled} secureTextEntry={password} autoComplete={autocomplete}

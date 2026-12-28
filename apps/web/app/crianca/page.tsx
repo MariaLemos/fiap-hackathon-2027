@@ -1,2 +1,2 @@
-import { ChildScreen } from '@hackathon/presentation';
-export default function Page() { return <main><ChildScreen /></main>; }
+import { AccessRouteBoundary, ChildScreen } from '@hackathon/presentation';
+export default function Page() { return <main><AccessRouteBoundary route="child"><ChildScreen /></AccessRouteBoundary></main>; }

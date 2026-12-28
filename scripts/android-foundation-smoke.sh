@@ -41,4 +41,31 @@ wait_for_android
 adb shell pm path "$app_id"
 maestro --version
 export MAESTRO_CLI_NO_ANALYTICS=1
-maestro test --format junit --output "$results/report.xml" --test-output-dir "$results" --debug-output "$results" .maestro/foundation.yaml
+# Generate synthetic accounts through the real local Auth/Mailpit/RPC helper.
+# No privileged token, production endpoint or user data enters the app.
+fixture_email="b04-ui-android-$(date +%s)-${GITHUB_RUN_ATTEMPT:-1}@example.com"
+fixture_password='FixtureOnly-2027!'
+fixture_child='Criança Android A'
+fixture_request() {
+  python3 -c 'import json,sys
+action,email,password,child=sys.argv[1:]
+payload=dict(action=action,email=email,password=password)
+if action=="prepare":
+    payload.update(familyName="Família Android",guardianName="Responsável Android",children=[child,"Criança Android B"])
+else:
+    payload["childName"]=child
+    if action=="revoke": payload["deviceLabel"]="Android"
+print(json.dumps(payload))' "$1" "$fixture_email" "$fixture_password" "$fixture_child" | python3 supabase/b04-ui-fixtures.py
+}
+fixture_prepare="$(fixture_request prepare)"
+printf '%s' "$fixture_prepare" | python3 -c 'import json,sys; assert json.load(sys.stdin)["ok"] is True'
+fixture_code="$(fixture_request issue | python3 -c 'import json,sys; result=json.load(sys.stdin); assert result["ok"] is True; print(result["code"])')"
+maestro test --format junit --output "$results/report.xml" --test-output-dir "$results" --debug-output "$results" \
+  -e "B04_EMAIL=$fixture_email" -e "B04_PASSWORD=$fixture_password" -e "B04_CODE=$fixture_code" .maestro/foundation.yaml
+# Independent guardian revokes the still-running child's session. Do not clear app or repeat asserts.
+fixture_revoked="$(fixture_request revoke)"
+printf '%s' "$fixture_revoked" | python3 -c 'import json,sys; assert json.load(sys.stdin)["ok"] is True'
+repair_code="$(fixture_request issue | python3 -c 'import json,sys; result=json.load(sys.stdin); assert result["ok"] is True; print(result["code"])')"
+mkdir -p "$results/revoked"
+maestro test --format junit --output "$results/revoked/report.xml" --test-output-dir "$results/revoked" --debug-output "$results/revoked" \
+  -e "B04_REPAIR_CODE=$repair_code" .maestro/b04-revoked.yaml
