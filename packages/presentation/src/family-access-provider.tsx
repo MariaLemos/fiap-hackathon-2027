@@ -129,8 +129,9 @@ export function AccessRouteBoundary({ route, children, focused = true, isCurrent
   const allowed = destination === null;
   const publicEntry = route === 'guardian-entry' || route === 'child-entry';
   useEffect(() => {
-    if (!active || !focused || isCurrent?.() === false) { allowedBefore.current = false; redirecting.current = null; }
+    if (!active) { allowedBefore.current = false; redirecting.current = null; }
     else if (allowed) { allowedBefore.current = true; redirecting.current = null; }
+    else if (!focused || isCurrent?.() === false) { allowedBefore.current = false; redirecting.current = null; }
     else if (destination && redirecting.current !== destination) {
       allowedBefore.current = false; redirecting.current = destination;
       if (state.status === 'ready' && state.context.kind === 'child' &&
@@ -138,8 +139,9 @@ export function AccessRouteBoundary({ route, children, focused = true, isCurrent
       navigation.replace(destination);
     }
   }, [active, focused, isCurrent, allowed, destination, navigation, route, state, setDeniedChildRoute]);
-  // Expo keeps previous stack screens mounted. Never let a hidden route render private data or redirect the active screen.
-  if (!focused || isCurrent?.() === false) return null;
+  // Authorization controls rendered content; native focus only gates redirect effects.
+  // A scene may be rendered before the navigator reports focus. Do not leave an
+  // authorized route blank during that transition. Mismatched role data is never rendered.
   if (allowed || (active && publicEntry && allowedBefore.current && !destination && port && state.status === 'checking')) return children;
   return <AccessFeedback error={state.status === 'error' ? state.error : undefined}
     retry={() => { void refresh(); }} signOut={port ? () => { void signOut(); } : undefined} />;

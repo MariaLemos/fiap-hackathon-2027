@@ -2,7 +2,7 @@ import React from 'react';
 import { Text } from 'react-native';
 import { render, screen, waitFor, act } from '@testing-library/react-native';
 import { UIProvider } from '@hackathon/ui';
-import { FamilyAccessProvider, AccessRouteBoundary, accessDestination, NavigationProvider } from '@hackathon/presentation';
+import { FamilyAccessProvider, AccessRouteBoundary, GuardianEntryScreen, accessDestination, NavigationProvider } from '@hackathon/presentation';
 const guardian = {kind:'guardian',profile:{id:'fixture-guardian',displayName:'Responsável exemplo'},families:[]};
 const child = {kind:'child',profile:{id:'fixture-child',displayName:'Criança exemplo',avatarKey:null},family:{id:'fixture-family',name:'Exemplo'}};
 test('matriz de proteção: sessão infantil não entra em nenhuma rota administrativa, e bootstrap é estrito', () => {
@@ -76,4 +76,21 @@ test('rota fora de foco nunca redireciona a rota atual; tentativa administrativa
   await rendered.rerender(view(true,()=>true));
   await waitFor(()=>expect(navigation.replace).toHaveBeenCalledWith('/crianca'));
   expect(screen.queryByText('Dados do adulto não permitidos')).toBeNull();
+});
+
+test('foco imperativo atrasado não deixa entrada pública autorizada em branco', async () => {
+  const port={subscribeIdentityChange:()=>()=>{},getContext:async()=>({ok:true,data:{kind:'signed-out'}})};
+  const navigation={logo:<Text>CresceDia</Text>,push:jest.fn(),replace:jest.fn(),back:jest.fn(),Link:({children})=>children};
+  const view=(focused,isCurrent)=><UIProvider><NavigationProvider navigation={navigation}><FamilyAccessProvider port={port} deviceLabel="Fixture">
+    <AccessRouteBoundary route="guardian-entry" focused={focused} isCurrent={isCurrent}><GuardianEntryScreen mode="login" /></AccessRouteBoundary>
+  </FamilyAccessProvider></NavigationProvider></UIProvider>;
+  const rendered=await render(view(false,()=>false));
+  expect(await screen.findByText('Bem-vindo de volta')).toBeTruthy();
+  await rendered.rerender(view(true,()=>false));
+  expect(screen.getByText('Bem-vindo de volta')).toBeTruthy();
+  expect(screen.getByLabelText('E-mail')).toBeTruthy();
+  expect(navigation.replace).not.toHaveBeenCalled();
+  await rendered.rerender(view(true,()=>true));
+  expect(screen.getByLabelText('Senha')).toBeTruthy();
+  expect(navigation.replace).not.toHaveBeenCalled();
 });
