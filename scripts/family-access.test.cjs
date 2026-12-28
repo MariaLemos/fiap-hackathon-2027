@@ -14,6 +14,8 @@ function load(relative, imports={}) {
   return exported;
 }
 const config=load('packages/infrastructure/src/supabase-config.ts');
+const taskCore=load('packages/core/src/application/task-definition.ts');
+const taskRpc=load('packages/infrastructure/src/task-definition-adapter.ts',{'@hackathon/core':taskCore});
 const {createFamilyAccessUseCases}=load('packages/core/src/application/family-access-use-cases.ts');
 const childId='00000000-0000-4000-8000-000000000001';
 const familyId='00000000-0000-4000-8000-000000000002';
@@ -32,7 +34,7 @@ function adapter({session=null,reply={ok:true,data:{kind:'unpaired-child'}},stor
   const rpc=jest.fn((name,args)=>{calls.push([name,args]);return {abortSignal:jest.fn(async()=>({data:typeof reply==='function'?await reply(name,args):reply,error:null,status:200}))};});
   const createClient=jest.fn(()=>({auth,rpc}));
   const {createFamilyAccessPort}=load('packages/infrastructure/src/family-access-adapter.ts',{
-    '@supabase/supabase-js':{createClient},'./supabase-config':config
+    '@supabase/supabase-js':{createClient},'./supabase-config':config,'./task-definition-adapter':taskRpc
   });
   return {port:createFamilyAccessPort('http://127.0.0.1:54321','sb_publishable_synthetic',storage),createFamilyAccessPort, createClient,auth,calls,rpc};
 }

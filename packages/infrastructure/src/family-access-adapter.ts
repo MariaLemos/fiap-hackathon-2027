@@ -1,10 +1,11 @@
 import { createClient } from '@supabase/supabase-js';
-import type { AccessContext, AccessError, ChildSummary, DeviceSummary, FamilyAccessPort, FamilySummary, GuardianSummary, PairingCode, Result } from '@hackathon/core';
+import type { TaskDefinitionPort, AccessContext, AccessError, ChildSummary, DeviceSummary, FamilyAccessPort, FamilySummary, GuardianSummary, PairingCode, Result } from '@hackathon/core';
 import { resolveSupabaseConfig } from './supabase-config';
+import { createTaskRpcPort, type TaskRpcArguments } from './task-definition-adapter';
 
 // Declare the precise RPC surface consumed by this adapter. Returns remain unknown
 // until the runtime DTO decoder confirms the wire envelope.
-type AccessRpcArguments = {
+type AccessRpcArguments = TaskRpcArguments & {
   access_context: Record<string, never>;
   create_family: { p_name: string; p_guardian_name: string; p_timezone: string };
   create_child: { p_family_id: string; p_display_name: string };
@@ -61,12 +62,12 @@ function decode<T>(value: unknown, valid: (o: unknown) => o is T): Result<T> {
   return failure();
 }
 
-function unavailablePort(): FamilyAccessPort {
+function unavailablePort(): FamilyAccessPort & TaskDefinitionPort {
   const unavailable = async () => failure<never>();
   return { signUpGuardian: unavailable, loginGuardian: unavailable, signOut: unavailable, getContext: unavailable,
     createFamily: unavailable, createChild: unavailable, generatePairingCode: unavailable, pairChildDevice: unavailable,
     listChildDevices: unavailable, revokeProfileAccess: unavailable, revokePairingCode: unavailable,
-    subscribeIdentityChange: () => () => undefined };
+    subscribeIdentityChange: () => () => undefined, ...createTaskRpcPort(unavailable) };
 }
 
 /** Create exactly one instance per platform/session composition. Storage is explicitly injected.
@@ -75,7 +76,7 @@ function unavailablePort(): FamilyAccessPort {
  * storageKey names both storage and BroadcastChannel. Native uses the stable key.
  */
 export function createFamilyAccessPort(url: string | undefined, publicKey: string | undefined,
-  storage?: AuthSessionStorage, sessionScope?: string): FamilyAccessPort {
+  storage?: AuthSessionStorage, sessionScope?: string): FamilyAccessPort & TaskDefinitionPort {
   const config = resolveSupabaseConfig(url, publicKey);
   if (!config.ok || (sessionScope !== undefined && !id(sessionScope))) return unavailablePort();
   const endpoint = new URL(config.config.url);
@@ -198,6 +199,7 @@ export function createFamilyAccessPort(url: string | undefined, publicKey: strin
   }
   const read = <T>(action: () => Promise<Result<T>>): Promise<Result<T>> => transitioning ? Promise.resolve(failure<T>('invalid_state')) : safe(action);
   return {
+    ...createTaskRpcPort((name,args,valid) => read(()=>rpc(name,args,valid))),
     signUpGuardian: input => change(async () => {
       if (!(await requireSignedOut())) return failure('invalid_state');
       const {data,error}=await client.auth.signUp({email:input.email,password:input.password});
