@@ -10,6 +10,14 @@ appId: com.hackathon2027.app
 - tapOn:
     id: guardian-email
 - inputText: ${B04_EMAIL}
+# At 320x640 the keyboard covers the password field; close it and scroll to the actual input.
+- hideKeyboard
+- scrollUntilVisible:
+    element:
+      id: guardian-password
+    direction: DOWN
+    timeout: 10000
+    visibilityPercentage: 90
 - tapOn:
     id: guardian-password
 - inputText: ${B04_PASSWORD}

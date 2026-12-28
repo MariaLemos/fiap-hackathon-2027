@@ -37,7 +37,7 @@ export function ChildScreen() {
     <BrandText>Olá, {state.context.profile.displayName}!</BrandText>
     <Surface tone="reward"><BrandText title>Seu próximo passo</BrandText><Feedback state="empty" /></Surface>
     <Grid><GridItem><Surface tone="support"><BrandText title>Agenda</BrandText><NavLink to={routes.agenda} label="Ver agenda" /></Surface></GridItem>
-      <GridItem><Surface tone="attention"><BrandText title>Conquistas</BrandText><NavLink to={routes.rewards} label="Ver recompensas" /></Surface></GridItem></Grid>
+      <GridItem><Surface tone="attention"><BrandText title>Recompensas</BrandText><NavLink to={routes.rewards} label="Ver recompensas" /></Surface></GridItem></Grid>
     <AccessAction secondary onPress={() => { void signOut(); }}>Sair do meu perfil</AccessAction>
   </Shell>;
 }
