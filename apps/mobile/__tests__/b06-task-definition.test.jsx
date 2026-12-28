@@ -1,6 +1,6 @@
 import React from 'react';
 import { Text, Pressable } from 'react-native';
-import { render,screen,fireEvent,waitFor } from '@testing-library/react-native';
+import { render,screen,fireEvent,waitFor,act } from '@testing-library/react-native';
 import { UIProvider } from '@hackathon/ui';
 import { FamilyAccessProvider,NavigationProvider,AccessRouteBoundary,TaskDefinitionScreen,useFamilyAccess } from '@hackathon/presentation';
 const familyId='00000000-0000-4000-8000-000000000001',childId='00000000-0000-4000-8000-000000000002';
@@ -10,7 +10,7 @@ test('responsável usa tela universal, valida formulário e solicita cadastro ti
  listTaskDefinitions:async()=>({ok:true,data:[]}),saveTaskDefinition:save};
  const navigation={logo:<Text>CresceDia</Text>,push:jest.fn(),replace:jest.fn(),back:jest.fn(),Link:({children})=>children};
  await render(<UIProvider><NavigationProvider navigation={navigation}><FamilyAccessProvider port={port} deviceLabel="Fixture"><AccessRouteBoundary route="guardian"><TaskDefinitionScreen/></AccessRouteBoundary></FamilyAccessProvider></NavigationProvider></UIProvider>);
- await fireEvent.press(await screen.findByText('Nova tarefa'));
+ await fireEvent.press(await screen.findByRole('button',{name:'Nova tarefa'}));
  await fireEvent.press(screen.getByText('Salvar tarefa'));
  expect(await screen.findByText('Informe o título.')).toBeTruthy();expect(save).not.toHaveBeenCalled();
  await fireEvent.changeText(screen.getByLabelText('Título'),'Preparar mochila');
@@ -35,9 +35,16 @@ test('responsável usa tela universal, valida formulário e solicita cadastro ti
  expect(save.mock.calls[1][0].draft).toMatchObject({recurrence:'once',endsOn:null,weekdays:null});
 });
 
+function scopeLabel(context){return context.kind==='guardian'?`${context.kind}:${context.profile.id}:${context.families.map(f=>f.id).join(',')}`:context.kind;}
 function RevalidateProbe(){
- const {refresh}=useFamilyAccess();
- return <Pressable accessibilityRole="button" onPress={()=>{void refresh();}}><Text>Revalidar acesso de teste</Text></Pressable>;
+ const {refresh,state}=useFamilyAccess();
+ const status=state.status==='ready'?scopeLabel(state.context):state.status==='error'?`error:${state.error}`:state.status;
+ return <><Text testID="verified-test-scope">{status}</Text><Pressable accessibilityRole="button" onPress={refresh}><Text>Revalidar acesso de teste</Text></Pressable></>;
+}
+async function refreshAndVerify(value){
+ await act(async()=>{await fireEvent.press(screen.getByRole('button',{name:'Revalidar acesso de teste'}));});
+ const expected=value.ok?scopeLabel(value.data):`error:${value.error}`;
+ await waitFor(()=>expect(screen.getByTestId('verified-test-scope')).toHaveTextContent(expected));
 }
 const guardianId='00000000-0000-4000-8000-000000000003';
 const guardian=(id=guardianId,families=[{id:familyId,name:'Família B06',timezone:'America/Sao_Paulo',children:[{id:childId,displayName:'Criança B06',avatarKey:null}]}])=>({kind:'guardian',profile:{id,displayName:'Responsável'},families});
@@ -47,9 +54,9 @@ test('rascunho indisponível durante falha de acesso, volta somente após mesma 
  const port={subscribeIdentityChange:()=>()=>{},getContext:async()=>response,listTaskDefinitions:async()=>({ok:true,data:[]}),saveTaskDefinition:save};
  const navigation={logo:<Text>CresceDia</Text>,push:jest.fn(),replace:jest.fn(),back:jest.fn(),Link:({children})=>children};
  await render(<UIProvider><NavigationProvider navigation={navigation}><FamilyAccessProvider port={port} deviceLabel="Fixture"><RevalidateProbe/><AccessRouteBoundary route="guardian"><TaskDefinitionScreen/></AccessRouteBoundary></FamilyAccessProvider></NavigationProvider></UIProvider>);
- const revalidate=async value=>{response=value;await fireEvent.press(screen.getByText('Revalidar acesso de teste'));};
+ const revalidate=async value=>{response=value;await refreshAndVerify(value);};
  const enterDraft=async title=>{
-  await fireEvent.press(await screen.findByText('Nova tarefa'));
+  await fireEvent.press(await screen.findByRole('button',{name:'Nova tarefa'}));
   expect(screen.getByLabelText('Título').props.value).toBe('');
   await fireEvent.changeText(screen.getByLabelText('Título'),title);
   await fireEvent.press(screen.getByText('Criança B06'));
@@ -72,7 +79,7 @@ test('rascunho indisponível durante falha de acesso, volta somente após mesma 
  await enterDraft('Salvar e limpar');
  await fireEvent.press(screen.getByText('Salvar tarefa'));
  await waitFor(()=>expect(save).toHaveBeenCalledTimes(1));
- expect(await screen.findByText('Nova tarefa')).toBeTruthy();
+ expect(await screen.findByRole('button',{name:'Nova tarefa'})).toBeTruthy();
  await revalidate({ok:false,error:'unavailable'});
  expect(await screen.findByText('Não foi possível verificar o acesso com segurança.')).toBeTruthy();
  await revalidate({ok:true,data:guardian()});
@@ -80,18 +87,19 @@ test('rascunho indisponível durante falha de acesso, volta somente após mesma 
  await revalidate({ok:true,data:{kind:'revoked'}});
  await waitFor(()=>expect(screen.queryByLabelText('Título')).toBeNull());
  await revalidate({ok:true,data:guardian()});
- await fireEvent.press(await screen.findByText('Nova tarefa'));
+ await fireEvent.press(await screen.findByRole('button',{name:'Nova tarefa'}));
  expect(screen.getByLabelText('Título').props.value).toBe('');
  await fireEvent.changeText(screen.getByLabelText('Título'),'Não compartilhar com outro responsável');
  await revalidate({ok:true,data:guardian('00000000-0000-4000-8000-000000000004')});
- await fireEvent.press(await screen.findByText('Nova tarefa'));
+ expect(screen.queryByLabelText('Título')).toBeNull();
+ await fireEvent.press(await screen.findByRole('button',{name:'Nova tarefa'}));
  expect(screen.getByLabelText('Título').props.value).toBe('');
  await fireEvent.changeText(screen.getByLabelText('Título'),'Não compartilhar com outra família');
  await revalidate({ok:true,data:guardian('00000000-0000-4000-8000-000000000004',[])});
  expect(await screen.findByText('Escolha a família')).toBeTruthy();
  expect(screen.queryByLabelText('Título')).toBeNull();
  await revalidate({ok:true,data:guardian('00000000-0000-4000-8000-000000000004')});
- await fireEvent.press(await screen.findByText('Nova tarefa'));
+ await fireEvent.press(await screen.findByRole('button',{name:'Nova tarefa'}));
  expect(screen.getByLabelText('Título').props.value).toBe('');
  expect(save).toHaveBeenCalledTimes(1);
 });
@@ -104,7 +112,7 @@ test('edição recuperada consulta novamente o alvo e não restaura tarefa remov
  const port={subscribeIdentityChange:()=>()=>{},getContext:async()=>response,listTaskDefinitions:list};
  const navigation={logo:<Text>CresceDia</Text>,push:jest.fn(),replace:jest.fn(),back:jest.fn(),Link:({children})=>children};
  await render(<UIProvider><NavigationProvider navigation={navigation}><FamilyAccessProvider port={port} deviceLabel="Fixture"><RevalidateProbe/><AccessRouteBoundary route="guardian"><TaskDefinitionScreen/></AccessRouteBoundary></FamilyAccessProvider></NavigationProvider></UIProvider>);
- const revalidate=async value=>{response=value;await fireEvent.press(screen.getByText('Revalidar acesso de teste'));};
+ const revalidate=async value=>{response=value;await refreshAndVerify(value);};
  await fireEvent.press(await screen.findByText('Editar Título original'));
  await fireEvent.changeText(screen.getByLabelText('Título'),'Título não salvo');
  const calls=list.mock.calls.length;
@@ -120,5 +128,5 @@ test('edição recuperada consulta novamente o alvo e não restaura tarefa remov
  expect(await screen.findByText('A tarefa não está mais disponível.')).toBeTruthy();
  expect(screen.queryByLabelText('Título')).toBeNull();
  await fireEvent.press(screen.getByText('Cancelar'));
- expect(await screen.findByText('Nova tarefa')).toBeTruthy();
+ expect(await screen.findByRole('button',{name:'Nova tarefa'})).toBeTruthy();
 });
