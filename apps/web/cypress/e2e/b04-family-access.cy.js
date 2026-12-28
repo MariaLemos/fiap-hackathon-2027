@@ -4,7 +4,7 @@ describe('B04 — jornada real Web, Supabase local e segunda sessão autenticada
   const childA = 'Criança Web A', childB = 'Criança Web B';
   const button = label => cy.contains('button, [role="button"]', label);
   const input = label => cy.get('input[aria-label="' + label + '"]');
-  const fixture = (action, extra = {}) => cy.task('b04Fixture', { action, email, ...extra }, { log: false, timeout: 60000 });
+  const fixture = (action, extra = {}) => cy.task('b04Fixture', action === 'pair' ? { action, ...extra } : { action, email, ...extra }, { log: false, timeout: 60000 });
   it('cadastro confirmado, família e dois filhos, pareamento, isolamento e revogação/re-pareamento', () => {
     cy.viewport(1280, 900); cy.visit('/cadastro');
     input('E-mail').type(email); input('Senha').should('have.attr','type','password').type(password,{log:false});
@@ -66,6 +66,18 @@ describe('B04 — jornada real Web, Supabase local e segunda sessão autenticada
     });
     cy.location('pathname',{timeout:20000}).should('eq','/crianca');
     cy.contains('Olá, '+childA+'!').should('be.visible');
+    cy.window().then(async win => {
+      const scope=win.sessionStorage.getItem('crescedia.auth.tab.v1');
+      expect(scope).to.match(/^[0-9a-f-]{36}$/i);
+      expect(win.navigator.locks).to.exist;
+      const locks=await win.navigator.locks.query();
+      expect(locks.held.some(lock=>lock.name==='crescedia.auth.tab.'+scope && lock.mode==='exclusive')).to.eq(true);
+      return scope;
+    }).then(scope => {
+      cy.reload();
+      cy.contains('Olá, '+childA+'!', {timeout:20000}).should('be.visible');
+      cy.window().then(reloaded => expect(reloaded.sessionStorage.getItem('crescedia.auth.tab.v1')).to.eq(scope));
+    });
     cy.contains(childB).should('not.exist');
     cy.injectAxe(); cy.checkA11y('main'); cy.screenshot('b04-crianca-320');
     cy.get('a[aria-label="Ver agenda"]').click(); cy.location('pathname').should('eq','/crianca/agenda');

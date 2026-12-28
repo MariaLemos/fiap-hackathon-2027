@@ -134,3 +134,24 @@ test('revoked marker persists without old token and fresh anonymous identity can
   expect(a.auth.signInAnonymously).toHaveBeenCalledTimes(1);
 });
 
+
+test('tab-specific SDK keys isolate BroadcastChannel and preserve scope across reload',async()=>{
+  const storage={getItem:jest.fn(async()=>null),setItem:jest.fn(async()=>{}),removeItem:jest.fn(async()=>{})};
+  const a=adapter({storage});
+  const url='http://127.0.0.1:54321',key='sb_publishable_synthetic';
+  const tabA='11111111-1111-4111-8111-111111111111',tabB='22222222-2222-4222-8222-222222222222';
+  a.createClient.mockClear();
+  a.createFamilyAccessPort(url,key,storage,tabA);
+  a.createFamilyAccessPort(url,key,storage,tabB);
+  a.createFamilyAccessPort(url,key,storage,tabA);
+  a.createFamilyAccessPort(url,key,storage);
+  const names=a.createClient.mock.calls.map(call=>call[2].auth.storageKey);
+  // The pinned SDK uses this exact storageKey as its BroadcastChannel name.
+  expect(names[0]).not.toBe(names[1]);
+  expect(names[0]).toBe(names[2]);
+  expect(names[0]).toBe(names[3]+'.'+tabA);
+  expect(names[1]).toBe(names[3]+'.'+tabB);
+  a.createClient.mockClear();
+  expect(await a.createFamilyAccessPort(url,key,storage,'invalid-scope').getContext()).toEqual({ok:false,error:'unavailable'});
+  expect(a.createClient).not.toHaveBeenCalled();
+});

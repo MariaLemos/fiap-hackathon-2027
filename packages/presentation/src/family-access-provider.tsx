@@ -61,6 +61,24 @@ function AccessScopeProvider({ children, port: rawPort, deviceLabel, active }: P
     refetchInterval: query => active && query.state.data?.kind === 'child' ? 5000 : false,
     refetchIntervalInBackground: false,
   });
+  // Native connectivity events are not available without an additional dependency.
+  // Recover initial unavailable context in the foreground, without restoring cached
+  // identity, indefinitely polling, or hiding the explicit retry/error feedback.
+  const recovery = useRef({ epoch, attempts: 0 });
+  useEffect(() => {
+    if (recovery.current.epoch !== epoch || query.isSuccess) recovery.current = { epoch, attempts: 0 };
+    if (!active || leaving || leavingError || !port || deviceLabel === 'Navegador' ||
+        !query.isError || query.isFetching || query.data ||
+        !(query.error instanceof AccessFailure) || query.error.code !== 'unavailable' ||
+        recovery.current.attempts >= 3) return;
+    const timer = setTimeout(() => {
+      if (epoch !== epochRef.current) return;
+      recovery.current.attempts++;
+      void query.refetch();
+    }, 2000 * 2 ** recovery.current.attempts);
+    return () => clearTimeout(timer);
+  }, [active, leaving, leavingError, port, deviceLabel, epoch, query.isSuccess, query.isError,
+    query.isFetching, query.data, query.error, query.refetch]);
   const refresh = useCallback(async () => {
     if (!port || leaving) return;
     await queryClient.invalidateQueries({ queryKey: ['family-access-context', epochRef.current], exact: true });

@@ -71,14 +71,16 @@ function unavailablePort(): FamilyAccessPort {
 
 /** Create exactly one instance per platform/session composition. Storage is explicitly injected.
  * No automatic generic storage fallback; no tokens emitted to the presentation layer.
+ * Web callers provide a non-secret tab UUID as sessionScope: in SDK 2.121.0 the
+ * storageKey names both storage and BroadcastChannel. Native uses the stable key.
  */
 export function createFamilyAccessPort(url: string | undefined, publicKey: string | undefined,
-  storage?: AuthSessionStorage): FamilyAccessPort {
+  storage?: AuthSessionStorage, sessionScope?: string): FamilyAccessPort {
   const config = resolveSupabaseConfig(url, publicKey);
-  if (!config.ok) return unavailablePort();
+  if (!config.ok || (sessionScope !== undefined && !id(sessionScope))) return unavailablePort();
   const endpoint = new URL(config.config.url);
   const storageKey = 'crescedia.auth.v1.' + endpoint.protocol.replace(':','') + '.' +
-    endpoint.hostname.replace(/[^A-Za-z0-9_.-]/g,'_') + '.' + (endpoint.port || 'default');
+    endpoint.hostname.replace(/[^A-Za-z0-9_.-]/g,'_') + '.' + (endpoint.port || 'default') + (sessionScope ? '.' + sessionScope.toLowerCase() : '');
   let storageFailed = false;
   // Supabase may catch internal storage failures. Track them, fail closed, and never fall back.
   const checkedStorage = storage ? {

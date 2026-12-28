@@ -94,3 +94,16 @@ test('foco imperativo atrasado não deixa entrada pública autorizada em branco'
   expect(screen.getByLabelText('Senha')).toBeTruthy();
   expect(navigation.replace).not.toHaveBeenCalled();
 });
+
+test('Mobile em primeiro plano recupera contexto inicialmente indisponível sem revelar dados antes da verificação', async () => {
+  const port={subscribeIdentityChange:()=>()=>{},getContext:jest.fn()
+    .mockResolvedValueOnce({ok:false,error:'unavailable'}).mockResolvedValue({ok:true,data:child})};
+  const navigation={logo:<Text>CresceDia</Text>,push:jest.fn(),replace:jest.fn(),back:jest.fn(),Link:({children})=>children};
+  await render(<UIProvider><NavigationProvider navigation={navigation}><FamilyAccessProvider port={port} deviceLabel="Android">
+    <AccessRouteBoundary route="child"><Text>Perfil infantil recuperado</Text></AccessRouteBoundary>
+  </FamilyAccessProvider></NavigationProvider></UIProvider>);
+  expect(await screen.findByText('Não foi possível verificar o acesso com segurança.')).toBeTruthy();
+  expect(screen.queryByText('Perfil infantil recuperado')).toBeNull();
+  expect(await screen.findByText('Perfil infantil recuperado',{}, {timeout:5000})).toBeTruthy();
+  expect(port.getContext).toHaveBeenCalledTimes(2);
+});
