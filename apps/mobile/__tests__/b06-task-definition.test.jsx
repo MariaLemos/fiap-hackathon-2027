@@ -1,6 +1,6 @@
 import React from 'react';
 import { Text } from 'react-native';
-import { render,screen,fireEvent } from '@testing-library/react-native';
+import { render,screen,fireEvent,waitFor } from '@testing-library/react-native';
 import { UIProvider } from '@hackathon/ui';
 import { FamilyAccessProvider,NavigationProvider,AccessRouteBoundary,TaskDefinitionScreen } from '@hackathon/presentation';
 const familyId='00000000-0000-4000-8000-000000000001',childId='00000000-0000-4000-8000-000000000002';
@@ -21,4 +21,14 @@ test('responsável usa tela universal, valida formulário e solicita cadastro ti
  expect(await screen.findByText('Não foi possível concluir agora. Confira sua conexão e tente novamente.')).toBeTruthy();
  expect(save).toHaveBeenCalledTimes(1);
  expect(save.mock.calls[0][0].draft).toMatchObject({title:'Preparar mochila',childIds:[childId],recurrence:'weekly',weekdays:[1],points:0});
+ await fireEvent.changeText(screen.getByLabelText('Data final (opcional)'), 'data inválida');
+ await fireEvent.press(screen.getByText('Salvar tarefa'));
+ expect(await screen.findByText('Informe uma data válida AAAA-MM-DD.')).toBeTruthy();
+ expect(save).toHaveBeenCalledTimes(1);
+ await fireEvent.press(screen.getByText('Uma vez'));
+ expect(screen.queryByLabelText('Data final (opcional)')).toBeNull();
+ await fireEvent.press(screen.getByText('Salvar tarefa'));
+ expect(await screen.findByText('Não foi possível concluir agora. Confira sua conexão e tente novamente.')).toBeTruthy();
+ await waitFor(()=>expect(save).toHaveBeenCalledTimes(2));
+ expect(save.mock.calls[1][0].draft).toMatchObject({recurrence:'once',endsOn:null,weekdays:null});
 });

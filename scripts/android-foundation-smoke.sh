@@ -69,3 +69,9 @@ repair_code="$(fixture_request issue | python3 -c 'import json,sys; result=json.
 mkdir -p "$results/revoked"
 maestro test --format junit --output "$results/revoked/report.xml" --test-output-dir "$results/revoked" --debug-output "$results/revoked" \
   -e "B04_REPAIR_CODE=$repair_code" .maestro/b04-revoked.yaml
+
+# Extend the same real local fixture on the running app; no new build or app clear.
+mkdir -p "$results/b06"
+maestro test --format junit --output "$results/b06/report.xml" --test-output-dir "$results/b06" --debug-output "$results/b06" \
+  -e "B04_EMAIL=$fixture_email" -e "B04_PASSWORD=$fixture_password" .maestro/b06-task-definition.yaml
+python3 -c 'import json,sys; print(json.dumps({"email":sys.argv[1],"password":sys.argv[2]}))' "$fixture_email" "$fixture_password" | python3 supabase/check-b06-ui-fixture.py

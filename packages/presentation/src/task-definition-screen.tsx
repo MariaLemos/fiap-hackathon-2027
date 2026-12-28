@@ -24,14 +24,17 @@ const schema=z.object({
  durationMinutes:optionalInteger,points:z.string().refine(v=>/^\d+$/.test(v)&&Number(v)<=2147483647,'Informe pontos inteiros, zero ou mais.'),
  confirmationMode:z.enum(taskConfirmations),recurrence:z.enum(taskRecurrences),
  startsOn:z.string().refine(validLocalDate,'Informe uma data válida AAAA-MM-DD.'),
- endsOn:z.string().refine(v=>v===''||validLocalDate(v),'Informe uma data válida AAAA-MM-DD.'),
+ endsOn:z.string(),
  weekdays:z.array(z.number().int().min(1).max(7)),
  schedule:z.enum(['period','time']),scheduledTime:z.string(),dayPeriod:z.enum(taskPeriods),
  childIds:z.array(z.string()).min(1,'Selecione ao menos uma criança.'),
  steps:z.array(z.object({instruction:z.string().trim().min(1,'Informe a instrução.').max(500),durationMinutes:optionalInteger})).max(50),
 }).superRefine((v,ctx)=>{
  if(v.recurrence==='weekly'&&v.weekdays.length===0)ctx.addIssue({code:'custom',path:['weekdays'],message:'Selecione os dias da semana.'});
- if(v.recurrence!=='once'&&v.endsOn&&v.endsOn<v.startsOn)ctx.addIssue({code:'custom',path:['endsOn'],message:'A data final não pode ser anterior à inicial.'});
+ if(v.recurrence!=='once'&&v.endsOn){
+  if(!validLocalDate(v.endsOn))ctx.addIssue({code:'custom',path:['endsOn'],message:'Informe uma data válida AAAA-MM-DD.'});
+  else if(v.endsOn<v.startsOn)ctx.addIssue({code:'custom',path:['endsOn'],message:'A data final não pode ser anterior à inicial.'});
+ }
  if(v.schedule==='time'&&!/^([01]\d|2[0-3]):[0-5]\d$/.test(v.scheduledTime))ctx.addIssue({code:'custom',path:['scheduledTime'],message:'Use o horário HH:MM.'});
 });
 type FormValues=z.infer<typeof schema>;
@@ -57,7 +60,7 @@ function toDraft(v:FormValues):TaskDraft {
 }
 function TextField({control,name,label,pending,hint}:{control:Control<FormValues>;name:FieldPath<FormValues>;label:string;pending:boolean;hint?:string}) {
  const {field,fieldState}=useController({control,name});
- return <AccessField label={label} hint={hint} disabled={pending} field={{value:String(field.value??''),onChange:field.onChange,onBlur:field.onBlur,inputRef:field.ref,error:fieldState.error?.message}}/>;
+ return <AccessField label={label} testID={'task-'+name.replaceAll('.','-')} hint={hint} disabled={pending} field={{value:String(field.value??''),onChange:field.onChange,onBlur:field.onBlur,inputRef:field.ref,error:fieldState.error?.message}}/>;
 }
 function Choice<T extends string>({label,values,selected,onChange,pending,labels}:{label:string;values:readonly T[];selected:T;onChange:(v:T)=>void;pending:boolean;labels:Record<T,string>}) {
  return <Surface><BrandText>{label}</BrandText>{values.map(value=><AccessAction key={value} secondary={value!==selected}

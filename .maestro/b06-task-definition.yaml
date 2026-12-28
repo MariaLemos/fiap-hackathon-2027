@@ -1,0 +1,297 @@
+appId: com.hackathon2027.app
+---
+- launchApp
+- extendedWaitUntil:
+    visible: "Meu dia"
+    timeout: 25000
+- assertVisible: "Olá, Criança Android A!"
+- openLink: "fiap-hackathon-2027://adulto/tarefas"
+- extendedWaitUntil:
+    visible: "Você só pode acessar seu perfil."
+    timeout: 20000
+- assertNotVisible: "Nova tarefa"
+- tapOn: "Entendi"
+- scrollUntilVisible:
+    element:
+      text: "Sair do meu perfil"
+    direction: DOWN
+    timeout: 15000
+    visibilityPercentage: 85
+- tapOn: "Sair do meu perfil"
+- extendedWaitUntil:
+    visible: "Vamos começar?"
+    timeout: 20000
+- scrollUntilVisible:
+    element:
+      text: "Voltar ao início"
+    direction: DOWN
+    timeout: 15000
+    visibilityPercentage: 85
+- tapOn: "Voltar ao início"
+- scrollUntilVisible:
+    element:
+      text: "Área dos responsáveis"
+    direction: DOWN
+    timeout: 15000
+    visibilityPercentage: 85
+- tapOn: "Área dos responsáveis"
+- extendedWaitUntil:
+    visible: "Bem-vindo de volta"
+    timeout: 20000
+- scrollUntilVisible:
+    element:
+      id: guardian-email
+    direction: DOWN
+    timeout: 15000
+    visibilityPercentage: 85
+- tapOn:
+    id: guardian-email
+- inputText: "${B04_EMAIL}"
+- hideKeyboard
+- scrollUntilVisible:
+    element:
+      id: guardian-password
+    direction: DOWN
+    timeout: 15000
+    visibilityPercentage: 85
+- tapOn:
+    id: guardian-password
+- inputText: "${B04_PASSWORD}"
+- hideKeyboard
+- scrollUntilVisible:
+    element:
+      text: "Entrar"
+    direction: DOWN
+    timeout: 15000
+    visibilityPercentage: 85
+- tapOn: "Entrar"
+- extendedWaitUntil:
+    visible: "Família Android"
+    timeout: 25000
+- scrollUntilVisible:
+    element:
+      text: "Configurações"
+    direction: DOWN
+    timeout: 15000
+    visibilityPercentage: 85
+- tapOn: "Configurações"
+- extendedWaitUntil:
+    visible: "Gerenciar tarefas"
+    timeout: 15000
+- scrollUntilVisible:
+    element:
+      text: "Gerenciar tarefas"
+    direction: DOWN
+    timeout: 15000
+    visibilityPercentage: 85
+- tapOn: "Gerenciar tarefas"
+- extendedWaitUntil:
+    visible: "Tarefas de Família Android"
+    timeout: 25000
+- scrollUntilVisible:
+    element:
+      text: "Nova tarefa"
+    direction: DOWN
+    timeout: 15000
+    visibilityPercentage: 85
+- tapOn: "Nova tarefa"
+- scrollUntilVisible:
+    element:
+      id: task-title
+    direction: DOWN
+    timeout: 15000
+    visibilityPercentage: 85
+- tapOn:
+    id: task-title
+- inputText: "Rotina Android"
+- hideKeyboard
+- scrollUntilVisible:
+    element:
+      id: task-durationMinutes
+    direction: DOWN
+    timeout: 15000
+    visibilityPercentage: 85
+- tapOn:
+    id: task-durationMinutes
+- inputText: "10"
+- hideKeyboard
+- scrollUntilVisible:
+    element:
+      id: task-points
+    direction: DOWN
+    timeout: 15000
+    visibilityPercentage: 85
+- tapOn:
+    id: task-points
+- eraseText: 1
+- inputText: "4"
+- hideKeyboard
+- scrollUntilVisible:
+    element:
+      text: "Escola"
+    direction: DOWN
+    timeout: 15000
+    visibilityPercentage: 85
+- tapOn: "Escola"
+- scrollUntilVisible:
+    element:
+      text: "📚 Livros"
+    direction: DOWN
+    timeout: 15000
+    visibilityPercentage: 85
+- tapOn: "📚 Livros"
+- scrollUntilVisible:
+    element:
+      text: "Criança Android A"
+    direction: DOWN
+    timeout: 15000
+    visibilityPercentage: 85
+- tapOn: "Criança Android A"
+- scrollUntilVisible:
+    element:
+      text: "Criança Android B"
+    direction: DOWN
+    timeout: 15000
+    visibilityPercentage: 85
+- tapOn: "Criança Android B"
+- scrollUntilVisible:
+    element:
+      text: "Dias da semana"
+    direction: DOWN
+    timeout: 15000
+    visibilityPercentage: 85
+- tapOn: "Dias da semana"
+- scrollUntilVisible:
+    element:
+      text: "Seg"
+    direction: DOWN
+    timeout: 15000
+    visibilityPercentage: 85
+- tapOn: "Seg"
+- scrollUntilVisible:
+    element:
+      text: "Qua"
+    direction: DOWN
+    timeout: 15000
+    visibilityPercentage: 85
+- tapOn: "Qua"
+- scrollUntilVisible:
+    element:
+      text: "Horário específico"
+    direction: DOWN
+    timeout: 15000
+    visibilityPercentage: 85
+- tapOn: "Horário específico"
+- scrollUntilVisible:
+    element:
+      id: task-scheduledTime
+    direction: DOWN
+    timeout: 15000
+    visibilityPercentage: 85
+- tapOn:
+    id: task-scheduledTime
+- inputText: "07:30"
+- hideKeyboard
+- scrollUntilVisible:
+    element:
+      text: "Autoconfirmação"
+    direction: DOWN
+    timeout: 15000
+    visibilityPercentage: 85
+- tapOn: "Autoconfirmação"
+- scrollUntilVisible:
+    element:
+      text: "Adicionar etapa"
+    direction: DOWN
+    timeout: 15000
+    visibilityPercentage: 85
+- tapOn: "Adicionar etapa"
+- scrollUntilVisible:
+    element:
+      id: task-steps-0-instruction
+    direction: DOWN
+    timeout: 15000
+    visibilityPercentage: 85
+- tapOn:
+    id: task-steps-0-instruction
+- inputText: "Separar mochila"
+- hideKeyboard
+- scrollUntilVisible:
+    element:
+      id: task-steps-0-durationMinutes
+    direction: DOWN
+    timeout: 15000
+    visibilityPercentage: 85
+- tapOn:
+    id: task-steps-0-durationMinutes
+- inputText: "5"
+- hideKeyboard
+- scrollUntilVisible:
+    element:
+      text: "Salvar tarefa"
+    direction: DOWN
+    timeout: 15000
+    visibilityPercentage: 85
+- tapOn: "Salvar tarefa"
+- scrollUntilVisible:
+    element:
+      text: "Editar Rotina Android"
+    direction: DOWN
+    timeout: 25000
+- assertVisible: "Editar Rotina Android"
+- takeScreenshot: "b06-tarefa-android"
+- tapOn: "Editar Rotina Android"
+- scrollUntilVisible:
+    element:
+      id: task-title
+    direction: DOWN
+    timeout: 15000
+    visibilityPercentage: 85
+- tapOn:
+    id: task-title
+- eraseText: 14
+- inputText: "Rotina revisada"
+- hideKeyboard
+- scrollUntilVisible:
+    element:
+      id: task-points
+    direction: DOWN
+    timeout: 15000
+    visibilityPercentage: 85
+- tapOn:
+    id: task-points
+- eraseText: 1
+- inputText: "9"
+- hideKeyboard
+- scrollUntilVisible:
+    element:
+      text: "Salvar tarefa"
+    direction: DOWN
+    timeout: 15000
+    visibilityPercentage: 85
+- tapOn: "Salvar tarefa"
+- scrollUntilVisible:
+    element:
+      text: "Editar Rotina revisada"
+    direction: DOWN
+    timeout: 25000
+- assertVisible: "Editar Rotina revisada"
+- scrollUntilVisible:
+    element:
+      text: "Arquivar Rotina revisada"
+    direction: DOWN
+    timeout: 15000
+    visibilityPercentage: 85
+- tapOn: "Arquivar Rotina revisada"
+- scrollUntilVisible:
+    element:
+      text: "Confirmar arquivamento"
+    direction: DOWN
+    timeout: 15000
+    visibilityPercentage: 85
+- tapOn: "Confirmar arquivamento"
+- extendedWaitUntil:
+    visible: "Nada por aqui ainda"
+    timeout: 20000
+- assertNotVisible: "Editar Rotina revisada"
+- takeScreenshot: "b06-arquivado-android"

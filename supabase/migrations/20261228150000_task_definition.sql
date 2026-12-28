@@ -172,7 +172,7 @@ begin
 end $$;
 create function public.save_task_definition(p_family_id uuid,p_task_id uuid,p_input jsonb) returns jsonb
 language plpgsql security definer set search_path='' as $$
-declare actor uuid; target uuid; children uuid[]; weekdays smallint[]; step jsonb; position integer:=0; horizon integer; start_date date; end_date date;
+declare actor uuid; target uuid; children uuid[]; v_weekdays smallint[]; step jsonb; position integer:=0; horizon integer; start_date date; end_date date;
 begin
  if not coalesce(private.is_active_guardian(p_family_id),false) then return private.err('forbidden'); end if;
  actor:=private.active_profile();
@@ -189,15 +189,20 @@ begin
  where not exists(select 1 from public.profiles p where p.id=c.id and p.kind='child' and p.child_family_id=p_family_id and p.archived_at is null)) then return private.err('forbidden'); end if;
  if p_input->>'recurrence'='weekly' then
    if jsonb_typeof(p_input->'weekdays') is distinct from 'array' then return private.err('validation_error'); end if;
-   select array_agg(distinct value::smallint order by value::smallint) into weekdays from jsonb_array_elements_text(p_input->'weekdays');
-   if weekdays is null or cardinality(weekdays)<>jsonb_array_length(p_input->'weekdays') then return private.err('validation_error'); end if;
+   select array_agg(distinct value::smallint order by value::smallint) into v_weekdays from jsonb_array_elements_text(p_input->'weekdays');
+   if v_weekdays is null or cardinality(v_weekdays)<>jsonb_array_length(p_input->'weekdays') then return private.err('validation_error'); end if;
  elsif p_input->>'weekdays' is not null then return private.err('validation_error'); end if;
+ if (p_input->>'scheduledTime' is not null and (jsonb_typeof(p_input->'scheduledTime') is distinct from 'string'
+    or p_input->>'scheduledTime' !~ '^([01][0-9]|2[0-3]):[0-5][0-9]$'))
+ or p_input->>'startsOn' is null or p_input->>'startsOn' !~ '^[0-9]{4}-[0-9]{2}-[0-9]{2}$'
+ or (p_input->>'endsOn' is not null and p_input->>'endsOn' !~ '^[0-9]{4}-[0-9]{2}-[0-9]{2}$')
+ then return private.err('validation_error'); end if;
  start_date:=(p_input->>'startsOn')::date; end_date:=(p_input->>'endsOn')::date;
  if start_date is null then return private.err('validation_error'); end if;
  if p_task_id is null then
  insert into public.tasks(family_id,title,description,category,icon_key,duration_minutes,points,confirmation_mode,recurrence,starts_on,ends_on,weekdays,scheduled_time,day_period,created_by)
  values(p_family_id,btrim(p_input->>'title'),nullif(btrim(p_input->>'description'),''),p_input->>'category',p_input->>'iconKey',
- (p_input->>'durationMinutes')::integer,(p_input->>'points')::integer,p_input->>'confirmationMode',p_input->>'recurrence',start_date,end_date,weekdays,
+ (p_input->>'durationMinutes')::integer,(p_input->>'points')::integer,p_input->>'confirmationMode',p_input->>'recurrence',start_date,end_date,v_weekdays,
  (p_input->>'scheduledTime')::time,p_input->>'dayPeriod',actor) returning id into target;
  else
  select id into target from public.tasks where id=p_task_id and family_id=p_family_id and archived_at is null for update;
@@ -205,7 +210,7 @@ begin
  update public.tasks set title=btrim(p_input->>'title'),description=nullif(btrim(p_input->>'description'),''),category=p_input->>'category',
  icon_key=p_input->>'iconKey',duration_minutes=(p_input->>'durationMinutes')::integer,points=(p_input->>'points')::integer,
  confirmation_mode=p_input->>'confirmationMode',recurrence=p_input->>'recurrence',starts_on=start_date,ends_on=end_date,
- weekdays=save_task_definition.weekdays,scheduled_time=(p_input->>'scheduledTime')::time,day_period=p_input->>'dayPeriod',updated_at=clock_timestamp()
+ weekdays=v_weekdays,scheduled_time=(p_input->>'scheduledTime')::time,day_period=p_input->>'dayPeriod',updated_at=clock_timestamp()
  where id=target;
  end if;
  update public.task_assignments set archived_at=clock_timestamp() where task_id=target and archived_at is null and not(child_profile_id=any(children));
@@ -253,7 +258,7 @@ begin
  for target in select id from public.tasks where family_id=p_family_id and archived_at is null order by id loop
  generated:=generated+private.reconcile_task(target,horizon);
  end loop;
- return private.ok(generated);
+ return private.ok(to_jsonb(generated));
 end $$;
 revoke execute on function public.list_task_definitions(uuid,uuid),public.save_task_definition(uuid,uuid,jsonb),
  public.archive_task_definition(uuid,uuid),public.refresh_task_occurrences(uuid) from public,anon,authenticated;

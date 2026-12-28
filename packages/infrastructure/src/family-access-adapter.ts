@@ -199,7 +199,9 @@ export function createFamilyAccessPort(url: string | undefined, publicKey: strin
   }
   const read = <T>(action: () => Promise<Result<T>>): Promise<Result<T>> => transitioning ? Promise.resolve(failure<T>('invalid_state')) : safe(action);
   return {
-    ...createTaskRpcPort((name,args,valid) => read(()=>rpc(name,args,valid))),
+    // TaskRpcArguments is an exact subset of the combined SDK RPC map; the
+    // indexed access through an intersection is not inferred by TypeScript.
+    ...createTaskRpcPort((name,args,valid) => read(()=>rpc(name,args as AccessRpcArguments[typeof name],valid))),
     signUpGuardian: input => change(async () => {
       if (!(await requireSignedOut())) return failure('invalid_state');
       const {data,error}=await client.auth.signUp({email:input.email,password:input.password});
