@@ -24,15 +24,25 @@ describe('B04 — componentes de acesso familiar com fixtures explícitas', () =
     cy.get('input[aria-label="E-mail"]').should('have.attr', 'aria-invalid', 'true').should('be.focused');
     cy.contains('Informe um e-mail válido.').should('be.visible');
     cy.get('input[aria-label="E-mail"]').type('fixture@example.test').should('have.value', 'fixture@example.test');
-    cy.get('input[aria-label="Senha"]').should('have.attr', 'type', 'password').type('fixture-password');
+    cy.get('input[aria-label="Senha"]').should('have.attr', 'type', 'password').type('fixture-password').should('have.value', 'fixture-password');
+    cy.get('input[aria-label="E-mail"]').should('have.attr', 'aria-invalid', 'false');
+    cy.get('input[aria-label="Senha"]').should('have.attr', 'aria-invalid', 'false');
     cy.injectAxe();
     cy.checkA11y('main');
-    cy.contains('button, [role="button"]', 'Criar conta').focus().should('be.focused');
+    cy.contains('button[type="button"]', 'Criar conta').focus().should('be.focused');
     cy.press(Cypress.Keyboard.Keys.ENTER);
     cy.get('@submit').should('have.been.calledOnceWith', 'fixture@example.test');
     cy.contains('Não foi possível concluir agora.').should('be.visible');
     cy.contains('Confirme seu e-mail').should('not.exist');
     cy.screenshot('b04-fixture-cadastro');
+    cy.get('input[aria-label="Senha"]').focus().should('be.focused');
+    cy.press(Cypress.Keyboard.Keys.ENTER);
+    cy.get('@submit').should('have.been.calledTwice');
+    cy.contains('button[type="button"]', 'Criar conta').focus().should('be.focused');
+    cy.press(Cypress.Keyboard.Keys.SPACE);
+    cy.get('@submit').should('have.been.calledThrice');
+    cy.contains('button[type="button"]', 'Criar conta').click();
+    cy.get('@submit').should('have.callCount', 4);
   });
   it('adulto escolhe filho certo, código e revogação não são simulados', () => {
     cy.viewport(1280, 900);

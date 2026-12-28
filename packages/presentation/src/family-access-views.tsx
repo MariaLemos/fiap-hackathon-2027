@@ -41,7 +41,7 @@ export function GuardianAccessView({ logo, mode, email, password, pending = fals
     <BrandText>{signup ? 'Organize os pequenos passos da sua família, com seu próprio acesso.' : 'Entre com seu e-mail e senha de responsável.'}</BrandText>
     <Surface>
       <AccessField label="E-mail" kind="email" field={email} disabled={pending} />
-      <AccessField label="Senha" kind={signup ? 'new-password' : 'password'} field={password} disabled={pending}
+      <AccessField label="Senha" kind={signup ? 'new-password' : 'password'} field={password} disabled={pending} onSubmit={onSubmit}
         hint={signup ? 'Use uma senha que você não compartilha com as crianças.' : undefined} />
       <Problem errorCode={errorCode} />
       <Pending pending={pending} />
@@ -72,7 +72,7 @@ export function FamilyCreationView({ logo, name, guardianName, timezone, pending
     <Surface tone="support">
       <AccessField label="Nome da família" field={name} disabled={pending} />
       <AccessField label="Seu nome" field={guardianName} disabled={pending} />
-      <AccessField label="Fuso horário da família" field={timezone} disabled={pending}
+      <AccessField label="Fuso horário da família" field={timezone} disabled={pending} onSubmit={onSubmit}
         hint="Confirme o fuso da rotina da família no formato IANA. Ex.: America/Sao_Paulo. Você pode editar o valor sugerido." />
       <Problem errorCode={errorCode} /><Pending pending={pending} />
       <AccessAction disabled={pending} onPress={onSubmit}>{pending ? 'Aguarde…' : 'Criar família'}</AccessAction>
@@ -99,7 +99,7 @@ export function FamilyOverviewView({ logo, familyName, guardianName, children, c
     </Surface>
     <Surface>
       <BrandText title>Adicionar criança</BrandText>
-      <AccessField label="Nome da criança" field={childName} disabled={pending} hint="Não é necessário informar e-mail ou senha da criança." />
+      <AccessField label="Nome da criança" field={childName} disabled={pending} onSubmit={onSubmit} hint="Não é necessário informar e-mail ou senha da criança." />
       <Problem errorCode={errorCode} /><Pending pending={pending} />
       <AccessAction disabled={pending} onPress={onSubmit}>{pending ? 'Aguarde…' : 'Cadastrar criança'}</AccessAction>
     </Surface>
@@ -161,7 +161,7 @@ export function ChildPairingView({ logo, code, pending = false, errorCode, onSub
       <BrandText>Peça o código de acesso para seu responsável. Você não precisa de e-mail nem senha.</BrandText>
     </Surface>
     <Surface tone="support">
-      <AccessField label="Código de acesso" field={code} kind="code" disabled={pending} />
+      <AccessField label="Código de acesso" field={code} kind="code" disabled={pending} onSubmit={onSubmit} />
       <Problem errorCode={errorCode} /><Pending pending={pending} />
       <AccessAction disabled={pending} onPress={onSubmit}>{pending ? 'Aguarde…' : 'Entrar no meu perfil'}</AccessAction>
       <BrandText>Se precisar de ajuda, peça um novo código ao seu responsável.</BrandText>

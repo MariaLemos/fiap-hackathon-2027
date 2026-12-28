@@ -1,4 +1,4 @@
-import { useId, type PropsWithChildren } from 'react';
+import { useId, type PropsWithChildren, type KeyboardEvent } from 'react';
 import { Button, Input, Text, YStack, isWeb } from 'tamagui';
 import { brand } from './brand';
 
@@ -11,8 +11,8 @@ export type FieldControl = {
   error?: string;
 };
 type FieldKind = 'text' | 'email' | 'password' | 'new-password' | 'code';
-export function AccessField({ label, hint, field, kind = 'text', disabled = false }: {
-  label: string; hint?: string; field: FieldControl; kind?: FieldKind; disabled?: boolean;
+export function AccessField({ label, hint, field, kind = 'text', disabled = false, onSubmit }: {
+  label: string; hint?: string; field: FieldControl; kind?: FieldKind; disabled?: boolean; onSubmit?: () => void;
 }) {
   const id = useId();
   const labelId = id + '-label';
@@ -27,6 +27,7 @@ export function AccessField({ label, hint, field, kind = 'text', disabled = fals
     <Input
       ref={field.inputRef} value={field.value} onChangeText={field.onChange} onBlur={field.onBlur}
       type={password ? 'password' : kind === 'email' ? 'email' : 'text'}
+      onSubmitEditing={onSubmit && !disabled ? onSubmit : undefined} enterKeyHint={onSubmit ? 'done' : undefined}
       disabled={disabled} secureTextEntry={password} autoComplete={autocomplete}
       autoCapitalize={kind === 'text' ? 'sentences' : 'none'} autoCorrect={kind === 'text'}
       keyboardType={kind === 'email' ? 'email-address' : 'default'}
@@ -50,7 +51,15 @@ export function AccessField({ label, hint, field, kind = 'text', disabled = fals
 export function AccessAction({ children, onPress, disabled = false, secondary = false }: PropsWithChildren<{
   onPress: () => void; disabled?: boolean; secondary?: boolean;
 }>) {
-  return <Button onPress={onPress} disabled={disabled} minHeight={48} height="auto"
+  return <Button onPress={onPress} disabled={disabled}
+    {...(isWeb ? { render: <button type="button" />, onKeyDown: (event: KeyboardEvent<HTMLElement>) => {
+      // Explicit Enter activation also supports keyboard-only access in embedded views.
+      // Prevent the browser's default click so the action cannot be submitted twice.
+      if (event.key === 'Enter') {
+        event.preventDefault();
+        if (!disabled && !event.repeat) onPress();
+      }
+    } } : {})} minHeight={48} height="auto"
     paddingVertical={12} paddingHorizontal={16} fontFamily="brand" fontWeight="700" fontSize={16}
     backgroundColor={secondary ? brand.surface : brand.primary} color={secondary ? brand.primary : brand.surface}
     borderRadius={16} borderWidth={2} borderColor={{ default: brand.primary, 'focus-visible': brand.ink }}

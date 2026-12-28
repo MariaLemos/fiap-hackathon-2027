@@ -157,7 +157,7 @@ test('código infantil não adivinha formato: servidor recebe tentativa e retorn
   expect(await screen.findByText('Informe o código de acesso.')).toBeTruthy();
   expect(execute).not.toHaveBeenCalled();
   await fireEvent.changeText(screen.getByLabelText('Código de acesso'), 'fixture?');
-  await fireEvent.press(screen.getByText('Entrar no meu perfil'));
+  await fireEvent(screen.getByLabelText('Código de acesso'), 'submitEditing', {nativeEvent:{text:'fixture?'}});
   expect(await screen.findByText(accessErrorMessage('invalid_code'))).toBeTruthy();
   expect(execute).toHaveBeenCalledWith({code:'fixture?'});
   expect(onSuccess).not.toHaveBeenCalled();
