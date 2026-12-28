@@ -40,7 +40,8 @@ jobs:
           test -z "${SUPABASE_DB_URL:-}"
           test ! -e supabase/.temp/project-ref
           test ! -e supabase/.temp/pooler-url
-          supabase start -x studio,imgproxy,storage-api,realtime,edge-runtime,logflare,vector,supavisor > /tmp/client-supabase-start.log
+          printf 'CRESCEDIA_INVITE_TRANSPORT=mailpit-local\n' > supabase/functions/.env
+          supabase start -x studio,imgproxy,storage-api,realtime,logflare,vector,supavisor > /tmp/client-supabase-start.log
       - name: Export local public client configuration
         run: python3 supabase/export-local-client-env.py --platform android
       - name: Expo SDK compatibility and native prebuild
