@@ -129,14 +129,14 @@ def main():
     exp_email,exp_user=recipient()
     expired=issue(a,fa,exp_email)
     f.require(expired.get("ok"),"Expiry fixture issue failed")
-    expired_token,_=capture(exp_email)
+    expired_token,expired_message= capture(exp_email)
     expire(expired["data"]["id"])
     f.require(accept(exp_user,expired_token)=={"ok":False,"error":"invalid_code"},"Expired token accepted")
     f.require(any(i["id"]==expired["data"]["id"] and i["status"]=="expired" for i in f.ok(a,"list_guardian_invites",{"p_family_id":fa})["invitations"]),"Expiry status wrong")
     rev_email,rev_user=recipient()
     revoked=issue(a,fa,rev_email)
     f.require(revoked.get("ok"),"Revocation fixture issue failed")
-    revoked_token,_=capture(rev_email)
+    revoked_token,revoked_message= capture(rev_email)
     f.ok(c,"revoke_guardian_invitation",{"p_family_id":fa,"p_invitation_id":revoked["data"]["id"]})
     f.require(accept(rev_user,revoked_token)=={"ok":False,"error":"invalid_code"},"Revoked token accepted")
     f.require(any(i["id"]==revoked["data"]["id"] and i["status"]=="revoked" for i in f.ok(a,"list_guardian_invites",{"p_family_id":fa})["invitations"]),"Invited guardian cannot revoke invite")
@@ -178,6 +178,38 @@ def main():
     f.expect_error(survivor,"revoke_guardian_membership",{"p_family_id":fa,"p_membership_id":survivor_member["id"]},"invalid_state")
     f.ok(survivor,"revoke_guardian_membership",{"p_family_id":fa,"p_membership_id":orphan["id"]})
     f.require(len(f.ok(survivor,"list_guardian_invites",{"p_family_id":fa})["members"])==1,"Orphan cleanup lost live guardian")
+    # An active membership may survive Auth deletion or profile archival.
+    # Preserve an independently active guardian in the second family so the
+    # invitation denial cannot be attributed to an empty/archived family.
+    part=survivor.split(".")[1]
+    survivor_email=json.loads(base64.urlsafe_b64decode(part+"="*(-len(part)%4)))["email"]
+    invite_survivor=issue(b,fb,survivor_email)
+    f.require(invite_survivor.get("ok"),"Second family guardian invite failed")
+    survivor_token,_=capture(survivor_email)
+    f.require(accept(survivor,survivor_token).get("ok"),"Second family guardian acceptance failed")
+    archived_invite=issue(b,fb,exp_email)
+    f.require(archived_invite.get("ok"),"Archive issuer fixture invite failed")
+    archived_token,_=capture(exp_email,expired_message)
+    # Fixtures only: simulate externally archived profile while keeping membership row.
+    safe_profile=str(uuid.UUID(gb))
+    command=["docker","exec","-i","supabase_db_crescedia-local","psql","-X","-qAt","-U","postgres","-d","postgres","-v","ON_ERROR_STOP=1","-c"]
+    def local_sql(statement):
+        subprocess.run(command+[statement],check=True,stdout=subprocess.DEVNULL,stderr=subprocess.DEVNULL,timeout=10)
+    local_sql("update public.profiles set archived_at=clock_timestamp() where id='"+safe_profile+"'::uuid;")
+    f.require(accept(exp_user,archived_token)=={"ok":False,"error":"invalid_code"},"Archived issuer authorized a new membership")
+    f.require(f.read(exp_user,"families")==[],"Archived issuer granted family data")
+    f.require(any(m["isSelf"] for m in f.ok(survivor,"list_guardian_invites",{"p_family_id":fb})["members"]),"Live second guardian unavailable")
+    local_sql("update public.profiles set archived_at=null where id='"+safe_profile+"'::uuid;")
+    deleted_invite=issue(b,fb,rev_email)
+    f.require(deleted_invite.get("ok"),"Deleted issuer fixture invite failed")
+    deleted_token,_=capture(rev_email,revoked_message)
+    part=b.split(".")[1]
+    issuer_auth=str(uuid.UUID(json.loads(base64.urlsafe_b64decode(part+"="*(-len(part)%4)))["sub"]))
+    local_sql("delete from auth.users where id='"+issuer_auth+"'::uuid;")
+    f.require(accept(rev_user,deleted_token)=={"ok":False,"error":"invalid_code"},"Deleted issuer authorized a new membership")
+    f.require(f.read(rev_user,"families")==[] and f.read(rev_user,"profiles")==[],"Deleted issuer granted protected data")
+    f.require(any(m["isSelf"] for m in f.ok(survivor,"list_guardian_invites",{"p_family_id":fb})["members"]),"Live guardian lost access")
+    print("B05 archived/deleted issuer denied despite surviving membership and remaining valid guardian: PASS")
     print("B05 bounded chunked body and orphan cleanup preserve last active guardian: PASS")
     print("B05 local Edge/Mailpit, recipient verification, rotation, concurrent acceptance, equivalent permissions, RLS, expiry/revocation, concurrent last guardian and old JWT denial: PASS")
 if __name__=="__main__":

@@ -56,6 +56,19 @@ language sql stable security definer set search_path='' as $$
 $$;
 revoke execute on function private.invitation_summary(uuid) from public,anon,authenticated;
 
+-- Verify the actual live guardian account, not merely a surviving membership.
+-- This helper is private; caller identity is an additional check for issue/resend.
+create function private.invitation_guardian_active(p_family_id uuid,p_profile_id uuid,p_auth_id uuid default null) returns boolean
+language sql stable security definer set search_path='' as $
+  select exists(select 1 from public.family_memberships m
+    join public.profiles p on p.id=m.guardian_profile_id
+    join private.profile_access a on a.profile_id=p.id and a.access_kind='guardian_account' and a.revoked_at is null
+    join auth.users u on u.id=a.auth_user_id and not u.is_anonymous and u.deleted_at is null and u.email_confirmed_at is not null and u.email is not null
+    where m.family_id=p_family_id and m.guardian_profile_id=p_profile_id and m.revoked_at is null
+      and p.kind='guardian' and p.archived_at is null and (p_auth_id is null or u.id=p_auth_id))
+$;
+revoke execute on function private.invitation_guardian_active(uuid,uuid,uuid) from public,anon,authenticated;
+
 -- The Edge validates the caller using Auth.getUser. Only service_role can issue,
 -- and DB independently checks the verified actor and current family membership.
 -- Token returned solely to the Edge for delivery, never from authenticated RPC.
@@ -69,7 +82,7 @@ begin
   and not u.is_anonymous and u.deleted_at is null and a.access_kind='guardian_account' and a.revoked_at is null and p.kind='guardian' and p.archived_at is null;
   if actor is null or not exists(select 1 from public.family_memberships m where m.family_id=p_family_id and m.guardian_profile_id=actor and m.revoked_at is null) then return private.err('forbidden'); end if;
   perform 1 from public.families where id=p_family_id and archived_at is null for no key update;
-  if not found or not exists(select 1 from public.family_memberships m where m.family_id=p_family_id and m.guardian_profile_id=actor and m.revoked_at is null) then return private.err('forbidden'); end if;
+  if not found or not private.invitation_guardian_active(p_family_id,actor,p_actor_auth_id) then return private.err('forbidden'); end if;
   select * into policy from private.family_invitation_policy where singleton;
   if (select count(*) from private.family_invitation_audit where family_id=p_family_id and action in ('issued','resent') and created_at>ts-policy.send_window)>=policy.send_limit
     then return private.err('rate_limited'); end if;
@@ -146,9 +159,10 @@ begin
   perform 1 from public.families where id=target.family_id and archived_at is null for no key update;
   if not found then return private.err('invalid_code'); end if;
   select * into target from private.family_invitations where token_verifier=private.invitation_verifier(p_token) for update;
+  -- The verified recipient may have changed while waiting for the family lock.
+  select lower(btrim(email)) into email_value from auth.users where id=auth.uid() and email_confirmed_at is not null and not is_anonymous and deleted_at is null;
   if target.id is null or target.email_normalized is distinct from email_value or target.accepted_at is not null or target.revoked_at is not null
-    or target.expires_at<=clock_timestamp() or not exists(select 1 from public.family_memberships m where m.family_id=target.family_id
-      and m.guardian_profile_id=target.invited_by and m.revoked_at is null)
+    or target.expires_at<=clock_timestamp() or not private.invitation_guardian_active(target.family_id,target.invited_by)
     then return private.err('invalid_code'); end if;
   actor:=private.active_profile();
   if actor is null then

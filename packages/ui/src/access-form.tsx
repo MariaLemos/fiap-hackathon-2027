@@ -48,10 +48,10 @@ export function AccessField({ label, hint, field, kind = 'text', disabled = fals
 }
 
 /** Pending actions remain visible and cannot be submitted twice. */
-export function AccessAction({ children, onPress, disabled = false, secondary = false }: PropsWithChildren<{
-  onPress: () => void; disabled?: boolean; secondary?: boolean;
+export function AccessAction({ children, onPress, disabled = false, secondary = false, testID }: PropsWithChildren<{
+  onPress: () => void; disabled?: boolean; secondary?: boolean; testID?: string;
 }>) {
-  return <Button onPress={onPress} disabled={disabled}
+  return <Button testID={testID} onPress={onPress} disabled={disabled}
     {...(isWeb ? { render: <button type="button" />, onKeyDown: (event: KeyboardEvent<HTMLElement>) => {
       // Explicit Enter activation also supports keyboard-only access in embedded views.
       // Prevent the browser's default click so the action cannot be submitted twice.
