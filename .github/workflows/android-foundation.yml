@@ -41,6 +41,23 @@ jobs:
         run: ./gradlew --no-daemon :app:assembleRelease -PreactNativeArchitectures=x86_64
       - name: Confirm APK exists
         run: test -f apps/mobile/android/app/build/outputs/apk/release/app-release.apk
+      - name: Verify original Manrope 400 and 700 embedded in APK
+        run: |
+          python3 - <<'PY'
+          from pathlib import Path
+          import hashlib
+          import zipfile
+          apk = Path('apps/mobile/android/app/build/outputs/apk/release/app-release.apk')
+          source = Path('packages/ui/assets/fonts')
+          with zipfile.ZipFile(apk) as bundle:
+              for font in ('Manrope_400Regular.ttf', 'Manrope_700Bold.ttf'):
+                  name = 'assets/fonts/' + font
+                  packaged = bundle.read(name)
+                  original = (source / font).read_bytes()
+                  if packaged != original:
+                      raise SystemExit('Manrope font differs from B00 source: ' + name)
+                  print(name, hashlib.sha256(packaged).hexdigest())
+          PY
       - name: Install verified Maestro CLI 2.14.0
         run: |
           mkdir -p "$RUNNER_TEMP/maestro-tools"

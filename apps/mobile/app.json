@@ -1,11 +1,28 @@
 {
   "expo": {
-    "name": "Hackathon 2027",
+    "name": "CresceDia",
     "slug": "fiap-hackathon-2027",
     "version": "0.0.0",
     "scheme": "fiap-hackathon-2027",
     "plugins": [
-      "expo-router"
+      "expo-router",
+      [
+        "expo-font",
+        {
+          "android": {
+            "fonts": [
+              "../../packages/ui/assets/fonts/Manrope_400Regular.ttf",
+              "../../packages/ui/assets/fonts/Manrope_700Bold.ttf"
+            ]
+          },
+          "ios": {
+            "fonts": [
+              "../../packages/ui/assets/fonts/Manrope_400Regular.ttf",
+              "../../packages/ui/assets/fonts/Manrope_700Bold.ttf"
+            ]
+          }
+        }
+      ]
     ],
     "platforms": [
       "android",
@@ -13,6 +30,7 @@
     ],
     "android": {
       "package": "com.hackathon2027.app"
-    }
+    },
+    "icon": "./assets/branding/app-icon.png"
   }
 }

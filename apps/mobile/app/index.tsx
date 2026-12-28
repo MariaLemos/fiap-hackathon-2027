@@ -1,10 +1,3 @@
-import { FoundationScreen } from '@hackathon/presentation';
+import { HomeScreen } from '@hackathon/presentation';
 import { SafeAreaView } from 'react-native-safe-area-context';
-
-export default function Index() {
-  return (
-    <SafeAreaView style={{ flex: 1 }}>
-      <FoundationScreen />
-    </SafeAreaView>
-  );
-}
+export default function Page() { return <SafeAreaView style={{ flex: 1 }}><HomeScreen /></SafeAreaView>; }

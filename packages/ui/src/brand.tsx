@@ -1,0 +1,47 @@
+import type { PropsWithChildren, ReactNode } from 'react';
+import { Button, Text, XStack, YStack, ScrollView } from 'tamagui';
+
+export const brand = {
+  ink: '#252343', paper: '#FBF9FF', surface: '#FFFFFF', primary: '#5040B0',
+  muted: '#625C76', border: '#7A718E', honey: '#FFCA65', mint: '#A8E5CF',
+  coral: '#F59285', lavender: '#F4F0FF', error: '#A5324D', errorSurface: '#FCE7E8',
+} as const;
+
+// Tamagui v3 interprets numeric lineHeight as a ratio, not dp.
+export function BrandText({ children, title = false }: PropsWithChildren<{ title?: boolean }>) {
+  return <Text accessibilityRole={title ? 'header' : undefined} fontFamily="brand" fontSize={title ? 28 : 16}
+    lineHeight={title ? 36 / 28 : 24 / 16} fontWeight={title ? '700' : '400'} color={brand.ink}>{children}</Text>;
+}
+export function BrandButton({ children, onPress }: PropsWithChildren<{ onPress: () => void }>) {
+  return <Button minHeight={48} height="auto" paddingVertical={12} paddingHorizontal={20}
+    backgroundColor={brand.primary} color={brand.surface} fontFamily="brand" fontWeight="700"
+    borderRadius={16} borderWidth={2} borderColor={{ default: brand.primary, 'focus-visible': brand.ink }}
+    opacity={{ default: 1, press: 0.85 }} onPress={onPress}>{children}</Button>;
+}
+export function Surface({ children, tone = 'neutral' }: PropsWithChildren<{ tone?: 'neutral' | 'support' | 'reward' | 'attention' }>) {
+  const color = { neutral: brand.surface, support: brand.mint, reward: brand.honey, attention: brand.coral }[tone];
+  return <YStack backgroundColor={color} padding={20} borderRadius={24} gap={12} borderWidth={1} borderColor={brand.border}>{children}</YStack>;
+}
+export function ScreenFrame({ logo, navigation, children }: PropsWithChildren<{ logo: ReactNode; navigation?: ReactNode }>) {
+  return <ScrollView flex={1} width="100%" backgroundColor={brand.paper}>
+    <YStack width="100%" maxWidth={960} alignSelf="center" padding={20} gap={24}>
+      <XStack gap={16} alignItems="center" flexWrap="wrap">{logo}{navigation}</XStack>
+      {children}
+    </YStack>
+  </ScrollView>;
+}
+export function Feedback({ state, retry }: { state: 'loading' | 'empty' | 'error'; retry?: () => void }) {
+  const title = { loading: 'Carregando…', empty: 'Nada por aqui ainda', error: 'Não foi possível carregar' }[state];
+  const body = { loading: 'Aguarde um momento.', empty: 'As informações vão aparecer aqui quando estiverem disponíveis.', error: 'Tente novamente.' }[state];
+  return <YStack accessibilityLiveRegion="polite" accessibilityRole={state === 'error' ? 'alert' : undefined}
+    backgroundColor={state === 'error' ? brand.errorSurface : brand.lavender} padding={20} borderRadius={16} gap={12}>
+    <BrandText title>{title}</BrandText><BrandText>{body}</BrandText>
+    {state === 'error' && retry && <BrandButton onPress={retry}>Tentar novamente</BrandButton>}
+  </YStack>;
+}
+export function Grid({ children }: PropsWithChildren) {
+  return <XStack gap={16} flexWrap="wrap">{children}</XStack>;
+}
+export function GridItem({ children }: PropsWithChildren) {
+  return <YStack flexGrow={1} flexBasis={280} minWidth={0} maxWidth="100%">{children}</YStack>;
+}
