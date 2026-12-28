@@ -6,11 +6,14 @@ module.exports = defineConfig({
   video: false,
   screenshotOnRunFailure: true,
   e2e: {
+    // Keep both test modes' screenshots in the single CI upload parent.
+    screenshotsFolder: 'cypress/screenshots/e2e',
     baseUrl: 'http://127.0.0.1:3000',
     specPattern: 'cypress/e2e/**/*.cy.js',
     supportFile: 'cypress/support/e2e.js',
   },
   component: {
+    screenshotsFolder: 'cypress/screenshots/component',
     devServer: {
       framework: 'react',
       bundler: 'webpack',
