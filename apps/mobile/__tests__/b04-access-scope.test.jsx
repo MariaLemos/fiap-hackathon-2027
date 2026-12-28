@@ -58,3 +58,22 @@ test('retorno ao primeiro plano revalida e rejeita sessão revogada antes de rev
   await waitFor(()=>expect(navigation.replace).toHaveBeenCalledWith('/parear'));
   expect(screen.queryByText('Dados privados da criança')).toBeNull();
 });
+
+test('rota fora de foco nunca redireciona a rota atual; tentativa administrativa focada é negada', async () => {
+  const port={subscribeIdentityChange:()=>()=>{},getContext:async()=>({ok:true,data:child})};
+  const navigation={logo:<Text>CresceDia</Text>,push:jest.fn(),replace:jest.fn(),back:jest.fn(),Link:({children})=>children};
+  const view = (focused, isCurrent) => <UIProvider><NavigationProvider navigation={navigation}><FamilyAccessProvider port={port} deviceLabel="Fixture">
+    <AccessRouteBoundary route="guardian" focused={focused} isCurrent={isCurrent}><Text>Dados do adulto não permitidos</Text></AccessRouteBoundary>
+    <AccessRouteBoundary route="child"><Text>Perfil infantil verificado</Text></AccessRouteBoundary>
+  </FamilyAccessProvider></NavigationProvider></UIProvider>;
+  const rendered=await render(view(false,()=>false));
+  expect(await screen.findByText('Perfil infantil verificado')).toBeTruthy();
+  expect(screen.queryByText('Dados do adulto não permitidos')).toBeNull();
+  expect(navigation.replace).not.toHaveBeenCalled();
+  // A stale focus render must still consult the platform's current focus.
+  await rendered.rerender(view(true,()=>false));
+  expect(navigation.replace).not.toHaveBeenCalled();
+  await rendered.rerender(view(true,()=>true));
+  await waitFor(()=>expect(navigation.replace).toHaveBeenCalledWith('/crianca'));
+  expect(screen.queryByText('Dados do adulto não permitidos')).toBeNull();
+});

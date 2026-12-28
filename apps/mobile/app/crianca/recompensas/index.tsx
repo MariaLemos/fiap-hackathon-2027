@@ -1,3 +1,4 @@
-import { AccessRouteBoundary, SectionScreen } from '@hackathon/presentation';
+import { MobileAccessRoute } from '../../../access-route';
+import { SectionScreen } from '@hackathon/presentation';
 import { SafeAreaView } from 'react-native-safe-area-context';
-export default function Page() { return <SafeAreaView style={{ flex: 1 }}><AccessRouteBoundary route="child"><SectionScreen section="rewards" /></AccessRouteBoundary></SafeAreaView>; }
+export default function Page() { return <SafeAreaView style={{ flex: 1 }}><MobileAccessRoute route="child"><SectionScreen section="rewards" /></MobileAccessRoute></SafeAreaView>; }

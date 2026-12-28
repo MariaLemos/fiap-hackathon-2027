@@ -90,11 +90,18 @@ appId: com.hackathon2027.app
 - tapOn: "Voltar à área principal"
 - assertVisible: "Meu dia"
 - openLink: "fiap-hackathon-2027://adulto/familia"
+# Wait for the denial triggered by this link, not the already-visible child screen.
 - extendedWaitUntil:
-    visible: "Meu dia"
-    timeout: 15000
+    visible: "Você só pode acessar seu perfil."
+    timeout: 20000
+- assertVisible: "Meu dia"
 - assertNotVisible: "Perfis das crianças"
+- tapOn: "Entendi"
+- assertNotVisible: "Você só pode acessar seu perfil."
 - openLink: "fiap-hackathon-2027://crianca/tarefas/desconhecido"
+- extendedWaitUntil:
+    visible: "Detalhes da atividade"
+    timeout: 20000
 - assertVisible: "Não foi possível carregar"
 - tapOn: "Voltar para Meu dia"
 - assertVisible: "Meu dia"
@@ -107,6 +114,11 @@ appId: com.hackathon2027.app
 - extendedWaitUntil:
     visible: "Backend local ou de demonstração respondeu."
     timeout: 20000
+- openLink: "fiap-hackathon-2027://crianca"
+- extendedWaitUntil:
+    visible: "Meu dia"
+    timeout: 15000
+- assertVisible: "Olá, Criança Android A!"
 - stopApp
 - launchApp
 - extendedWaitUntil:

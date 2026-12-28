@@ -13,6 +13,7 @@ export type AccessScopeState =
 type AccessScope = {
   state: AccessScopeState; port: FamilyAccessPort | null; epoch: number; deviceLabel: string; active: boolean;
   refresh: () => Promise<void>; signOut: () => Promise<void>;
+  deniedChildRoute: boolean; setDeniedChildRoute: (denied: boolean) => void;
 };
 const ScopeContext = createContext<AccessScope | null>(null);
 
@@ -35,8 +36,10 @@ function AccessScopeProvider({ children, port: rawPort, deviceLabel, active }: P
   const signOutBusy = useRef(false);
   const [leaving, setLeaving] = useState(false);
   const [leavingError, setLeavingError] = useState<AccessError>();
+  const [deniedChildRoute, setDeniedChildRoute] = useState(false);
   const retireIdentity = useCallback(() => {
     const next = ++epochRef.current;
+    setDeniedChildRoute(false);
     // A new scope cannot observe delayed queries from the retired identity.
     void queryClient.cancelQueries();
     queryClient.clear();
@@ -84,7 +87,7 @@ function AccessScopeProvider({ children, port: rawPort, deviceLabel, active }: P
   const recover = useCallback(async () => {
     if (leavingError) await signOut(); else await refresh();
   }, [leavingError, signOut, refresh]);
-  return <ScopeContext.Provider value={{ state, port, epoch, deviceLabel, active, refresh: recover, signOut }}>
+  return <ScopeContext.Provider value={{ state, port, epoch, deviceLabel, active, refresh: recover, signOut, deniedChildRoute, setDeniedChildRoute }}>
     {children}
   </ScopeContext.Provider>;
 }
@@ -115,8 +118,10 @@ function AccessFeedback({ error, retry, signOut }: { error?: AccessError; retry:
 }
 /** Each app declares the policy at its route entry. Public forms may survive
  * transition checking; protected views cannot retain old scope data. */
-export function AccessRouteBoundary({ route, children }: PropsWithChildren<{ route: AccessRouteKind }>) {
-  const { state, refresh, signOut, port, active } = useFamilyAccess();
+export function AccessRouteBoundary({ route, children, focused = true, isCurrent }: PropsWithChildren<{
+  route: AccessRouteKind; focused?: boolean; isCurrent?: () => boolean;
+}>) {
+  const { state, refresh, signOut, port, active, setDeniedChildRoute } = useFamilyAccess();
   const navigation = useAppNavigation();
   const allowedBefore = useRef(false);
   const redirecting = useRef<AppRoute | null>(null);
@@ -124,12 +129,17 @@ export function AccessRouteBoundary({ route, children }: PropsWithChildren<{ rou
   const allowed = destination === null;
   const publicEntry = route === 'guardian-entry' || route === 'child-entry';
   useEffect(() => {
-    if (!active) { allowedBefore.current = false; redirecting.current = null; }
+    if (!active || !focused || isCurrent?.() === false) { allowedBefore.current = false; redirecting.current = null; }
     else if (allowed) { allowedBefore.current = true; redirecting.current = null; }
     else if (destination && redirecting.current !== destination) {
-      allowedBefore.current = false; redirecting.current = destination; navigation.replace(destination);
+      allowedBefore.current = false; redirecting.current = destination;
+      if (state.status === 'ready' && state.context.kind === 'child' &&
+          (route === 'guardian' || route === 'family' || route === 'guardian-entry')) setDeniedChildRoute(true);
+      navigation.replace(destination);
     }
-  }, [active, allowed, destination, navigation]);
+  }, [active, focused, isCurrent, allowed, destination, navigation, route, state, setDeniedChildRoute]);
+  // Expo keeps previous stack screens mounted. Never let a hidden route render private data or redirect the active screen.
+  if (!focused || isCurrent?.() === false) return null;
   if (allowed || (active && publicEntry && allowedBefore.current && !destination && port && state.status === 'checking')) return children;
   return <AccessFeedback error={state.status === 'error' ? state.error : undefined}
     retry={() => { void refresh(); }} signOut={port ? () => { void signOut(); } : undefined} />;
