@@ -30,6 +30,26 @@ describe('B04 — jornada real Web, Supabase local e segunda sessão autenticada
     button('Configurações').click(); cy.location('pathname').should('eq','/adulto/configuracoes');
     cy.get('a[aria-label="Voltar à área principal"]').click();
     cy.location('pathname').should('eq','/adulto/familia');
+    // A different device consumes the code while this guardian remains on the same screen.
+    button('Acesso de '+childB).click();
+    cy.location('pathname').then(path => {
+      expect(path).to.match(/^\/adulto\/pareamento\//);
+      cy.contains('Nenhum aparelho vinculado.').should('be.visible');
+      button('Gerar código').click();
+      cy.contains(/^\d{8}$/, {timeout:15000}).invoke('text').then(code => {
+        fixture('pair',{code,deviceLabel:'Aparelho remoto de teste'});
+        button('Atualizar aparelhos').click();
+        button('Revogar acesso de Aparelho remoto de teste').should('be.visible').click();
+        cy.location('pathname').should('eq',path);
+        cy.contains(code).should('be.visible');
+        button('Confirmar revogação').click();
+        cy.contains('Acesso revogado em',{timeout:15000}).should('be.visible');
+        button('Revogar acesso de Aparelho remoto de teste').should('not.exist');
+        cy.location('pathname').should('eq',path);
+        cy.injectAxe(); cy.checkA11y('main');
+      });
+    });
+    button('Voltar para família').click();
     button('Acesso de '+childA).click();
     cy.location('pathname').should('match', /^\/adulto\/pareamento\//);
     button('Gerar código').click();

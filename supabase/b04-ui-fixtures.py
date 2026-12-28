@@ -48,6 +48,15 @@ def main():
     require(len(raw)<=16384)
     payload=json.loads(raw)
     require(isinstance(payload,dict))
+    if payload.get("action")=="pair":
+        require(set(payload)=={"action","code","deviceLabel"})
+        code=payload.get("code")
+        require(isinstance(code,str) and re.fullmatch(r"[0-9]{8}",code))
+        device_label=label(payload["deviceLabel"],80)
+        token=fixture.anonymous()
+        ctx=fixture.ok(token,"pair_child_device",{"p_code":code,"p_device_label":device_label})
+        require(ctx.get("kind")=="child")
+        return {"ok":True,"childId":ctx["profile"]["id"]}
     email=payload.get("email")
     require(isinstance(email,str) and re.fullmatch(r"b04-ui-[a-z0-9-]{1,80}@example\.com",email))
     action=payload.get("action")

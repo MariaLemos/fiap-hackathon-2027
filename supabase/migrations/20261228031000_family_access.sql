@@ -261,7 +261,8 @@ declare target public.profiles%rowtype; pairing_id uuid; code text; expiry times
 begin
   select * into target from public.profiles where id=p_child_id and kind='child' and archived_at is null;
   if target.id is null or not coalesce(private.is_active_guardian(target.child_family_id),false) then return private.err('forbidden'); end if;
-  select * into target from public.profiles where id=p_child_id and kind='child' and archived_at is null for update;
+  -- Serialize issuers without blocking the consumer's FK KEY SHARE on the child.
+  select * into target from public.profiles where id=p_child_id and kind='child' and archived_at is null for no key update;
   if target.id is null or not coalesce(private.is_active_guardian(target.child_family_id),false) then return private.err('forbidden'); end if;
   if not private.take_pairing_attempt('generate') then return private.err('rate_limited'); end if;
   ts:=clock_timestamp();

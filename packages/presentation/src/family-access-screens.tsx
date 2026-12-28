@@ -120,6 +120,7 @@ function PairingForChild({ child, family }: { child: ChildSummary; family: Famil
   return <PairingAuthorizationView logo={navigation.logo} childName={child.displayName}
     code={code ? { id: code.id, code: code.code, expiresAtLabel: displayInstant(code.expiresAt, family.timezone) } : undefined}
     devices={displayDevices} devicesState={devices.isError ? 'error' : devices.isPending ? 'loading' : 'ready'}
+    devicesRefreshing={devices.isFetching} onRefreshDevices={() => { void devices.refetch(); }}
     onRetryDevices={() => { void devices.refetch(); }} selectedAccessId={selected} pending={pending} errorCode={errorCode}
     onGenerate={() => { if(port) void perform(() => port.generatePairingCode({ childId: child.id }), setCode); }}
     onRevokeCode={codeId => { if(port) void perform(() => port.revokePairingCode({ codeId }), () => setCode(undefined)); }}

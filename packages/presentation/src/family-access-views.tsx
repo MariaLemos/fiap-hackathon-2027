@@ -113,11 +113,11 @@ export function FamilyOverviewView({ logo, familyName, guardianName, children, c
 export type PairingCodeView = { id: string; code: string; expiresAtLabel: string };
 export type DeviceView = { id: string; label: string; createdAtLabel: string; revokedAtLabel: string | null };
 export function PairingAuthorizationView({ logo, childName, code, devices, selectedAccessId, pending = false, errorCode,
-  onGenerate, onRevokeCode, onSelectDevice, onConfirmRevocation, onCancelRevocation, onBack, devicesState = 'ready', onRetryDevices }: Frame & ActionState & {
+  onGenerate, onRevokeCode, onSelectDevice, onConfirmRevocation, onCancelRevocation, onBack, devicesState = 'ready', onRetryDevices, devicesRefreshing = false, onRefreshDevices }: Frame & ActionState & {
   childName: string; code?: PairingCodeView; devices: readonly DeviceView[]; selectedAccessId?: string;
   onGenerate: () => void; onRevokeCode: (codeId: string) => void;
   onSelectDevice: (accessId: string) => void; onConfirmRevocation: (accessId: string) => void;
-  onCancelRevocation: () => void; onBack: () => void; devicesState?: 'ready' | 'loading' | 'error'; onRetryDevices?: () => void;
+  onCancelRevocation: () => void; onBack: () => void; devicesState?: 'ready' | 'loading' | 'error'; onRetryDevices?: () => void; devicesRefreshing?: boolean; onRefreshDevices?: () => void;
 }) {
   const selected = devices.find(d => d.id === selectedAccessId && d.revokedAtLabel === null);
   return <FrameLayout logo={logo}>
@@ -139,18 +139,21 @@ export function PairingAuthorizationView({ logo, childName, code, devices, selec
       <BrandText title>Aparelhos vinculados</BrandText>
       {devicesState === 'loading' && <AccessNotice kind="info">Buscando aparelhos vinculados…</AccessNotice>}
       {devicesState === 'error' && <><AccessNotice kind="error">Não foi possível consultar os aparelhos.</AccessNotice>{onRetryDevices && <AccessAction secondary onPress={onRetryDevices}>Tentar novamente</AccessAction>}</>}
-      {devicesState === 'ready' && devices.length === 0 && <AccessNotice kind="info">Nenhum aparelho vinculado.</AccessNotice>}
+      {devicesState === 'ready' && onRefreshDevices && <AccessAction secondary disabled={pending || devicesRefreshing}
+        onPress={onRefreshDevices}>{devicesRefreshing ? 'Atualizando aparelhos…' : 'Atualizar aparelhos'}</AccessAction>}
+      {devicesRefreshing && devicesState === 'ready' && <AccessNotice kind="info">Buscando alterações nos aparelhos…</AccessNotice>}
+      {devicesState === 'ready' && !devicesRefreshing && devices.length === 0 && <AccessNotice kind="info">Nenhum aparelho vinculado.</AccessNotice>}
       {devices.map(device => <Surface key={device.id}>
         <BrandText title>{device.label}</BrandText>
         <BrandText>Vinculado em: {device.createdAtLabel}</BrandText>
         {device.revokedAtLabel ? <AccessNotice kind="info">Acesso revogado em {device.revokedAtLabel}</AccessNotice> :
           <><BrandText>Acesso ativo</BrandText>
-            <AccessAction secondary disabled={pending || Boolean(selected)} onPress={() => onSelectDevice(device.id)}>Revogar acesso de {device.label}</AccessAction></>}
+            <AccessAction secondary disabled={pending || devicesRefreshing || Boolean(selected)} onPress={() => onSelectDevice(device.id)}>Revogar acesso de {device.label}</AccessAction></>}
       </Surface>)}
       {selected && <Surface tone="attention">
         <BrandText title>Revogar acesso deste aparelho?</BrandText>
         <BrandText>{selected.label} não poderá mais acessar o perfil. O histórico da criança será mantido.</BrandText>
-        <AccessAction disabled={pending} onPress={() => onConfirmRevocation(selected.id)}>Confirmar revogação</AccessAction>
+        <AccessAction disabled={pending || devicesRefreshing} onPress={() => onConfirmRevocation(selected.id)}>Confirmar revogação</AccessAction>
         <AccessAction secondary disabled={pending} onPress={onCancelRevocation}>Manter acesso</AccessAction>
       </Surface>}
     </Surface>

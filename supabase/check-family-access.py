@@ -1,5 +1,6 @@
 #!/usr/bin/env python3
 """Real local Auth + PostgREST tests, never log keys, JWT, email, passwords or pairing codes."""
+import base64
 import concurrent.futures
 import json
 import os
@@ -9,6 +10,7 @@ import secrets
 import subprocess
 import threading
 import time
+import uuid
 from html import unescape
 from urllib.parse import urlsplit
 from urllib.request import Request, build_opener, HTTPRedirectHandler, urlopen
@@ -109,6 +111,71 @@ def create_family(t,label):
 def create_child(t,f,label):
     return ok(t,"create_child",{"p_family_id":f,"p_display_name":"Criança fictícia "+label})["id"]
 
+
+def replacement_race(guardian_token,child_id,old_code):
+    """Force code lock -> issuer waiting -> actual consume; never log fixture secrets."""
+    consumer=anonymous()
+    claims_part=consumer.split(".")[1]
+    claims=json.loads(base64.urlsafe_b64decode(claims_part+"="*(-len(claims_part)%4)))
+    uid=str(uuid.UUID(claims["sub"]))
+    code_id=str(uuid.UUID(old_code["id"]))
+    require(re.fullmatch(r"[0-9]{8}",old_code["code"]) is not None,"Race fixture code invalid")
+    # Local privileged harness orchestrates locks only. RPC runs as authenticated
+    # using the real anonymous Auth identity, then PostgREST verifies actual RLS.
+    command=["docker","exec","-i","supabase_db_crescedia-local","psql","-X","-qAt","-U","postgres","-d","postgres","-v","ON_ERROR_STOP=1"]
+    holder=subprocess.Popen(command,stdin=subprocess.PIPE,stdout=subprocess.PIPE,stderr=subprocess.DEVNULL,text=True,bufsize=1)
+    def send(sql):
+        holder.stdin.write(sql+"\n")
+        holder.stdin.flush()
+    def receive():
+        line=holder.stdout.readline().strip()
+        require(bool(line),"Race fixture SQL session exited")
+        return line
+    executor=concurrent.futures.ThreadPoolExecutor(max_workers=1)
+    try:
+        send("begin; set local statement_timeout='15s'; select pg_backend_pid(); select id from private.child_pairing_codes where id='"+code_id+"'::uuid for update;")
+        holder_pid=int(receive())
+        require(receive()==code_id,"Race fixture failed to hold code")
+        pending=executor.submit(rpc,guardian_token,"generate_pairing_code",{"p_child_id":child_id})
+        # Poll the actual database lock wait, not a guessed sleep. At this
+        # point the issuer obtained the child lock and waits on our code row.
+        deadline=time.monotonic()+8
+        while time.monotonic()<deadline:
+            require(not pending.done(),"Replacement passed the held code lock")
+            waiting=subprocess.check_output(command+["-c","select exists(select 1 from pg_stat_activity where "+str(holder_pid)+"=any(pg_blocking_pids(pid)));"],text=True,stderr=subprocess.DEVNULL,timeout=5).strip()
+            if waiting=="t":
+                break
+            time.sleep(0.1)
+        else:
+            raise RuntimeError("Replacement did not reach the expected lock wait")
+        send("set local role authenticated; select set_config('request.jwt.claim.sub','"+uid+"',true); select public.pair_child_device('"+old_code["code"]+"','Race fixture device');")
+        require(receive()==uid,"Race fixture identity was not set")
+        consumed=json.loads(receive())
+        require(consumed.get("ok") and consumed["data"]["kind"]=="child" and consumed["data"]["profile"]["id"]==child_id,"Concurrent consumer returned wrong typed result")
+        send("commit; select 'committed';")
+        require(receive()=="committed","Race fixture commit failed")
+        replacement=pending.result(timeout=20)
+        require(replacement.get("ok") and replacement["data"]["id"]!=code_id,"Concurrent replacement did not return a new typed code")
+        require(ok(consumer,"access_context")["profile"]["id"]==child_id and read(consumer,"profiles")==[{"id":child_id}],"Concurrent consumer escaped RLS")
+        require(read(consumer,"families")==[] and read(consumer,"family_memberships")==[],"Race child received family data")
+        fresh=anonymous()
+        expect_error(fresh,"pair_child_device",{"p_code":old_code["code"]},"invalid_code")
+        require(ok(fresh,"pair_child_device",{"p_code":replacement["data"]["code"]})["profile"]["id"]==child_id,"Replacement code unusable")
+        unused=anonymous()
+        expect_error(unused,"pair_child_device",{"p_code":replacement["data"]["code"]},"invalid_code")
+        require(ok(unused,"access_context")=={"kind":"unpaired-child"} and read(unused,"profiles")==[],"Replacement replay created an unexpected binding")
+        require(len(ok(guardian_token,"list_child_devices",{"p_child_id":child_id}))==2,"Race created incorrect number of device links")
+        print("Deterministic replacement vs consumption lock race, typed results, one link per code, RLS and replay denial: PASS")
+    finally:
+        holder.stdin.close()
+        holder.terminate()
+        try:
+            holder.wait(timeout=5)
+        except subprocess.TimeoutExpired:
+            holder.kill()
+            holder.wait(timeout=5)
+        executor.shutdown(wait=True)
+
 def main():
     global KEY
     require(not any(os.environ.get(k) for k in ("SUPABASE_ACCESS_TOKEN","SUPABASE_DB_URL")) and
@@ -178,6 +245,9 @@ def main():
     ok(a,"revoke_pairing_code",{"p_code_id":third["id"]})
     expect_error(loser,"pair_child_device",{"p_code":third["code"]},"invalid_code")
     print("Cross-family revocation denied, old JWT revoked, new device same profile, revoked code denied: PASS")
+
+    race_code=ok(a,"generate_pairing_code",{"p_child_id":a2})
+    replacement_race(a,a2,race_code)
 
     limited=anonymous()
     for _ in range(5):

@@ -162,3 +162,25 @@ test('código infantil não adivinha formato: servidor recebe tentativa e retorn
   expect(execute).toHaveBeenCalledWith({code:'fixture?'});
   expect(onSuccess).not.toHaveBeenCalled();
 });
+
+test('lista vazia oferece atualização real de aparelhos sem perder o código apresentado', async () => {
+  const refresh=jest.fn(), select=jest.fn(), confirm=jest.fn(), noop=()=>{};
+  const code={id:'fixture-code',code:'12345678',expiresAtLabel:'20:00'};
+  const props={logo,childName:'Criança exemplo',code,onGenerate:noop,onRevokeCode:noop,onSelectDevice:select,
+    onConfirmRevocation:confirm,onCancelRevocation:noop,onBack:noop,onRefreshDevices:refresh};
+  const rendered=await render(wrap(<PairingAuthorizationView {...props} devices={[]} />));
+  expect(screen.getByText('Nenhum aparelho vinculado.')).toBeTruthy();
+  await fireEvent.press(screen.getByText('Atualizar aparelhos'));
+  expect(refresh).toHaveBeenCalledTimes(1);
+  await rendered.rerender(wrap(<PairingAuthorizationView {...props} devices={[]} devicesRefreshing />));
+  expect(screen.getByText('Buscando alterações nos aparelhos…')).toBeTruthy();
+  expect(screen.getByText('12345678')).toBeTruthy();
+  const devices=[{id:'fixture-new',label:'Aparelho recém-vinculado',createdAtLabel:'20:00',revokedAtLabel:null}];
+  await rendered.rerender(wrap(<PairingAuthorizationView {...props} devices={devices} />));
+  await fireEvent.press(screen.getByText('Revogar acesso de Aparelho recém-vinculado'));
+  expect(select).toHaveBeenCalledWith('fixture-new');
+  expect(screen.getByText('12345678')).toBeTruthy();
+  await rendered.rerender(wrap(<PairingAuthorizationView {...props} devices={devices} selectedAccessId="fixture-new" />));
+  await fireEvent.press(screen.getByText('Confirmar revogação'));
+  expect(confirm).toHaveBeenCalledWith('fixture-new');
+});
