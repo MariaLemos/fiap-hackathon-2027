@@ -269,9 +269,23 @@ export function createFamilyAccessPort(url: string | undefined, publicKey: strin
       return result;
     }),
     getContext: async () => {
-      if (!transitioning && retainedRevoked) return success<AccessContext>({kind:'revoked'});
-      const result=await read(getContext);
-      return !transitioning && retainedRevoked ? success<AccessContext>({kind:'revoked'}) : result;
+      // Context revalidation may coincide with explicit login/accept/logout.
+      // Wait for the serialized transition rather than report a transient
+      // invalid_state that would unmount a public form. The internal context
+      // reader used by a transition is intentionally unchanged (no self-wait).
+      for(let attempt=0;attempt<3;attempt++){
+        if(transitioning) await transition;
+        if(transitioning) continue;
+        if(retainedRevoked) return success<AccessContext>({kind:'revoked'});
+        const snapshot=generation;
+        const result=await read(getContext);
+        if(!transitioning && retainedRevoked) return success<AccessContext>({kind:'revoked'});
+        // Never return a response from a retired generation; only retry known
+        // local races. A stable server denial (including invalid_state) stands.
+        if(transitioning || snapshot!==generation) continue;
+        return result;
+      }
+      return failure<AccessContext>('invalid_state');
     },
     createFamily: input => read(()=>rpc('create_family',{p_name:input.name,p_guardian_name:input.guardianName,p_timezone:input.timezone},context)),
     createChild: input => read(()=>rpc('create_child',{p_family_id:input.familyId,p_display_name:input.displayName},child)),

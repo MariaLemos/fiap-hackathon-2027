@@ -102,7 +102,7 @@ export function GuardianInviteAcceptanceScreen(){
       <AccessField label="Seu nome" testID="accept-name" field={name} disabled={action.pending}/>
       <AccessField label="Código do convite" testID="accept-code" kind="code" field={code} disabled={action.pending} onSubmit={submit}/>
       <Problem error={action.error}/>
-      <AccessAction disabled={action.pending} onPress={submit}>{action.pending?'Aguarde…':'Aceitar convite'}</AccessAction>
+      <AccessAction disabled={action.pending} onPress={submit}>{action.pending?'Aguarde…':'Confirmar aceite'}</AccessAction>
       {needsLogin&&<AccessAction secondary disabled={action.pending} onPress={()=>nav.replace(routes.signup)}>Criar conta e confirmar e-mail</AccessAction>}
       <AccessAction secondary disabled={action.pending} onPress={()=>nav.replace(context?.kind==='guardian'||context?.kind==='unbound-guardian'?routes.family:routes.login)}>Voltar</AccessAction>
     </Surface>

@@ -29,7 +29,7 @@ describe('B05 — convite real local e responsáveis equivalentes',()=>{
       button('Recebi um convite').click();cy.viewport(320,640);
       cy.contains('Aceitar convite').should('be.visible');input('E-mail do convite').type(guest);input('Senha').type(password,{log:false});
       input('Seu nome').type('Responsável convidado');input('Código do convite').type(result.token,{log:false});
-      button('Aceitar convite').click();
+      button('Confirmar aceite').click();
     });
     cy.location('pathname',{timeout:20000}).should('eq','/adulto/familia');
     cy.contains('Responsável convidado').should('be.visible');button('Acesso de Criança B05').should('be.visible');

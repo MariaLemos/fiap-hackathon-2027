@@ -38,9 +38,11 @@ appId: com.hackathon2027.app
 - hideKeyboard
 - scrollUntilVisible:
     element:
-      text: "Aceitar convite"
+      text: "Confirmar aceite"
     direction: DOWN
-- tapOn: "Aceitar convite"
+    timeout: 10000
+    visibilityPercentage: 90
+- tapOn: "Confirmar aceite"
 - extendedWaitUntil:
     visible: "Família Android"
     timeout: 25000

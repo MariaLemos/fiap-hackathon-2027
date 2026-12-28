@@ -182,3 +182,48 @@ test('B05 active guardian family membership change retires scope on revalidation
   expect((await a.port.getContext()).ok).toBe(true);
   expect(observer).toHaveBeenCalledTimes(1);
 });
+
+const inviteGuardianContext=(families)=>({kind:'guardian',profile:{id:childId,displayName:'Fixture'},families});
+const inviteFamily={id:familyId,name:'Family',timezone:'UTC',children:[]};
+const invitedFamily={id:'00000000-0000-4000-8000-000000000003',name:'Joined',timezone:'UTC',children:[]};
+test('B05 context polling waits for existing guardian invitation acceptance',async()=>{
+  const initial=inviteGuardianContext([inviteFamily]), joined=inviteGuardianContext([inviteFamily,invitedFamily]);
+  let current=initial,finishAccept,acceptStarted;
+  const started=new Promise(resolve=>{acceptStarted=resolve;});
+  const a=adapter({session:{user:{is_anonymous:false}},reply:name=>{
+    if(name==='accept_guardian_invitation') return new Promise(resolve=>{finishAccept=resolve;acceptStarted();});
+    return {ok:true,data:current};
+  }});
+  expect(await a.port.getContext()).toEqual({ok:true,data:initial});
+  const acceptance=a.port.acceptGuardianInvite({token:'a'.repeat(64),displayName:'Fixture'});
+  await started;
+  let pollCompleted=false;
+  const poll=a.port.getContext().then(value=>{pollCompleted=true;return value;});
+  await Promise.resolve();
+  expect(pollCompleted).toBe(false);
+  expect(a.calls.filter(([name])=>name==='access_context')).toHaveLength(1);
+  // Other protected calls still fail closed during identity transition.
+  expect(await a.port.createChild({familyId,displayName:'Fixture'})).toEqual({ok:false,error:'invalid_state'});
+  current=joined;finishAccept({ok:true,data:joined});
+  expect(await acceptance).toEqual({ok:true,data:joined});
+  expect(await poll).toEqual({ok:true,data:joined});
+});
+test('B05 context response begun before acceptance cannot restore old family scope',async()=>{
+  const initial=inviteGuardianContext([inviteFamily]), joined=inviteGuardianContext([inviteFamily,invitedFamily]);
+  let finishOld,oldStarted,first=true;
+  const started=new Promise(resolve=>{oldStarted=resolve;});
+  const a=adapter({session:{user:{is_anonymous:false}},reply:name=>{
+    if(name==='accept_guardian_invitation')return {ok:true,data:joined};
+    if(first){first=false;return new Promise(resolve=>{finishOld=resolve;oldStarted();});}
+    return {ok:true,data:joined};
+  }});
+  const prior=a.port.getContext();await started;
+  expect(await a.port.acceptGuardianInvite({token:'b'.repeat(64),displayName:'Fixture'})).toEqual({ok:true,data:joined});
+  finishOld({ok:true,data:initial});
+  expect(await prior).toEqual({ok:true,data:joined});
+});
+test('B05 stable server invalid_state is not hidden or retried by context revalidation',async()=>{
+  const a=adapter({session:{user:{is_anonymous:false}},reply:{ok:false,error:'invalid_state'}});
+  expect(await a.port.getContext()).toEqual({ok:false,error:'invalid_state'});
+  expect(a.rpc).toHaveBeenCalledTimes(1);
+});
