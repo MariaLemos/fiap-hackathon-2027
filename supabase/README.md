@@ -1,3 +1,22 @@
-# Supabase
+# Supabase — ambiente local B02
 
-A fundação usa CLI 3.8.0 e uma pilha local efêmera de CI. Não vincular nem usar credenciais/URLs de demonstração no job. O teste `supabase/tests/database/foundation_test.sql` valida o harness de pgTAP com dados fictícios, isolamento entre duas identidades e anon em transação com rollback, sem tabela permanente do produto. B02 adicionará configuração versionada, migrations, Edge Functions, seeds e testes reais do domínio. Vercel Hobby e Supabase Free exclusivo de demo estão aprovados condicionalmente à elegibilidade e vaga; cron pendente. Nenhum projeto remoto foi criado nesta fundação.
+CLI fixada em **3.8.0** (mesma versão do CI), PostgreSQL 17 e Docker. A configuração versionada é exclusiva do desenvolvimento e CI: não possui remotes, credenciais, SMTP externo ou cron. O adaptador Web/Mobile utilizará o mesmo backend; a integração dos clientes será validada separadamente.
+
+## Começar na raiz do monorepo
+
+1. Instale CLI 3.8.0 e Docker pelo caminho suportado para o sistema operacional. Confirme `supabase --version`.
+2. Execute `supabase start` (API local 54321; banco 54322; Studio 54323; Mailpit 54324). Não execute `supabase link` ou `db reset --linked` neste projeto de trabalho.
+3. `supabase db reset --local` aplica migrations e seed; `supabase test db --local` executa pgTAP. Reset é destrutivo **apenas para o banco local descartável**. Repita para confirmar reprodutibilidade.
+4. `python3 supabase/check-local.py` verifica signup, bloqueio pré-confirmação, e-mail capturado localmente, confirmação e login real. O e-mail fictício usa Mailpit; não utiliza SMTP remoto nem imprime credenciais.
+5. `supabase stop --no-backup` apaga a pilha **local descartável** quando não precisar preservar dados. Para preservar dados do desenvolvimento use `supabase stop`.
+
+O schema `private` não está exposto pela Data API; o seed cria uma tabela de fixtures exclusivamente local, sem dados pessoais, e o teste valida seus grants e os valores restaurados. O probe B01 de duas identidades e anon continua no pgTAP. Não são tabelas nem testes de família B04. A autenticação anônima é habilitada apenas nesta configuração local para futura verificação do pareamento; não habilitar em demo antes dos controles de abuso e RLS aprovados e testados.
+
+## Variáveis públicas e privadas
+
+- Web: `NEXT_PUBLIC_SUPABASE_URL`, `NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY`.
+- Mobile: `EXPO_PUBLIC_SUPABASE_URL`, `EXPO_PUBLIC_SUPABASE_PUBLISHABLE_KEY`.
+- Obtenha apenas URL e public/publishable (ou chave anon legada) do `supabase status` local. Web/emulador iOS: http://127.0.0.1:54321; emulador Android: http://10.0.2.2:54321. Chaves públicas não concedem acesso ao domínio sem autorização. Nunca exponha service role, senha do DB, tokens, segredos Brevo ou HMAC.
+- Ambiente demo (nenhum criado): exclusivamente Free, URL HTTPS e origem controlada após gates; não confundir com local nem CI. SMTP Brevo no Auth via domínio/remetente validado, TLS e segredo servidor. API REST Brevo para convites pertence a B05. Não usar `db push --include-seed`, `db reset` remoto ou copiar os fixtures locais ao demo. Cron e parâmetros pendentes; não provisionar sem aprovação.
+
+B02 não estará integralmente concluído até os clientes, autorização e elegibilidade de demo, release mínimo, smoke real e validação SMTP conforme plano. Nenhuma infraestrutura paga ou remota foi provisionada.
