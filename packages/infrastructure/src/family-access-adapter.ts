@@ -2,6 +2,26 @@ import { createClient } from '@supabase/supabase-js';
 import type { AccessContext, AccessError, ChildSummary, DeviceSummary, FamilyAccessPort, FamilySummary, GuardianSummary, PairingCode, Result } from '@hackathon/core';
 import { resolveSupabaseConfig } from './supabase-config';
 
+// Declare the precise RPC surface consumed by this adapter. Returns remain unknown
+// until the runtime DTO decoder confirms the wire envelope.
+type AccessRpcArguments = {
+  access_context: Record<string, never>;
+  create_family: { p_name: string; p_guardian_name: string; p_timezone: string };
+  create_child: { p_family_id: string; p_display_name: string };
+  generate_pairing_code: { p_child_id: string };
+  pair_child_device: { p_code: string; p_device_label: string | null };
+  list_child_devices: { p_child_id: string };
+  revoke_profile_access: { p_access_id: string };
+  revoke_pairing_code: { p_code_id: string };
+};
+type FamilyAccessDatabase = {
+  public: {
+    Tables: Record<string, never>;
+    Views: Record<string, never>;
+    Functions: { [Name in keyof AccessRpcArguments]: { Args: AccessRpcArguments[Name]; Returns: unknown } };
+  };
+};
+
 export interface AuthSessionStorage {
   getItem(key: string): string | null | Promise<string | null>;
   setItem(key: string, value: string): void | Promise<void>;
@@ -17,7 +37,7 @@ const text = (value: unknown): value is string => typeof value === 'string';
 const nullableText = (value: unknown): value is string | null => value === null || text(value);
 const id = (value: unknown): value is string => text(value) && /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(value);
 const guardian = (o: unknown): o is GuardianSummary => object(o) && id(o.id) && text(o.displayName);
-const child = (o: unknown): o is ChildSummary => guardian(o) && object(o) && nullableText(o.avatarKey);
+const child = (o: unknown): o is ChildSummary => object(o) && id(o.id) && text(o.displayName) && nullableText(o.avatarKey);
 const family = (o: unknown): o is FamilySummary => object(o) && id(o.id) && text(o.name) && text(o.timezone)
   && Array.isArray(o.children) && o.children.every(child);
 const context = (o: unknown): o is AccessContext => {
@@ -66,9 +86,9 @@ export function createFamilyAccessPort(url: string | undefined, publicKey: strin
     async setItem(key: string,value: string) { try { await storage.setItem(key,value); } catch { storageFailed=true; throw new Error('Session storage unavailable'); } },
     async removeItem(key: string) { try { await storage.removeItem(key); } catch { storageFailed=true; throw new Error('Session storage unavailable'); } },
   } : undefined;
-  let client: ReturnType<typeof createClient>;
+  let client: ReturnType<typeof createClient<FamilyAccessDatabase>>;
   try {
-    client = createClient(config.config.url, config.config.publishableKey, {
+    client = createClient<FamilyAccessDatabase>(config.config.url, config.config.publishableKey, {
       auth: { storageKey, persistSession: !!checkedStorage, storage: checkedStorage, autoRefreshToken: false, detectSessionInUrl: false },
     });
   } catch { return unavailablePort(); }
@@ -99,7 +119,7 @@ export function createFamilyAccessPort(url: string | undefined, publicKey: strin
     transition=next.then(() => undefined, () => undefined);
     return next;
   };
-  async function rpc<T>(name: string, args: Record<string,unknown>, valid: (o: unknown) => o is T): Promise<Result<T>> {
+  async function rpc<Name extends keyof AccessRpcArguments,T>(name: Name, args: AccessRpcArguments[Name], valid: (o: unknown) => o is T): Promise<Result<T>> {
     if (blocked || storageFailed) return failure('unauthorized');
     const snapshot=generation;
     const controller=new AbortController();
