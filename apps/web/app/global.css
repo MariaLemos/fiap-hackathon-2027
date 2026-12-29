@@ -20,3 +20,7 @@ main { display: flex; min-height: 100dvh; }
   color: #252343; font-weight: 700;
 }
 .route-link:focus-visible, button:focus-visible { outline: 3px solid #5040B0; outline-offset: 3px; }
+
+.route-link.routine-shortcut { display:flex; width:100%; min-height:48px; padding:12px; border:0; text-decoration:none; border-radius:16px; }
+.route-link.routine-shortcut-agenda { background:#E8F6F0; }
+.route-link.routine-shortcut-rewards { background:#FFF3D8; }

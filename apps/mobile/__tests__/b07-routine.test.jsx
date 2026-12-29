@@ -17,8 +17,11 @@ test('Meu dia exibe destaque único, períodos e status, sem segunda identidade 
  const getMyDay=jest.fn(async()=>fail?{ok:false,error:'unavailable'}:{ok:true,data:day});
  const port={subscribeIdentityChange:()=>()=>{},getContext:async()=>({ok:true,data:child}),getMyDay};
  await render(wrap(port,'child',<ChildScreen/>));
- expect(await screen.findByText('Leitura da manhã')).toBeTruthy();
- expect(screen.getByText('Leitura da manhã · Em destaque acima')).toBeTruthy();
+ const hero=within(await screen.findByTestId('routine-hero'));
+ expect(hero.getByText('Leitura da manhã')).toBeTruthy();
+ const reference=within(screen.getByTestId('routine-featured-reference'));
+ expect(reference.getByText('Leitura da manhã')).toBeTruthy();expect(reference.getByText('Em destaque acima')).toBeTruthy();
+ for(const period of ['morning','afternoon','evening'])expect(screen.getByTestId('routine-period-'+period+'-header')).toBeTruthy();
  expect(screen.getByText('Prática à tarde')).toBeTruthy();
  expect(screen.getByText('Aguardando confirmação')).toBeTruthy();
  expect(screen.getByText('Noite')).toBeTruthy();expect(screen.queryByText('Cancelada privada')).toBeNull();
@@ -27,7 +30,7 @@ test('Meu dia exibe destaque único, períodos e status, sem segunda identidade 
  expect(await screen.findByText('Não foi possível carregar')).toBeTruthy();
  expect(screen.queryByText('Leitura da manhã')).toBeNull();
  fail=false;await fireEvent.press(screen.getByRole('button',{name:'Tentar novamente'}));
- expect(await screen.findByText('Leitura da manhã')).toBeTruthy();
+ expect(within(await screen.findByTestId('routine-hero')).getByText('Leitura da manhã')).toBeTruthy();
 });
 test('painel troca filho e semana sem reaproveitar resultados do anterior',async()=>{
  const getChildWeek=jest.fn(async input=>({ok:true,data:{...day,weekStart:input.weekStart??'2026-12-28',weekEnd:input.weekStart?'2026-12-27':'2027-01-03',occurrences:input.weekStart?[]:input.childId===children[0].id?[{...first,status:'completed'}]:[{...first,title:'Rotina exclusiva B',status:'awaiting_approval'}]}}));
@@ -61,10 +64,10 @@ test('atualização bem-sucedida da programação reconsulta semana futura monta
  const port={subscribeIdentityChange:()=>()=>{},getContext:async()=>({ok:true,data:scope}),getMyDay:jest.fn(),getChildWeek,
   listTaskDefinitions:async()=>({ok:true,data:[]}),refreshTaskOccurrences};
  await render(wrap(port,'guardian',<><WeeklyRoutineScreen/><TaskDefinitionScreen/></>));
- expect(await screen.findByText('28/12/2026 a 03/01/2027')).toBeTruthy();
+ expect(await screen.findByText('28 dez – 3 jan')).toBeTruthy();expect(within(screen.getByTestId('routine-week-range')).getByText('2026 – 2027')).toBeTruthy();
  await waitFor(()=>expect(screen.getByRole('button',{name:'Próxima semana'})).toBeEnabled());
  await fireEvent.press(screen.getByRole('button',{name:'Próxima semana'}));
- expect(await screen.findByText('04/01/2027 a 10/01/2027')).toBeTruthy();
+ expect(await screen.findByText('4 jan – 10 jan')).toBeTruthy();expect(within(screen.getByTestId('routine-week-range')).getByText('2027')).toBeTruthy();
  expect(screen.getByText('Nenhuma atividade nesta semana.')).toBeTruthy();
  const before=getChildWeek.mock.calls.length;
  await fireEvent.press(screen.getByRole('button',{name:'Atualizar programação'}));

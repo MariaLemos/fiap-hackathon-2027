@@ -41,9 +41,9 @@ appId: com.hackathon2027.app
     direction: DOWN
 - scrollUntilVisible:
     element:
-      text: "Leitura da manhã · Em destaque acima"
+      text: "Em destaque acima"
     direction: DOWN
-- assertVisible: "Leitura da manhã · Em destaque acima"
+- assertVisible: "Em destaque acima"
 - scrollUntilVisible:
     element:
       text: "Organizar mochila"
