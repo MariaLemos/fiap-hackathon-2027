@@ -86,9 +86,13 @@ def check_demo_workflow(workflow, job_name, secret_name, script_name, environmen
     guard = guard.removeprefix("${{").removesuffix("}}").strip()
     if guard != "github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/main' && github.ref_protected":
         raise ValueError("Demo job must require protected main")
+    if any(key in workflow or key in job for key in ("defaults", "env")):
+        raise ValueError("Demo workflow must not substitute global shell or execution environment")
+    if job.get("runs-on") != "ubuntu-latest":
+        raise ValueError("Demo workflow must use the trusted hosted runner")
     steps = job["steps"]
     checkout = steps[0]
-    if checkout.get("uses") != "actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1" or checkout.get("with") != {
+    if set(checkout) != {"uses", "with"} or checkout.get("uses") != "actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1" or checkout.get("with") != {
         "ref": "${{ github.sha }}", "persist-credentials": "false",
     }:
         raise ValueError("Demo checkout must be pinned to the workflow SHA without persistent credentials")
@@ -102,15 +106,40 @@ def check_demo_workflow(workflow, job_name, secret_name, script_name, environmen
     exposed = [i for i, step in enumerate(steps) if secret_ref in str(step)]
     if len(gate) != 1 or len(exposed) != 1 or exposed[0] <= gate[0]:
         raise ValueError("Provider token must be scoped to one step after the exact-SHA gate")
-    if "if" in steps[gate[0]] or "if" in steps[exposed[0]]:
-        raise ValueError("Trust gate and provider step must use normal success-only execution")
+    def canonical_step(step, command, env):
+        return (set(step) == {"name", "run", "env"} and
+                isinstance(step["name"], str) and step["run"].strip() == command
+                and step["env"] == env)
 
-    if secret_ref != steps[exposed[0]].get("env", {}).get(secret_name) or script_name not in steps[exposed[0]].get("run", ""):
-        raise ValueError("Provider token must be passed through the designated script environment")
+    if gate[0] != 1 or not canonical_step(steps[gate[0]], "python3 scripts/verify-demo-foundation.py", {
+        "EXPECTED_SHA": "${{ inputs.expected_sha }}",
+        "REF_PROTECTED": "${{ github.ref_protected }}",
+        "GH_READ_TOKEN": "${{ github.token }}",
+    }):
+        raise ValueError("Exact trust gate command and inputs must be preserved")
+
+    provider_env = {secret_name: secret_ref, "REF_PROTECTED": "${{ github.ref_protected }}"}
+    provider_command = "python3 " + script_name
+    if secret_name == "VERCEL_TOKEN":
+        provider_env.update({"VERCEL_TEAM_ID": "${{ inputs.team_id }}", "OPERATION": "${{ inputs.operation }}"})
+    elif secret_name == "SUPABASE_ACCESS_TOKEN":
+        provider_env["MODE"] = "${{ inputs.mode }}"
+        provider_command += ' --mode "$MODE"'
+    else:
+        raise ValueError("Unknown demo provider contract")
+    if exposed[0] != len(steps)-1 or not canonical_step(steps[exposed[0]], provider_command, provider_env):
+        raise ValueError("Exact provider command and input bindings must be preserved")
     if secret_ref in str(workflow.get("env", {})) or secret_ref in str(job.get("env", {})):
         raise ValueError("Provider token must not be exposed globally")
     aggregate = workflow["jobs"].get("require-preflight", {})
-    if aggregate.get("needs") != [job_name] or aggregate.get("if") != "always()" or 'test "$RESULT" = success' not in str(aggregate):
+    aggregate_steps = aggregate.get("steps", [])
+    if (set(aggregate) != {"if", "needs", "runs-on", "timeout-minutes", "steps"}
+        or aggregate.get("needs") != [job_name] or aggregate.get("if") != "always()"
+        or aggregate.get("runs-on") != "ubuntu-latest"
+        or len(aggregate_steps) != 1
+        or not canonical_step(aggregate_steps[0], 'test "$RESULT" = success', {
+            "RESULT": "${{ needs." + job_name + ".result }}",
+        })):
         raise ValueError("Demo workflow must fail when provider preflight is skipped or fails")
 
 
@@ -244,6 +273,41 @@ def self_test():
                 if secret_name in step.get("env", {}):
                     unsafe = deepcopy(base); unsafe["jobs"][job_name]["steps"][step_index]["env"][secret_name] = "${{ secrets." + secret_name + " }}"
                     reject_demo(unsafe)
+        trust_index = 1
+        provider_index = len(base["jobs"][job_name]["steps"])-1
+        for index, replacement in (
+            (trust_index, "python3 scripts/verify-demo-foundation.py --self-test"),
+            (trust_index, "python3 scripts/verify-demo-foundation.py || true"),
+            (provider_index, "python3 " + script_name + " --self-test"),
+            (provider_index, base["jobs"][job_name]["steps"][provider_index]["run"].strip() + " || true"),
+        ):
+            unsafe = deepcopy(base); unsafe["jobs"][job_name]["steps"][index]["run"] = replacement
+            reject_demo(unsafe)
+        for key in ("EXPECTED_SHA", "REF_PROTECTED", "GH_READ_TOKEN"):
+            unsafe = deepcopy(base); unsafe["jobs"][job_name]["steps"][trust_index]["env"].pop(key)
+            reject_demo(unsafe)
+        unsafe = deepcopy(base); unsafe["jobs"][job_name]["steps"][trust_index]["env"]["EXPECTED_SHA"] = "${{ github.sha }}"
+        reject_demo(unsafe)
+        unsafe = deepcopy(base); unsafe["jobs"][job_name]["steps"][trust_index]["shell"] = "bash {0}"
+        reject_demo(unsafe)
+        unsafe = deepcopy(base); unsafe["defaults"] = {"run": {"shell": "bash {0}"}}
+        reject_demo(unsafe)
+        unsafe = deepcopy(base); unsafe["jobs"][job_name]["steps"][provider_index]["env"]["REF_PROTECTED"] = "true"
+        reject_demo(unsafe)
+        unsafe = deepcopy(base); unsafe["jobs"][job_name]["steps"][provider_index]["shell"] = "bash {0}"
+        reject_demo(unsafe)
+        unsafe = deepcopy(base); unsafe["jobs"]["require-preflight"]["steps"][0]["run"] = 'test "$RESULT" = success || true'
+        reject_demo(unsafe)
+        unsafe = deepcopy(base); unsafe["jobs"]["require-preflight"]["steps"][0]["env"].pop("RESULT")
+        reject_demo(unsafe)
+        unsafe = deepcopy(base); unsafe["jobs"]["require-preflight"]["steps"][0]["env"]["RESULT"] = "success"
+        reject_demo(unsafe)
+        unsafe = deepcopy(base); unsafe["jobs"]["require-preflight"]["steps"][0]["if"] = "false"
+        reject_demo(unsafe)
+        unsafe = deepcopy(base); unsafe["jobs"]["require-preflight"]["steps"][0]["shell"] = "bash {0}"
+        reject_demo(unsafe)
+        unsafe = deepcopy(base); unsafe["jobs"]["require-preflight"]["steps"].append({"run": "true"})
+        reject_demo(unsafe)
     print("Preflight self-tests passed (SQL delimiter, duplicate YAML, invalid flow, ID/env contracts).")
 
 
