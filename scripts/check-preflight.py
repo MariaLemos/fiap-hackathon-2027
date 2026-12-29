@@ -1,6 +1,8 @@
 """Fail-fast source checks; PostgreSQL and the actual Android run remain authoritative."""
 import argparse
 import re
+import subprocess
+import sys
 from pathlib import Path
 
 import yaml
@@ -67,6 +69,36 @@ def task_id_supported(selector, source):
     return bool(match and ("field(" + chr(96) + "steps.${i}." + match[1] + chr(96)) in source)
 
 
+def check_demo_workflow(workflow, job_name, secret_name, script_name):
+    if set(workflow["on"]) != {"workflow_dispatch"}:
+        raise ValueError("Demo operation must be manual-only")
+    if workflow["permissions"] != {"contents": "read", "actions": "read"}:
+        raise ValueError("Demo workflow needs minimal read-only GitHub permissions")
+    job = workflow["jobs"][job_name]
+    guard = job.get("if", "")
+    guard = guard.removeprefix("${{").removesuffix("}}").strip()
+    if guard != "github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/main' && github.ref_protected":
+        raise ValueError("Demo job must require protected main")
+    steps = job["steps"]
+    checkout = steps[0]
+    if checkout.get("uses") != "actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1" or checkout.get("with") != {
+        "ref": "${{ github.sha }}", "persist-credentials": "false",
+    }:
+        raise ValueError("Demo checkout must be pinned to the workflow SHA without persistent credentials")
+    gate = [i for i, step in enumerate(steps) if "python3 scripts/verify-demo-foundation.py" in step.get("run", "")]
+    secret_ref = "${{ secrets." + secret_name + " }}"
+    exposed = [i for i, step in enumerate(steps) if secret_ref in str(step)]
+    if len(gate) != 1 or len(exposed) != 1 or exposed[0] <= gate[0]:
+        raise ValueError("Provider token must be scoped to one step after the exact-SHA gate")
+    if secret_ref != steps[exposed[0]].get("env", {}).get(secret_name) or script_name not in steps[exposed[0]].get("run", ""):
+        raise ValueError("Provider token must be passed through the designated script environment")
+    if secret_ref in str(workflow.get("env", {})) or secret_ref in str(job.get("env", {})):
+        raise ValueError("Provider token must not be exposed globally")
+    aggregate = workflow["jobs"].get("require-preflight", {})
+    if aggregate.get("needs") != [job_name] or aggregate.get("if") != "always()" or 'test "$RESULT" = success' not in str(aggregate):
+        raise ValueError("Demo workflow must fail when provider preflight is skipped or fails")
+
+
 def check_sources():
     files = sorted((ROOT / "supabase").rglob("*.sql"))
     if not files:
@@ -96,6 +128,14 @@ def check_sources():
         raise ValueError("Required workflow entrypoint removed")
     if any(workflow["permissions"] != {"contents": "read"} for workflow in (foundation, android)):
         raise ValueError("CI permissions must be read-only")
+    for workflow_name, job, secret, script in (
+        ("vercel-demo-preflight.yml", "verify", "VERCEL_TOKEN", "scripts/preflight-vercel-demo.py"),
+        ("supabase-demo-preflight.yml", "preflight", "SUPABASE_ACCESS_TOKEN", "scripts/preflight-supabase-demo.py"),
+    ):
+        check_demo_workflow(workflow_docs[workflow_name], job, secret, script)
+    for script in ("verify-demo-foundation.py", "preflight-vercel-demo.py", "preflight-supabase-demo.py"):
+        subprocess.run([sys.executable, str(ROOT / "scripts" / script), "--self-test"],
+                       cwd=ROOT, check=True, env={}, timeout=20)
     sources = "\n".join(path.read_text(encoding="utf-8") for package in ("presentation", "ui") for path in (ROOT / "packages" / package / "src").glob("*.tsx"))
     static = explicit_test_ids(sources)
     task_source = (ROOT / "packages/presentation/src/task-definition-screen.tsx").read_text(encoding="utf-8")
@@ -136,6 +176,18 @@ def self_test():
     assert explicit_test_ids('<AccessField testID="guardian-email"/>') == {"guardian-email"}
     assert not task_id_supported("task-unknown", "field('title', 'Title')")
     assert task_id_supported("task-title", "field('title', 'Title')")
+    from copy import deepcopy
+    demo = documents((ROOT / ".github/workflows/vercel-demo-preflight.yml").read_text())[0]
+    args = ("verify", "VERCEL_TOKEN", "scripts/preflight-vercel-demo.py")
+    check_demo_workflow(demo, *args)
+    unsafe = deepcopy(demo); unsafe["on"]["pull_request"] = {}
+    rejects(lambda value: check_demo_workflow(value, *args), unsafe)
+    unsafe = deepcopy(demo); unsafe["jobs"]["verify"]["if"] = "true"
+    rejects(lambda value: check_demo_workflow(value, *args), unsafe)
+    unsafe = deepcopy(demo); unsafe["jobs"]["verify"]["steps"].reverse()
+    rejects(lambda value: check_demo_workflow(value, *args), unsafe)
+    unsafe = deepcopy(demo); unsafe["jobs"].pop("require-preflight")
+    rejects(lambda value: check_demo_workflow(value, *args), unsafe)
     print("Preflight self-tests passed (SQL delimiter, duplicate YAML, invalid flow, ID/env contracts).")
 
 
