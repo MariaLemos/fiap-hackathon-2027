@@ -2,7 +2,7 @@ import React from 'react';
 import { Text } from 'react-native';
 import { render,screen,fireEvent,waitFor,within } from '@testing-library/react-native';
 import { UIProvider } from '@hackathon/ui';
-import { ChildScreen,WeeklyRoutineScreen,FamilyAccessProvider,NavigationProvider,AccessRouteBoundary } from '@hackathon/presentation';
+import { ChildScreen,WeeklyRoutineScreen,TaskDefinitionScreen,FamilyAccessProvider,NavigationProvider,AccessRouteBoundary } from '@hackathon/presentation';
 const id=n=>'00000000-0000-4000-8000-00000000000'+n;
 const children=[{id:id(2),displayName:'Criança A',avatarKey:null},{id:id(3),displayName:'Criança B',avatarKey:null}];
 const family={id:id(1),name:'Família',timezone:'America/Sao_Paulo',children};
@@ -48,4 +48,33 @@ test('painel troca filho e semana sem reaproveitar resultados do anterior',async
  expect(await screen.findByText('Nenhuma atividade nesta semana.')).toBeTruthy();
  expect(screen.queryByText('Rotina exclusiva B')).toBeNull();
  await waitFor(()=>expect(getChildWeek).toHaveBeenLastCalledWith({familyId:family.id,childId:children[1].id,weekStart:'2026-12-21'}));
+});
+
+test('atualização bem-sucedida da programação reconsulta semana futura montada; falha não invalida',async()=>{
+ const oneFamily={...family,children:[children[0]]};
+ const scope={...guardian,families:[oneFamily]};
+ let generated=false,allow=false;
+ const getChildWeek=jest.fn(async input=>({ok:true,data:{localDate:day.localDate,timezone:day.timezone,
+  weekStart:input.weekStart??'2026-12-28',weekEnd:input.weekStart?'2027-01-10':'2027-01-03',
+  occurrences:input.weekStart&&generated?[{...first,scheduledDate:'2027-01-04',title:'Nova ocorrência materializada'}]:[]}}));
+ const refreshTaskOccurrences=jest.fn(async()=>{if(!allow)return {ok:false,error:'unavailable'};generated=true;return {ok:true,data:1};});
+ const port={subscribeIdentityChange:()=>()=>{},getContext:async()=>({ok:true,data:scope}),getMyDay:jest.fn(),getChildWeek,
+  listTaskDefinitions:async()=>({ok:true,data:[]}),refreshTaskOccurrences};
+ await render(wrap(port,'guardian',<><WeeklyRoutineScreen/><TaskDefinitionScreen/></>));
+ expect(await screen.findByText('28/12/2026 a 03/01/2027')).toBeTruthy();
+ await waitFor(()=>expect(screen.getByRole('button',{name:'Próxima semana'})).toBeEnabled());
+ await fireEvent.press(screen.getByRole('button',{name:'Próxima semana'}));
+ expect(await screen.findByText('04/01/2027 a 10/01/2027')).toBeTruthy();
+ expect(screen.getByText('Nenhuma atividade nesta semana.')).toBeTruthy();
+ const before=getChildWeek.mock.calls.length;
+ await fireEvent.press(screen.getByRole('button',{name:'Atualizar programação'}));
+ expect(await screen.findByText('Não foi possível concluir agora. Confira sua conexão e tente novamente.')).toBeTruthy();
+ expect(getChildWeek).toHaveBeenCalledTimes(before);
+ expect(screen.queryByText('Nova ocorrência materializada')).toBeNull();
+ allow=true;await waitFor(()=>expect(screen.getByRole('button',{name:'Atualizar programação'})).toBeEnabled());
+ await fireEvent.press(screen.getByRole('button',{name:'Atualizar programação'}));
+ expect(await screen.findByText('Programação atualizada pelo servidor.')).toBeTruthy();
+ expect(await screen.findByText('Nova ocorrência materializada')).toBeTruthy();
+ expect(getChildWeek).toHaveBeenCalledTimes(before+1);
+ expect(getChildWeek).toHaveBeenLastCalledWith({familyId:family.id,childId:children[0].id,weekStart:'2027-01-04'});
 });

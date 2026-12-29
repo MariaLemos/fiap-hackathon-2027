@@ -166,7 +166,7 @@ function FamilyTaskList({family,profileId}:{family:FamilySummary;profileId:strin
  <AccessAction secondary disabled={busy} onPress={()=>setArchive(task)}>Arquivar {task.title}</AccessAction></Surface>)}
  {archive&&<Surface tone="attention"><BrandText title>Arquivar {archive.title}?</BrandText><BrandText>As oportunidades futuras ainda não iniciadas serão canceladas. O histórico será preservado.</BrandText>
  <AccessAction disabled={busy} onPress={async()=>{setError(undefined);try{const result=await archiveMutation.mutateAsync(archive.id);if(result.ok){setArchive(undefined);invalidate();}else setError(result.error);}catch{setError('unavailable');}}}>Confirmar arquivamento</AccessAction><AccessAction secondary disabled={busy} onPress={()=>setArchive(undefined)}>Manter tarefa</AccessAction></Surface>}
- <AccessAction secondary disabled={busy} onPress={async()=>{setRefreshed(false);setError(undefined);try{const result=await refreshMutation.mutateAsync();if(result.ok)setRefreshed(true);else setError(result.error);}catch{setError('unavailable');}}}>Atualizar programação</AccessAction>
+ <AccessAction secondary disabled={busy} onPress={async()=>{setRefreshed(false);setError(undefined);try{const result=await refreshMutation.mutateAsync();if(result.ok){setRefreshed(true);invalidate();}else setError(result.error);}catch{setError('unavailable');}}}>Atualizar programação</AccessAction>
  {refreshed&&<AccessNotice kind="success">Programação atualizada pelo servidor.</AccessNotice>}
  {error&&<AccessNotice kind="error">{accessErrorMessage(error)}</AccessNotice>}
  <AccessAction secondary onPress={()=>navigation.replace(routes.family)}>Voltar para família</AccessAction>
