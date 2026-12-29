@@ -189,17 +189,26 @@ def check_sources():
     ):
         check_demo_workflow(workflow_docs[workflow_name], job, secret, script, environment)
 
+    # Additional provider workflows must pass independent exact-contract
+    # verifiers before their scoped references are permitted.
+    subprocess.run([sys.executable, str(ROOT / "scripts/verify-vercel-demo-release.py"), "--self-test"],
+                   cwd=ROOT, check=True, env={}, timeout=20)
+    subprocess.run([sys.executable, str(ROOT / "scripts/verify-supabase-demo-apply.py")],
+                   cwd=ROOT, check=True, env={}, timeout=20)
     for workflow_name, workflow in workflow_docs.items():
         for name, allowed in (
-            ("VERCEL_TOKEN", "vercel-demo-preflight.yml"),
-            ("SUPABASE_ACCESS_TOKEN", "supabase-demo-preflight.yml"),
+            ("VERCEL_TOKEN", {"vercel-demo-preflight.yml", "vercel-demo-release.yml"}),
+            ("SUPABASE_ACCESS_TOKEN", {"supabase-demo-preflight.yml", "supabase-demo-apply.yml"}),
         ):
-            if workflow_name != allowed and (
+            if workflow_name not in allowed and (
                 "${{ secrets." + name + " }}" in str(workflow) or
                 "${{ secrets.CRESCEDIA_" + name + " }}" in str(workflow)
             ):
                 raise ValueError("Provider secret reference outside the dedicated environment workflow")
-    for script in ("verify-demo-foundation.py", "preflight-vercel-demo.py", "preflight-supabase-demo.py"):
+    subprocess.run(["bash", "-n", str(ROOT / "scripts/build-android-demo-private.sh")],
+                   cwd=ROOT, check=True, env={}, timeout=20)
+    for script in ("verify-demo-foundation.py", "preflight-vercel-demo.py", "preflight-supabase-demo.py",
+                   "apply-supabase-demo.py", "release-vercel-demo.py", "verify-android-demo-private.py"):
         subprocess.run([sys.executable, str(ROOT / "scripts" / script), "--self-test"],
                        cwd=ROOT, check=True, env={}, timeout=20)
     sources = "\n".join(path.read_text(encoding="utf-8") for package in ("presentation", "ui") for path in (ROOT / "packages" / package / "src").glob("*.tsx"))

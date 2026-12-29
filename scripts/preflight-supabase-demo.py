@@ -153,7 +153,7 @@ def cli(args, step, workdir, env, result=True):
         raise PreflightError(step + ": CLI structured response missing; raw output withheld.") from None
 
 
-def dry_run(token, files, versions):
+def dry_run(token, files, versions, on_verified=None):
     require(not any(os.environ.get(k) for k in (
         "SUPABASE_DB_PASSWORD", "SUPABASE_DB_URL", "SUPABASE_YES", "SUPABASE_WORKDIR",
         "SUPABASE_PROFILE", "PGPASSWORD", "DATABASE_URL",
@@ -208,6 +208,8 @@ def dry_run(token, files, versions):
             print("Would apply:", name)
         print("Dry-run confirmed: no migrations, seeds, roles, Vault, config, Edge Functions, or deployment applied.")
         print("Temporary CLI login role access is authorized; not a strict no-write metadata check.")
+        if on_verified is not None:
+            on_verified(workdir, env, pending, pending_files)
 
 
 def self_test():
