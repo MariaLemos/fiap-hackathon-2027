@@ -3,7 +3,7 @@ import { useEffect, useState, type PropsWithChildren } from 'react';
 import { WebNavigation } from './navigation';
 import { useServerInsertedHTML } from 'next/navigation';
 import { UIProvider, tamaguiConfig } from '@hackathon/ui';
-import { FamilyAccessProvider } from '@hackathon/presentation';
+import { FamilyAccessProvider,createTimerStore,type TimerStore } from '@hackathon/presentation';
 import { createFamilyAccessPort } from '@hackathon/infrastructure';
 const scopeKey = 'crescedia.auth.tab.v1';
 const scopePattern = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
@@ -12,7 +12,7 @@ function rotateScope(storage: Storage) {
   // old auth entries before creating an independent, signed-out namespace.
   for (let index = storage.length - 1; index >= 0; index--) {
     const key = storage.key(index);
-    if (key?.startsWith('crescedia.auth.v1.')) storage.removeItem(key);
+    if (key?.startsWith('crescedia.auth.v1.')||key?.startsWith('crescedia.timer.v1.')) storage.removeItem(key);
   }
   const scope = crypto.randomUUID();
   storage.setItem(scopeKey, scope);
@@ -42,6 +42,7 @@ async function acquireTabScope(storage: Storage, cancelled: () => boolean): Prom
 }
 export function AppProviders({ children }: PropsWithChildren) {
   const [port, setPort] = useState<ReturnType<typeof createFamilyAccessPort> | null>(null);
+  const [timerStore,setTimerStore]=useState<TimerStore>();
   const [active, setActive] = useState(false);
   useEffect(() => {
     // Tab-scoped session survives reload, not tab closure. No server-side session or generic persisted cache.
@@ -53,6 +54,7 @@ export function AppProviders({ children }: PropsWithChildren) {
         const claim = await acquireTabScope(storage, () => cancelled);
         if (cancelled) { claim.release(); return; }
         release = claim.release;
+        setTimerStore(createTimerStore({getItem:key=>storage.getItem(key),setItem:(key,value)=>storage.setItem(key,value),removeItem:key=>storage.removeItem(key)},'crescedia.timer.v1.'+claim.scope));
         setPort(createFamilyAccessPort(process.env.NEXT_PUBLIC_SUPABASE_URL,
           process.env.NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY,
           { getItem: key => storage.getItem(key), setItem: (key, value) => storage.setItem(key,value),
@@ -76,5 +78,5 @@ export function AppProviders({ children }: PropsWithChildren) {
   useServerInsertedHTML(() => (
     <style id="tamagui-css" dangerouslySetInnerHTML={{ __html: tamaguiConfig.getCSS() }} />
   ));
-  return <UIProvider><WebNavigation><FamilyAccessProvider port={port} deviceLabel="Navegador" active={active}>{children}</FamilyAccessProvider></WebNavigation></UIProvider>;
+  return <UIProvider><WebNavigation><FamilyAccessProvider port={port} deviceLabel="Navegador" active={active} timerStore={timerStore}>{children}</FamilyAccessProvider></WebNavigation></UIProvider>;
 }

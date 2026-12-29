@@ -1,8 +1,9 @@
 'use client';
-import { BrandText, BrandButton, Surface, Feedback, Grid, GridItem, ScreenFrame } from '@hackathon/ui';
+import { BrandText, Surface, Feedback, Grid, GridItem, ScreenFrame } from '@hackathon/ui';
 import type { PropsWithChildren } from 'react';
-import { routes, useAppNavigation, validTaskId, type AppRoute } from './navigation';
+import { routes, useAppNavigation, type AppRoute } from './navigation';
 import { useFamilyAccess } from './family-access-provider';
+import { GuidedTaskScreen } from './guided-task-screen';
 import { MyDayRoutine } from './routine-screens';
 import { FamilyAccessScreen } from './family-access-screens';
 function NavLink({ to, label }: { to: AppRoute; label: string }) {
@@ -35,14 +36,7 @@ export function ChildScreen() {
  if(state.status!=='ready'||state.context.kind!=='child')return null;
  return <MyDayRoutine key={state.context.profile.id+':'+state.context.family.id} profileId={state.context.profile.id} familyId={state.context.family.id} displayName={state.context.profile.displayName}/>;
 }
-export function TaskDetailsScreen({ id }: { id: unknown }) {
-  const navigation = useAppNavigation();
-  return <Shell><BrandText title>Detalhes da atividade</BrandText>
-    {!validTaskId(id) && <BrandText>Identificador inválido.</BrandText>}
-    <Feedback state="error" />
-    <BrandButton onPress={() => navigation.replace(routes.child)}>Voltar para Meu dia</BrandButton>
-  </Shell>;
-}
+export function TaskDetailsScreen({id}:{id:unknown}){return <GuidedTaskScreen id={id}/>;}
 export function SectionScreen({ section }: { section: 'agenda' | 'rewards' | 'settings' }) {
   const titles = { agenda: 'Agenda escolar', rewards: 'Recompensas', settings: 'Configurações' };
   return <Shell><BrandText title>{titles[section]}</BrandText>{section==='settings'?<><NavLink to={routes.guardianCoordination} label="Gerenciar responsáveis" /><NavLink to={routes.tasks} label="Gerenciar tarefas" /><NavLink to={routes.invite} label="Aceitar convite" /></>:<Feedback state="empty" />}

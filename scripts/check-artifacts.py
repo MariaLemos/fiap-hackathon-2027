@@ -10,23 +10,25 @@ from pathlib import Path
 
 SCREENSHOTS = {
     "maestro": {"b04-inicio", "b04-familia-android", "b04-crianca-android", "b04-revogado-android",
-                "b05-aceito", "b06-tarefa-android", "b06-arquivado-android", "b07-meu-dia-android", "b07-semana-android"},
+                "b05-aceito", "b06-tarefa-android", "b06-arquivado-android", "b07-meu-dia-android", "b07-semana-android", "b08-guiada-android", "b08-foco-android"},
     "cypress": {"b03-entrada-crianca-320", "b04-familia-1280", "b04-crianca-320",
                 "b04-revogado-320", "b06-lista-1280", "b07-semana-1280", "b07-semana-320",
-                "b07-meu-dia-320", "b07-meu-dia-1280"},
+                "b07-meu-dia-320", "b07-meu-dia-1280", "b08-guiada-320", "b08-guiada-1280", "b08-foco-320", "b08-foco-1280"},
 }
-FLOWS = {"foundation", "b04-revoked", "b05-issue", "b05-accept", "b06-task-definition", "b07-routine"}
-FLOW_DIRS = {"revoked": "b04-revoked", "b06": "b06-task-definition", "b07": "b07-routine"}
+FLOWS = {"foundation", "b04-revoked", "b05-issue", "b05-accept", "b06-task-definition", "b07-routine", "b08-guided"}
+FLOW_DIRS = {"revoked": "b04-revoked", "b06": "b06-task-definition", "b07": "b07-routine", "b08": "b08-guided"}
 IDS = {"guardian-email", "guardian-password", "child-code", "invite-email", "accept-email",
        "accept-password", "accept-name", "accept-code", "invite-accept-submit", "task-title",
        "task-durationMinutes", "task-points", "task-scheduledTime", "task-steps-0-instruction",
-       "task-steps-0-durationMinutes", "task-save-edit-shortcut"}
+       "task-steps-0-durationMinutes", "task-save-edit-shortcut",
+       "routine-open-featured", "guided-start", "guided-timer-start", "guided-timer-pause",
+       "guided-timer-resume", "guided-focus-enter", "guided-focus-exit", "guided-step-done", "guided-clock-value"}
 COMMANDS = {"defineVariablesCommand", "applyConfigurationCommand", "launchAppCommand",
             "assertConditionCommand", "tapOnElement", "inputTextCommand", "hideKeyboardCommand", "hideKeyboard",
             "scrollUntilVisibleCommand", "scrollUntilVisible", "extendedWaitUntilCommand", "extendedWaitUntil", "takeScreenshotCommand",
             "openLinkCommand", "stopAppCommand", "swipeCommand", "eraseTextCommand",
             "waitForAnimationToEndCommand", "waitForAnimationToEnd", "scrollCommand", "scroll", "runFlowCommand", "backPressCommand",
-            "pressKeyCommand"}
+            "pressKeyCommand", "copyTextFromCommand", "copyTextFrom", "evalScriptCommand", "evalScript", "assertTrueCommand", "assertTrue"}
 STATUSES = {"COMPLETED", "FAILED", "SKIPPED", "PENDING", "RUNNING", "WARNED", "CANCELLED", "ERROR", "SUCCESS"}
 REASONS = {"adb-device-offline": r"device offline",
            "android-transport-unavailable": r"DeviceServerDiedException|StatusRuntimeException: UNAVAILABLE",
@@ -54,7 +56,11 @@ LABELS = {"Hackathon 2027", "Aguardando interação.", "Testar interação",
           "Voltar para configurações", "Dias da semana", "Horário específico",
           "Autoconfirmação", "Adicionar etapa", "Escola", "📚 Livros", "Seg", "Qua",
           "Detalhes da atividade", "Verificar conexão", "Convite enviado.*",
-          "Convite enviado. O acesso só será liberado quando aceito."}
+          "Convite enviado. O acesso só será liberado quando aceito.",
+          "Começar atividade", "ETAPA 1 DE 3", "ETAPA 2 DE 3", "Em andamento", "Pausado",
+          "Modo foco", "Etapas da atividade", "Precisa de ajuda?", "Peça ajuda a um responsável por perto.",
+          "Concluída", "Iniciar relógio", "Pausar relógio", "Retomar relógio", "Entrar no foco",
+          "Sair do foco", "Marcar etapa como feita"}
 CLASSES = {"android.view.View", "android.view.ViewGroup", "android.widget.TextView",
            "android.widget.EditText", "android.widget.Button", "android.widget.ImageView",
            "android.widget.ScrollView", "android.widget.HorizontalScrollView",
@@ -63,7 +69,8 @@ CLASSES = {"android.view.View", "android.view.ViewGroup", "android.widget.TextVi
            "android.widget.RadioButton", "android.widget.ProgressBar",
            "androidx.recyclerview.widget.RecyclerView", "android.webkit.WebView",
            "TextView", "EditText", "View", "ViewGroup", "Button", "ScrollView"}
-BUTTON_IDS = {"invite-accept-submit", "task-save-edit-shortcut"}
+BUTTON_IDS = {"invite-accept-submit", "task-save-edit-shortcut", "routine-open-featured", "guided-start", "guided-timer-start",
+              "guided-timer-pause", "guided-timer-resume", "guided-focus-enter", "guided-focus-exit", "guided-step-done"}
 DYNAMIC_LABELS = {"Família Android": "[família fixture]",
                   "Tarefas de Família Android": "Tarefas de [família fixture]",
                   "Responsáveis de Família Android": "Responsáveis de [família fixture]",
@@ -78,7 +85,9 @@ DYNAMIC_LABELS = {"Família Android": "[família fixture]",
                   "Leitura da manhã · Em destaque acima": "[atividade fixture A1] · Em destaque acima",
                   "Organizar mochila": "[atividade fixture A2]", "Rotina do irmão": "[atividade fixture B]",
                   "Semana de Criança Android A": "Semana de [criança fixture A]",
-                  "Semana de Criança Android B": "Semana de [criança fixture B]"}
+                  "Semana de Criança Android B": "Semana de [criança fixture B]",
+                  "Leitura guiada": "[atividade guiada fixture A]", "Preparar o espaço": "[etapa fixture 1]",
+                  "Ler o capítulo": "[etapa fixture 2]", "Guardar o livro": "[etapa fixture 3]"}
 
 
 def safe_label(value):
@@ -366,6 +375,11 @@ def sanitize(source, destination, kind):
 def self_test():
     assert safe_label("Em destaque acima") == "Em destaque acima"
     assert safe_label("Em destaque acima: user@example.com") is None
+    assert safe_label("ETAPA 2 DE 3") == "ETAPA 2 DE 3"
+    assert safe_label("Leitura guiada") == "[atividade guiada fixture A]"
+    assert safe_label("Leitura guiada: user@example.com") is None
+    assert safe_id("guided-step-done") == "guided-step-done"
+    assert safe_id("guided-step-done-01234567") is None
     values = ["fixture@example.com", "FixturePassword-Example!", "01234567", "f"*64]
     def chunk(kind, value):
         return struct.pack(">I", len(value)) + kind + value + struct.pack(">I", zlib.crc32(kind+value))
@@ -393,10 +407,15 @@ def self_test():
         (b07/"commands.json").write_text(json.dumps([{"command":{"assertConditionCommand":{"condition":{"visible":{"textRegex":"Leitura da manhã"}}}},"metadata":{"status":"COMPLETED"}}]))
         (b07/"b07-meu-dia-android.png").write_bytes(image)
         (b07/"b07-semana-android.png").write_bytes(image)
+        b08 = raw/"b08"; b08.mkdir()
+        (b08/"report.xml").write_text('<testsuites><testsuite tests="1" failures="0"><testcase name="secret-test-name" status="SUCCESS"/></testsuite></testsuites>')
+        (b08/"commands.json").write_text(json.dumps([{"command":{"assertConditionCommand":{"condition":{"visible":{"textRegex":"ETAPA 2 DE 3"}}}},"metadata":{"status":"COMPLETED"}}]))
+        (b08/"b08-guiada-android.png").write_bytes(image)
+        (b08/"b08-foco-android.png").write_bytes(image)
         for name in ("b04-familia-android.png","step-003-inputText-failed.png","b05-convite.png"):
             (raw/name).write_bytes(image)
         sanitize(raw,safe,"maestro")
-        assert {p.name for p in safe.iterdir()} == {"foundation.commands.json","foundation.report.xml","diagnostic-categories.json","b04-familia-android.png","b05-accept.hierarchies.json", "b07-routine.report.xml", "b07-routine.commands.json", "b07-meu-dia-android.png", "b07-semana-android.png"}
+        assert {p.name for p in safe.iterdir()} == {"foundation.commands.json","foundation.report.xml","diagnostic-categories.json","b04-familia-android.png","b05-accept.hierarchies.json", "b07-routine.report.xml", "b07-routine.commands.json", "b07-meu-dia-android.png", "b07-semana-android.png", "b08-guided.report.xml", "b08-guided.commands.json", "b08-guiada-android.png", "b08-foco-android.png"}
         for path in safe.iterdir():
             assert all(value.encode() not in path.read_bytes() for value in values)
         result = json.loads((safe/"foundation.commands.json").read_bytes())
@@ -415,11 +434,19 @@ def self_test():
         b07_trace = json.loads((safe/"b07-routine.commands.json").read_bytes())
         assert b07_trace[0]["selectorLabels"] == ["[atividade fixture A1]"]
         assert b07_trace[0]["status"] == "COMPLETED"
+        b08_trace = json.loads((safe/"b08-guided.commands.json").read_bytes())
+        assert b08_trace[0]["selectorLabels"] == ["ETAPA 2 DE 3"]
+        assert b08_trace[0]["status"] == "COMPLETED"
+        # Record only static command types and selectors for clock equality, never JS or copied content.
+        clock_trace = trace([{"command":{"copyTextFromCommand":{"selector":{"idRegex":"guided-clock-value"},"value":"FixturePassword-Example!"}},"metadata":{"status":"COMPLETED"}}, {"command":{"evalScriptCommand":{"script":"FixturePassword-Example!"}},"metadata":{"status":"COMPLETED","output":"FixturePassword-Example!"}}, {"command":{"assertTrueCommand":{"condition":"FixturePassword-Example!"}},"metadata":{"status":"COMPLETED"}}])
+        assert clock_trace[0]["command"] == "copyTextFromCommand" and clock_trace[0]["selectorIds"] == ["guided-clock-value"]
+        assert clock_trace[1]["command"] == "evalScriptCommand" and clock_trace[2]["command"] == "assertTrueCommand"
+        assert "FixturePassword-Example!" not in json.dumps(clock_trace)
         web = base/"web"; web.mkdir()
-        for name in ("b04-familia-1280.png","b05-aceite-erro-320.png","b05-coordenacao-1280.png","failed (failed).png","b07-semana-320.png","b07-meu-dia-1280.png","b07-login.png"):
+        for name in ("b04-familia-1280.png","b05-aceite-erro-320.png","b05-coordenacao-1280.png","failed (failed).png","b07-semana-320.png","b07-meu-dia-1280.png","b07-login.png","b08-guiada-320.png","b08-foco-1280.png"):
             (web/name).write_bytes(image)
         sanitize(web,base/"web-safe","cypress")
-        assert {p.name for p in (base/"web-safe").iterdir()} == {"b04-familia-1280.png","b07-semana-320.png","b07-meu-dia-1280.png"}
+        assert {p.name for p in (base/"web-safe").iterdir()} == {"b04-familia-1280.png","b07-semana-320.png","b07-meu-dia-1280.png","b08-guiada-320.png","b08-foco-1280.png"}
         (raw/"secret.env").write_text(values[1])
         try:
             sanitize(raw,base/"blocked","maestro")

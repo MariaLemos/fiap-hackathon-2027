@@ -23,8 +23,9 @@ function TaskMeta({task,today,hero=false}:{task:OccurrenceSummary;today:string;h
   <RoutineStatus label={status[task.status]+(late?' · Atrasada':'')} kind={task.status} hero={hero}/>
  </RoutineStack>;
 }
-function TaskCard({task,today}:{task:OccurrenceSummary;today:string}){
- return <RoutineRow gap={8}><RoutineIconTile name={task.iconKey} size={34} color={brand.primary}/><RoutineFlex><TaskMeta task={task} today={today}/></RoutineFlex></RoutineRow>;
+function taskAction(task:OccurrenceSummary){return task.status==='pending'?'Abrir atividade':task.status==='in_progress'?'Continuar atividade':'Ver atividade';}
+function TaskCard({task,today,onOpen}:{task:OccurrenceSummary;today:string;onOpen?:(id:string)=>void}){
+ return <RoutineStack gap={8}><RoutineRow gap={8}><RoutineIconTile name={task.iconKey} size={34} color={brand.primary}/><RoutineFlex><TaskMeta task={task} today={today}/></RoutineFlex></RoutineRow>{onOpen&&<RoutineAction kind="soft" label={taskAction(task)+' '+task.title} display={taskAction(task)} onPress={()=>onOpen(task.id)} testID={'routine-open-'+task.id}/>}</RoutineStack>;
 }
 function Shortcuts({wide}:{wide:boolean}){
  const {Link}=useAppNavigation();
@@ -47,14 +48,14 @@ export function MyDayRoutine({profileId,familyId,displayName}:{profileId:string;
  return <RoutineFrame logo={nav.compactLogo??nav.logo} action={<RoutineAction label="Atualizar Meu dia" display="Atualizar" icon="refresh" disabled={query.isFetching} onPress={refresh} testID="routine-day-refresh"/>}>
   <RoutineStack gap={4}><RoutineText heading size={wide?32:28} bold>Meu dia</RoutineText><RoutineRow gap={6} wrap><RoutineText color={brand.muted}>Olá, {displayName}!</RoutineText>{day&&<RoutineText color={brand.muted}>· {routineDateLabel(day.localDate)}</RoutineText>}</RoutineRow></RoutineStack>
   {deniedChildRoute&&<><AccessNotice kind="info">Você só pode acessar seu perfil.</AccessNotice><AccessAction secondary onPress={()=>setDeniedChildRoute(false)}>Entendi</AccessAction></>}
-  {query.isError?<RoutineBox><RoutineText size={18} bold heading>Seu próximo passo</RoutineText><Feedback state="error" retry={refresh}/></RoutineBox>:day?<DayContent day={day} refresh={refresh} busy={query.isFetching} showRefresh={false} shortcuts={<Shortcuts wide={wide}/>}/>:<RoutineBox><RoutineText size={18} bold heading>Seu próximo passo</RoutineText><Feedback state="loading"/></RoutineBox>}
+  {query.isError?<RoutineBox><RoutineText size={18} bold heading>Seu próximo passo</RoutineText><Feedback state="error" retry={refresh}/></RoutineBox>:day?<DayContent day={day} refresh={refresh} busy={query.isFetching} showRefresh={false} shortcuts={<Shortcuts wide={wide}/>} onOpenTask={id=>nav.push(routes.task(id))}/>:<RoutineBox><RoutineText size={18} bold heading>Seu próximo passo</RoutineText><Feedback state="loading"/></RoutineBox>}
   {!day&&<Shortcuts wide={false}/>}
   <RoutineRow><RoutineFlex/><RoutineAction kind="plain" label="Sair do meu perfil" icon="exit" onPress={()=>{void signOut();}}/><RoutineFlex grow={wide?0:1}/></RoutineRow>
  </RoutineFrame>;
 }
-export function DayContent({day,refresh,busy=false,showRefresh=true,shortcuts}:{day:ChildDay;refresh:()=>void;busy?:boolean;showRefresh?:boolean;shortcuts?:ReactNode}){
+export function DayContent({day,refresh,busy=false,showRefresh=true,shortcuts,onOpenTask}:{day:ChildDay;refresh:()=>void;busy?:boolean;showRefresh?:boolean;shortcuts?:ReactNode;onOpenTask?:(id:string)=>void}){
  const wide=useRoutineWide(),ordered=orderedOccurrences(day.occurrences),featured=highlightedOccurrence(ordered);
- const hero=<RoutineHero wide={wide}>{featured?<><RoutineIconTile name={featured.iconKey} size={52} fill={brand.honey}/><RoutineFlex><TaskMeta task={featured} today={day.localDate} hero/></RoutineFlex></>:<RoutineFlex><RoutineText color={brand.surface}>{ordered.length?'Nenhuma atividade para iniciar agora.':'Nenhuma atividade programada para hoje.'}</RoutineText></RoutineFlex>}</RoutineHero>;
+ const hero=<RoutineHero wide={wide}>{featured?<><RoutineIconTile name={featured.iconKey} size={52} fill={brand.honey}/><RoutineFlex><TaskMeta task={featured} today={day.localDate} hero/>{onOpenTask&&<RoutineAction kind="soft" label={taskAction(featured)+' '+featured.title} display={taskAction(featured)} onPress={()=>onOpenTask(featured.id)} testID="routine-open-featured"/>}</RoutineFlex></>:<RoutineFlex><RoutineText color={brand.surface}>{ordered.length?'Nenhuma atividade para iniciar agora.':'Nenhuma atividade programada para hoje.'}</RoutineText></RoutineFlex>}</RoutineHero>;
  return <>
   {showRefresh&&<RoutineAction label="Atualizar Meu dia" icon="refresh" disabled={busy} onPress={refresh} testID="routine-day-refresh"/>}
   {wide&&shortcuts?<RoutineColumns wide testID="routine-day-top"><RoutineFlex grow={2}>{hero}</RoutineFlex><RoutineFlex>{shortcuts}</RoutineFlex></RoutineColumns>:hero}
@@ -63,7 +64,7 @@ export function DayContent({day,refresh,busy=false,showRefresh=true,shortcuts}:{
    {taskPeriods.map(period=>{const card=<RoutineBox stretch={wide} testID={'routine-period-'+period}><RoutinePeriodHeader name={period} label={periods[period]}/>
      {ordered.filter(o=>occurrencePeriod(o)===period).length===0?<RoutineText size={14} color={brand.muted}>Nenhuma atividade neste período.</RoutineText>:
       ordered.filter(o=>occurrencePeriod(o)===period).map(o=>o.id===featured?.id?
-       <RoutineStack key={o.id} gap={2} testID="routine-featured-reference"><RoutineText bold>{o.title}</RoutineText><RoutineText size={14} color={brand.muted}>Em destaque acima</RoutineText></RoutineStack>:<TaskCard key={o.id} task={o} today={day.localDate}/>)}
+       <RoutineStack key={o.id} gap={2} testID="routine-featured-reference"><RoutineText bold>{o.title}</RoutineText><RoutineText size={14} color={brand.muted}>Em destaque acima</RoutineText></RoutineStack>:<TaskCard key={o.id} task={o} today={day.localDate} onOpen={onOpenTask}/>)}
     </RoutineBox>;return wide?<RoutineFlex key={period}>{card}</RoutineFlex>:<RoutineStack key={period}>{card}</RoutineStack>;})}
   </RoutineColumns>
   {!wide&&shortcuts}

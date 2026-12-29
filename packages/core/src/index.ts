@@ -5,3 +5,5 @@ export type * from './application/guardian-invite';
 export * from './application/task-definition';
 
 export * from './application/routine-read';
+
+export * from './application/guided-task';

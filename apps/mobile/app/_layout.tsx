@@ -4,11 +4,12 @@ import { Stack } from 'expo-router';
 import { AppState, Platform } from 'react-native';
 import * as SecureStore from 'expo-secure-store';
 import { UIProvider } from '@hackathon/ui';
-import { FamilyAccessProvider } from '@hackathon/presentation';
+import { FamilyAccessProvider,createTimerStore } from '@hackathon/presentation';
 import { createFamilyAccessPort } from '@hackathon/infrastructure';
 import { MobileNavigation } from '../navigation';
 export default function RootLayout() {
   const instance = useRef<ReturnType<typeof createFamilyAccessPort> | null>(null);
+  const [timerStore]=useState(()=>createTimerStore({getItem:SecureStore.getItemAsync,setItem:SecureStore.setItemAsync,removeItem:SecureStore.deleteItemAsync},'crescedia.timer.v1'));
   const [port, setPort] = useState<ReturnType<typeof createFamilyAccessPort> | null>(null);
   const [active, setActive] = useState(AppState.currentState !== 'background' && AppState.currentState !== 'inactive');
   useEffect(() => {
@@ -21,7 +22,7 @@ export default function RootLayout() {
     return () => subscription.remove();
   }, []);
   return <UIProvider><MobileNavigation>
-    <FamilyAccessProvider port={port} deviceLabel={Platform.OS === 'ios' ? 'iOS' : 'Android'} active={active}>
+    <FamilyAccessProvider port={port} deviceLabel={Platform.OS === 'ios' ? 'iOS' : 'Android'} active={active} timerStore={timerStore}>
       <Stack screenOptions={{ headerShown: false }} />
     </FamilyAccessProvider>
   </MobileNavigation></UIProvider>;

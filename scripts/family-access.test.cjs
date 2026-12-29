@@ -19,6 +19,8 @@ const taskCore=load('packages/core/src/application/task-definition.ts');
 const taskRpc=load('packages/infrastructure/src/task-definition-adapter.ts',{'@hackathon/core':taskCore});
 const routineCore=load('packages/core/src/application/routine-read.ts',{'./task-definition':taskCore});
 const routineRpc=load('packages/infrastructure/src/routine-read-adapter.ts',{'@hackathon/core':routineCore});
+const guidedCore=load('packages/core/src/application/guided-task.ts',{'./task-definition':taskCore,'./routine-read':routineCore});
+const guidedRpc=load('packages/infrastructure/src/guided-task-adapter.ts',{'@hackathon/core':guidedCore});
 const childId='00000000-0000-4000-8000-000000000001';
 const familyId='00000000-0000-4000-8000-000000000002';
 function adapter({session=null,reply={ok:true,data:{kind:'unpaired-child'}},storage,signoutError=null}={}) {
@@ -37,9 +39,9 @@ function adapter({session=null,reply={ok:true,data:{kind:'unpaired-child'}},stor
   const functions={invoke:jest.fn(async()=>({data:{ok:false,error:'unavailable'},error:null}))};
   const createClient=jest.fn(()=>({auth,rpc,functions}));
   const {createFamilyAccessPort}=load('packages/infrastructure/src/family-access-adapter.ts',{
-    '@supabase/supabase-js':{createClient},'./supabase-config':config,'./task-definition-adapter':taskRpc,'./routine-read-adapter':routineRpc
+    '@supabase/supabase-js':{createClient},'./supabase-config':config,'./task-definition-adapter':taskRpc,'./routine-read-adapter':routineRpc,'./guided-task-adapter':guidedRpc
   });
-  return {port:createFamilyAccessPort('http://127.0.0.1:54321','sb_publishable_synthetic',storage),createFamilyAccessPort, createClient,auth,calls,rpc,functions};
+  return {port:createFamilyAccessPort('http://127.0.0.1:54321','sb_publishable_synthetic',storage),createFamilyAccessPort, createClient,auth,calls,rpc,functions,emitAuth:(event,next)=>{current=next;authCallback(event,next);}};
 }
 test('core validates inputs without SDK and preserves password whitespace',async()=>{
   const calls=[];
@@ -230,4 +232,38 @@ test('B05 stable server invalid_state is not hidden or retried by context revali
   const a=adapter({session:{user:{is_anonymous:false}},reply:{ok:false,error:'invalid_state'}});
   expect(await a.port.getContext()).toEqual({ok:false,error:'invalid_state'});
   expect(a.rpc).toHaveBeenCalledTimes(1);
+});
+
+test('SDK restore SIGNED_IN before INITIAL_SESSION is not an identity transition',async()=>{
+ const session={user:{id:childId,is_anonymous:true}};
+ const context={kind:'child',profile:{id:childId,displayName:'Fixture',avatarKey:null},family:{id:familyId,name:'Fixture family'}};
+ const a=adapter({session,reply:{ok:true,data:context}}),listener=jest.fn();
+ a.port.subscribeIdentityChange(listener);
+ // Pinned SDK 2.121.0 initialize() flushes recovered SIGNED_IN before
+ // its onAuthStateChange INITIAL_SESSION callback.
+ let resolve; a.auth.getSession.mockImplementationOnce(()=>new Promise(r=>{resolve=r;}));
+ const recovering=a.port.getContext();
+ a.emitAuth('SIGNED_IN',session);
+ a.emitAuth('INITIAL_SESSION',session);
+ resolve({data:{session},error:null});
+ expect(await recovering).toEqual({ok:true,data:context});
+ expect(listener).not.toHaveBeenCalled();
+ a.emitAuth('SIGNED_IN',session);a.emitAuth('TOKEN_REFRESHED',session);
+ expect(listener).not.toHaveBeenCalled();
+ a.emitAuth('SIGNED_IN',{user:{id:familyId,is_anonymous:true}});
+ expect(listener).toHaveBeenCalledTimes(1);
+ a.emitAuth('SIGNED_OUT',null);expect(listener).toHaveBeenCalledTimes(2);
+ expect(await a.port.getContext()).toEqual({ok:true,data:{kind:'signed-out'}});
+});
+test('getContext establishes a baseline even if initial auth callback arrives late',async()=>{
+ const session={user:{id:childId,is_anonymous:true}};
+ const a=adapter({session}),listener=jest.fn();
+ a.port.subscribeIdentityChange(listener);expect((await a.port.getContext()).ok).toBe(true);
+ a.emitAuth('SIGNED_IN',session);expect(listener).not.toHaveBeenCalled();
+ a.emitAuth('SIGNED_IN',{user:{id:familyId,is_anonymous:true}});expect(listener).toHaveBeenCalledTimes(1);
+});
+test('real logout before INITIAL_SESSION still retires access',()=>{
+ const a=adapter({session:{user:{id:childId,is_anonymous:true}}}),listener=jest.fn();
+ a.port.subscribeIdentityChange(listener);a.emitAuth('SIGNED_OUT',null);
+ expect(listener).toHaveBeenCalledTimes(1);
 });

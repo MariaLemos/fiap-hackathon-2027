@@ -1,9 +1,10 @@
 'use client';
 import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState, type PropsWithChildren } from 'react';
 import { QueryClient, QueryClientProvider, useQuery, useQueryClient } from '@tanstack/react-query';
-import { createFamilyAccessUseCases, createTaskDefinitionUseCases, createRoutineReadUseCases, type RoutineReadPort, type TaskDefinitionPort, type AccessContext, type AccessError, type FamilyAccessPort, type GuardianInvitePort } from '@hackathon/core';
+import { createFamilyAccessUseCases, createTaskDefinitionUseCases, createRoutineReadUseCases, createGuidedTaskUseCases, type GuidedTaskPort, type RoutineReadPort, type TaskDefinitionPort, type AccessContext, type AccessError, type FamilyAccessPort, type GuardianInvitePort } from '@hackathon/core';
 import { BrandText, Feedback, ScreenFrame, Surface, AccessAction } from '@hackathon/ui';
 import { routes, useAppNavigation, type AppRoute } from './navigation';
+import type { TimerStore } from './execution-timer';
 import type { TaskEditorMemory } from './task-definition-screen';
 
 class AccessFailure extends Error { constructor(readonly code: AccessError) { super(code); } }
@@ -12,7 +13,7 @@ export type AccessScopeState =
   | { status: 'error'; error: AccessError }
   | { status: 'ready'; context: AccessContext };
 type AccessScope = {
-  state: AccessScopeState; port: FamilyAccessPort | null; guardianInvites?: GuardianInvitePort; taskDefinitions?: TaskDefinitionPort; routineRead?:RoutineReadPort; epoch: number; deviceLabel: string; active: boolean;
+  state: AccessScopeState; port: FamilyAccessPort | null; guardianInvites?: GuardianInvitePort; taskDefinitions?: TaskDefinitionPort; routineRead?:RoutineReadPort; guidedTask?:GuidedTaskPort; timerStore?:TimerStore; epoch: number; deviceLabel: string; active: boolean;
   refresh: () => Promise<void>; signOut: () => Promise<void>;
   taskEditorMemory: { current: TaskEditorMemory | undefined };
   deniedChildRoute: boolean; setDeniedChildRoute: (denied: boolean) => void;
@@ -20,22 +21,23 @@ type AccessScope = {
 const ScopeContext = createContext<AccessScope | null>(null);
 
 /** One QueryClient per app composition. Never cache credentials or raw sessions. */
-export function FamilyAccessProvider({ children, port, deviceLabel, active = true }: PropsWithChildren<{
-  port: FamilyAccessPort | null; deviceLabel: string; active?: boolean;
+export function FamilyAccessProvider({ children, port, deviceLabel, active = true, timerStore }: PropsWithChildren<{
+  port: FamilyAccessPort | null; deviceLabel: string; active?: boolean; timerStore?:TimerStore;
 }>) {
   const [client] = useState(() => new QueryClient({ defaultOptions: { queries: { retry: false } } }));
   return <QueryClientProvider client={client}>
-    <AccessScopeProvider port={port} deviceLabel={deviceLabel} active={active}>{children}</AccessScopeProvider>
+    <AccessScopeProvider port={port} deviceLabel={deviceLabel} active={active} timerStore={timerStore}>{children}</AccessScopeProvider>
   </QueryClientProvider>;
 }
-function AccessScopeProvider({ children, port: rawPort, deviceLabel, active }: PropsWithChildren<{
-  port: FamilyAccessPort | null; deviceLabel: string; active: boolean;
+function AccessScopeProvider({ children, port: rawPort, deviceLabel, active, timerStore }: PropsWithChildren<{
+  port: FamilyAccessPort | null; deviceLabel: string; active: boolean; timerStore?:TimerStore;
 }>) {
   const queryClient = useQueryClient();
   const port = useMemo(() => rawPort ? createFamilyAccessUseCases(rawPort) : null, [rawPort]);
   const guardianInvites=rawPort && 'listGuardianInvites' in rawPort ? rawPort as FamilyAccessPort & GuardianInvitePort : undefined;
   const taskDefinitions = useMemo(() => rawPort && 'listTaskDefinitions' in rawPort ? createTaskDefinitionUseCases(rawPort as FamilyAccessPort & TaskDefinitionPort) : undefined, [rawPort]);
   const routineRead=useMemo(()=>rawPort&&'getMyDay' in rawPort?createRoutineReadUseCases(rawPort as FamilyAccessPort & RoutineReadPort):undefined,[rawPort]);
+  const guidedTask=useMemo(()=>rawPort&&'getMyTask' in rawPort?createGuidedTaskUseCases(rawPort as FamilyAccessPort & GuidedTaskPort):undefined,[rawPort]);
   const epochRef = useRef(0);
   // Only unsaved task form values; never persisted or rendered without current access.
   const taskEditorMemory = useRef<TaskEditorMemory | undefined>(undefined);
@@ -53,7 +55,8 @@ function AccessScopeProvider({ children, port: rawPort, deviceLabel, active }: P
     queryClient.clear();
     setEpoch(next);
   }, [queryClient]);
-  useEffect(() => port?.subscribeIdentityChange(retireIdentity), [port, retireIdentity]);
+  const retireSession=useCallback(()=>{void timerStore?.clear().catch(()=>{});retireIdentity();},[timerStore,retireIdentity]);
+  useEffect(() => port?.subscribeIdentityChange(retireSession), [port, retireSession]);
   const query = useQuery({
     queryKey: ['family-access-context', epoch],
     enabled: Boolean(port) && active && !leaving,
@@ -99,17 +102,24 @@ function AccessScopeProvider({ children, port: rawPort, deviceLabel, active }: P
   }, [active, port, refresh, retireIdentity]);
   const signOut = useCallback(async () => {
     if (!port || signOutBusy.current) return;
-    signOutBusy.current = true; setLeavingError(undefined); setLeaving(true); retireIdentity();
+    signOutBusy.current = true; setLeavingError(undefined); setLeaving(true); retireSession();
     try {
       const result = await port.signOut();
       if (!result.ok) setLeavingError(result.error);
     } catch { setLeavingError('unavailable'); }
-    finally { signOutBusy.current = false; setLeaving(false); retireIdentity(); }
-  }, [port, retireIdentity]);
+    finally { signOutBusy.current = false; setLeaving(false); retireSession(); }
+  }, [port, retireSession]);
   const state: AccessScopeState = !port || leaving || !active ? { status: 'checking' }
     : leavingError ? { status: 'error', error: leavingError }
     : query.isError ? { status: 'error', error: query.error instanceof AccessFailure ? query.error.code : 'unavailable' }
     : query.data ? { status: 'ready', context: query.data } : { status: 'checking' };
+  const verifiedKind=state.status==='ready'?state.context.kind:undefined;
+  const verifiedChild=state.status==='ready'&&state.context.kind==='child'?state.context:undefined;
+  const verifiedProfileId=verifiedChild?.profile.id,verifiedFamilyId=verifiedChild?.family.id;
+  useEffect(()=>{
+    if(verifiedKind==='child'&&verifiedProfileId&&verifiedFamilyId)void timerStore?.retainOwner({profileId:verifiedProfileId,familyId:verifiedFamilyId}).catch(()=>{});
+    else if(verifiedKind&&verifiedKind!=='child')void timerStore?.clear().catch(()=>{});
+  },[verifiedKind,verifiedProfileId,verifiedFamilyId,timerStore]);
   useEffect(() => {
     const draft = taskEditorMemory.current;
     if (!draft) return;
@@ -123,7 +133,7 @@ function AccessScopeProvider({ children, port: rawPort, deviceLabel, active }: P
   const recover = useCallback(async () => {
     if (leavingError) await signOut(); else await refresh();
   }, [leavingError, signOut, refresh]);
-  return <ScopeContext.Provider value={{ state, port, guardianInvites, taskDefinitions, routineRead, epoch, deviceLabel, active, refresh: recover, signOut, taskEditorMemory, deniedChildRoute, setDeniedChildRoute }}>
+  return <ScopeContext.Provider value={{ state, port, guardianInvites, taskDefinitions, routineRead, guidedTask, timerStore, epoch, deviceLabel, active, refresh: recover, signOut, taskEditorMemory, deniedChildRoute, setDeniedChildRoute }}>
     {children}
   </ScopeContext.Provider>;
 }

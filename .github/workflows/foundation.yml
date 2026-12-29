@@ -213,6 +213,8 @@ jobs:
         run: python3 supabase/check-family-access.py
       - name: Real guardian invitation Edge, Mailpit and membership race
         run: python3 supabase/check-guardian-invites.py
+      - name: Real guided task execution, ordering and revocation race
+        run: python3 supabase/check-guided-task.py
       - name: Stop disposable local stack
         if: always()
         run: |

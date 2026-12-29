@@ -1,8 +1,8 @@
 {
   "schema": 1,
-  "review_date": "2026-12-27",
+  "review_date": "2026-12-29",
   "review_status": "revisado_documentalmente",
-  "approval_scope": "ADR-020 GitHub Actions e entrega automatizada após autorização explícita de release aprovada por Maria; preservar decisões anteriores e preservar o gate de release. Restrição adicional confirmada por Maria: nenhum serviço/assinatura/plano pago; no máximo um domínio opcional mediante aprovação de nome e preço, nenhuma aquisição autorizada. ADR-021 segue proposta. Subdecisão de e-mail da ADR-021 aprovada por Maria: Brevo Free, SMTP no Supabase Auth e API REST HTTPS via Edge Functions para e-mails próprios. Subdecisão Mobile aprovada por Maria: execução/validação em emulador e aparelho físico, Maestro/GitHub Actions, código público e vídeo; sem distribuição pública, lojas ou cadastro de distribuição; APK de distribuição e EAS Build opcionais. Vercel Hobby acadêmico não comercial (CLI externa, HTTPS, sem auto-deploy) e Supabase local dev/CI isolado + um único projeto remoto Free exclusivo de demo se houver vaga: decisões já tomadas, reafirmadas por Maria em 27/12/2026 às 14h39 BRT, sem alterar outros projetos, plano pago/trial/cartão/domínio pago obrigatório; elegibilidade, provisionamento e gates pendentes. Apenas agendamento permanece proposta. Nenhuma ADR integral adicional.",
+  "approval_scope": "ADR-020 GitHub Actions e entrega automatizada após autorização explícita de release aprovada por Maria; preservar decisões anteriores e preservar o gate de release. Restrição adicional confirmada por Maria: nenhum serviço/assinatura/plano pago; no máximo um domínio opcional mediante aprovação de nome e preço, nenhuma aquisição autorizada. ADR-021 segue proposta. Subdecisão de e-mail da ADR-021 aprovada por Maria: Brevo Free, SMTP no Supabase Auth e API REST HTTPS via Edge Functions para e-mails próprios. Subdecisão Mobile aprovada por Maria: execução/validação em emulador e aparelho físico, Maestro/GitHub Actions, código público e vídeo; sem distribuição pública, lojas ou cadastro de distribuição; APK de distribuição e EAS Build opcionais. Vercel Hobby acadêmico não comercial (CLI externa, HTTPS, sem auto-deploy) e Supabase local dev/CI isolado + um único projeto remoto Free exclusivo de demo se houver vaga: decisões já tomadas, reafirmadas por Maria em 27/12/2026 às 14h39 BRT, sem alterar outros projetos, plano pago/trial/cartão/domínio pago obrigatório; elegibilidade, provisionamento e gates pendentes. Apenas agendamento permanece proposta. Nenhuma ADR integral adicional. TIMER-01 aprovado por Maria em 29/12/2026 às 12h00 BRT: somente §2 do documento Pendencias-Tecnicas-Hackathon-Propostas.md, sem aprovação de outras propostas nem confirmação de implementação ou teste B08/B16.",
   "adr": [
     {
       "id": "ADR-001",
@@ -847,6 +847,23 @@
         "aguardando aprovação de Maria",
         "## Decisão proposta"
       ]
+    },
+    {
+      "id": "TIMER-01",
+      "file": "ADR-008-Tarefas-Rotina-Hackathon.md",
+      "required": [
+        "TIMER-01",
+        "deadline absoluto em UTC",
+        "segundo plano não pausa automaticamente",
+        "selecionar explicitamente um valor editável",
+        "nunca conclui, penaliza, autoriza ou altera pontos",
+        "sem sincronização do relógio entre dispositivos",
+        "conclusão ou cancelamento remoto encerra relógio e foco"
+      ],
+      "forbidden": [
+        "armazenamento/sincronização do relógio permanece pendente",
+        "fallback/seleção explícita a definir"
+      ]
     }
   ],
   "model_table_count": 34,
@@ -858,7 +875,10 @@
     "Indice-Decisoes-e-Rastreabilidade-Hackathon.md",
     "Registro-Consistencia-Hackathon.json",
     "verificar_documentacao_hackathon.py",
-    "ADR-003-Framework-Mobile-Hackathon.md"
+    "ADR-003-Framework-Mobile-Hackathon.md",
+    "ADR-008-Tarefas-Rotina-Hackathon.md",
+    "ADR-015-Gerenciamento-Estado-Hackathon.md",
+    "Modelo-Relacional-Hackathon.md"
   ],
   "pending_decisions": [
     {
@@ -901,22 +921,22 @@
     "ADR-005-Gerenciador-De-Pacotes-Hackathon.md": "92095cf22b4aebbfa7dc1d351e486b7b0884e4681ebc6d682f6b7f95254e9e84",
     "ADR-006-Arquitetura-Interna-Hackathon.md": "931105f7b27b082eac9b6a8835a7a9d36118c3976bd2a641bad65c8bf168a73b",
     "ADR-007-Identidade-Acesso-Familiar-Hackathon.md": "d6b0d243e4836e0eb06e4492ae4018b734c0ae301d375c54f606ca5d43ced3a0",
-    "ADR-008-Tarefas-Rotina-Hackathon.md": "958335dc84f50e662c16d8a7a1e29d83403960f3123661ae2a6534e2303a3522",
+    "ADR-008-Tarefas-Rotina-Hackathon.md": "405a4894a759df96e4b897f1d185ad3da1d419bd851223e9060fb1f2d020f26e",
     "ADR-009-Gamificacao-Hackathon.md": "3b95822e30df1dae437f91b7d414271ba5db09a83bb394381b98ac23d21a8710",
     "ADR-010-Agenda-Escolar-Hackathon.md": "fc9bf7e73f1d03955a79e6495ee3118faf308c942b3f4ee8437c718889455de0",
     "ADR-011-Acessibilidade-Personalizacao-Hackathon.md": "9cc2004e54a40f44d78a0cc856daeedac61c0c1b480dd24f9aed57950316bc6c",
     "ADR-012-Alertas-Notificacoes-Hackathon.md": "64dde129126f05408690da77dd4241eef17b89969cd14d7694073880da4a634f",
     "ADR-013-Geracao-Ocorrencias-Hackathon.md": "39e8ab3799269b78998243f13aecc96582ca9b11b3e303b0641e9e3c3c8ef276",
     "ADR-014-Carteira-Historico-Pontos-Hackathon.md": "7343ed77d157a957a23b880e414c2004974641637257768ab111627c1e7ddb9d",
-    "ADR-015-Gerenciamento-Estado-Hackathon.md": "dabae57b3e68d0420eada594a40559fd60020f63faf89d7d98ab00bd78d7820b",
+    "ADR-015-Gerenciamento-Estado-Hackathon.md": "be4abfa9793b8fbf16cde613dacfa2641b046c20fff60e099f769a448fb1d31a",
     "ADR-016-Design-System-Hackathon.md": "b24470b1336344a7a08a34031a0e8c655df94d7d893e06c5d0e37811223bada7",
     "ADR-017-Formularios-Validacao-Hackathon.md": "93987dc5aa324fd19a785e2006434a03676f3d9c35712131047cf4228a09ee84",
     "ADR-018-Navegacao-Universal-Hackathon.md": "dce9b5666c82602582f21ef29128ed2a55f2be3cef256ef5710b37279b90767a",
-    "ADR-019-Estrategia-Testes-Hackathon.md": "06d194a3aa3217f16e4ac7e9086d426b1989b34b9aa2fcef6b415ab4b5b61a99",
-    "Modelo-Relacional-Hackathon.md": "b18b9e156567e986270614f400a2aaa3f0f1a339252e4c988b8ab53e0e3e22bc",
+    "ADR-019-Estrategia-Testes-Hackathon.md": "ddac3929f7b86ad1b6798a8c20cde005af463b75a40d3c6473dc0753efb70025",
+    "Modelo-Relacional-Hackathon.md": "625666b3c29994283d1d362436d2f5a5952a3b70bbd5023d1a83d5a9667813c3",
     "Diretriz-Avaliacao-Decisoes-Tecnicas.md": "e84445b97e3786a301b94269ac8b2851d1fe2d9cc3b101acb9f63fd9010d13c5",
-    "Indice-Decisoes-e-Rastreabilidade-Hackathon.md": "60d194d0b59c8915eb5227573da06c2f610f4549454792e5d9d33fce1cc8a712",
-    "verificar_documentacao_hackathon.py": "8d2b52d1e1c6e52f0813864abd3f7c3ebe536cd0f99bdc827fa57a5d2d7fcf64",
+    "Indice-Decisoes-e-Rastreabilidade-Hackathon.md": "60fff0041e69cdef8d1eda300392dab3c06ab0b52afe499dca91b3838b181537",
+    "verificar_documentacao_hackathon.py": "2bb0e0f2d332c8151f60add0f485a0512ce88f130e7b4b0b64a854fda144bde6",
     "ADR-020-CI-CD-Hackathon.md": "07b5ac21828f89e161389df7c60ea21a9eb851ee3e1770ef93c8045b8f858ac7"
   }
 }

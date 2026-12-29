@@ -1,6 +1,6 @@
 # Detalhamento técnico das pendências — Hackathon FIAP
 
-**26/12/2026 · Status: propostas para revisão, não substituem as ADRs aceitas.** Base: 19 ADRs, índice e modelo de 34 tabelas regularizados na mesma data. Não são migrations, código implementado ou testes executados. As escolhas abaixo tornam explícitas lacunas identificadas na auditoria; os valores iniciais são parâmetros ajustáveis, não requisitos do PDF.
+**26/12/2026 · Status: propostas para revisão, não substituem as ADRs aceitas; §2 aprovado por Maria em 29/12/2026 às 12h00 BRT (TIMER-01), ainda sem implementação validada.** Base: 19 ADRs, índice e modelo de 34 tabelas regularizados na mesma data. Não são migrations, código implementado ou testes executados. As escolhas abaixo tornam explícitas lacunas identificadas na auditoria; os valores iniciais são parâmetros ajustáveis, não requisitos do PDF.
 
 ## 1. Idempotência de sugestões escolares (ADR-007/008/010/013)
 
@@ -24,7 +24,7 @@ Contrato conceitual (nomes finais na migration):
 
 **Aceite da implementação:** dois responsáveis concorrentes; criação direta e aprovação concorrentes; repetição/redeposicionamento; evento editado; pedido recusado; arquivamento; tarefa manual com mesmo título; rollback sem registros órfãos; tentativa de família alheia não revela existência. UQ é defesa mesmo se um novo caminho esquecer a trava. Definir ordem de locks e testar em sessões separadas.
 
-## 2. Temporizador e modo foco (ADR-008/011/012/015)
+## 2. Temporizador e modo foco (ADR-008/011/012/015) — aprovado em 29/12/2026
 
 | Alternativa | Benefício | Limitação |
 |---|---|---|
@@ -32,7 +32,7 @@ Contrato conceitual (nomes finais na migration):
 | Persistência local por identidade e ocorrência | Funciona em recarga, baixo custo e sem acoplamento remoto | Não sincroniza dispositivos |
 | Temporizador persistido no banco | Sincroniza entre dispositivos | Conflitos, tráfego e estado de domínio desnecessário |
 
-**Proposta:** estado local de apresentação, persistência mínima por (identidade ativa, ocorrência, etapa opcional), usando adaptadores de storage de plataforma. Não guardar em cache de dados remotos nem misturar com sessão de outro perfil. Campos: running/paused, deadline absoluto em UTC ou remaining_ms, duration_ms, stage_id, versão do estado; não salvar a cada segundo. Duração efetiva: etapa se definida, senão duração da tarefa ao executar tarefa sem etapas; quando ausente apresentar seleção simples (sugestão inicial 10 minutos, editável). Não requer configurar tempo para toda tarefa. Relógio deriva do deadline, sem contagem acumulativa baseada em intervalos; pausa captura restante, retomada redefine deadline. Segundo plano não pausa automaticamente; reload no mesmo dispositivo recupera. Ao voltar, recalcular restante; chegada a zero só mostra feedback gentil, nunca conclui tarefa, penaliza, autoriza ou altera pontos. Sem promessa de alerta do sistema operacional em background. Ajuste manual do relógio só afeta UI; dados do servidor permanecem autoritativos. Troca de perfil limpa/desvincula o temporizador; se ocorrência concluída/cancelada remotamente, encerrar relógio e sair do foco com feedback. Ajuda sempre acessível; alertas internos suprimidos durante foco, persistidos no servidor para depois.
+**Decisão aprovada (TIMER-01):** estado local de apresentação, persistência mínima por (identidade ativa, ocorrência, etapa opcional), usando adaptadores de storage de plataforma. Não guardar em cache de dados remotos nem misturar com sessão de outro perfil. Campos: running/paused, deadline absoluto em UTC ou remaining_ms, duration_ms, stage_id, versão do estado; não salvar a cada segundo. Duração efetiva: etapa se definida, senão duração da tarefa ao executar tarefa sem etapas; quando ausente apresentar seleção simples e explícita (sugestão inicial 10 minutos, editável). Não requer configurar tempo para toda tarefa. Relógio deriva do deadline, sem contagem acumulativa baseada em intervalos; pausa captura restante, retomada redefine deadline. Segundo plano não pausa automaticamente; reload no mesmo dispositivo recupera. Ao voltar, recalcular restante; chegada a zero só mostra feedback gentil, nunca conclui tarefa, penaliza, autoriza ou altera pontos. Sem promessa de alerta do sistema operacional em background. Ajuste manual do relógio só afeta UI; dados do servidor permanecem autoritativos. Troca de perfil limpa/desvincula o temporizador; se ocorrência concluída/cancelada remotamente, encerrar relógio e sair do foco com feedback. Ajuda sempre acessível; alertas internos suprimidos durante foco, persistidos no servidor para depois (integração backend B16, não alegada como pronta nesta decisão).
 
 **Aceite:** fake clock, duração ausente, pausa/retomada, recarga, app suspenso, chegada a zero, troca de sessão, ocorrência resolvida por outro dispositivo, modo simples distinto de foco, movimento reduzido; zero escrita de banco por tick.
 
@@ -77,7 +77,7 @@ Temas: tokens semânticos por perfil, composição independente de escala, modo 
 | Grupo | Aprovação necessária | Validação para fechar |
 |---|---|---|
 | Idempotência/arquivamento/recusa | mecanismo físico, política de recriação e mudanças relevantes no modelo | constraints/migrations e concorrência reais |
-| Temporizador | comportamento persistido localmente, fallback UX | CT/RNTL e fluxo em aparelho |
+| Temporizador | TIMER-01 aprovado por Maria em 29/12/2026 às 12h00 BRT; implementação/validação pendentes | CT/RNTL, fake clock e fluxo em aparelho; ajuda/alertas backend B16 |
 | Cron/fuso | ADR-021, horizonte/frequência e política histórica | SQL, logs e simulação de lacuna |
 | Segurança | parâmetros iniciais e fluxo de convite; sem reduzir controles aprovados | RLS/grants reais, SMTP e abusos |
 | Lote, entrega, conquistas e grade | confirmar semântica de lote, marcos e vigência | suíte de casos de uso e SQL |
