@@ -19,6 +19,14 @@ on:
         options:
           - verify
           - bootstrap
+      credential_source:
+        description: Environment secret by default; repository secret only during explicitly approved temporary window
+        required: true
+        type: choice
+        default: environment
+        options:
+          - environment
+          - repository-temporary
 
 permissions:
   contents: read
@@ -45,13 +53,23 @@ jobs:
           EXPECTED_SHA: ${{ inputs.expected_sha }}
           REF_PROTECTED: ${{ github.ref_protected }}
           GH_READ_TOKEN: ${{ github.token }}
+          CREDENTIAL_SOURCE: ${{ inputs.credential_source }}
         run: |
           python3 scripts/verify-demo-foundation.py
       - name: Verify scope and mocked negative cases without provider access
         run: python3 scripts/preflight-vercel-demo.py --self-test
       - name: Verify Vercel scope or bootstrap the empty demo project
+        if: success() && inputs.credential_source == 'environment'
         env:
           VERCEL_TOKEN: ${{ secrets.CRESCEDIA_VERCEL_TOKEN }}
+          VERCEL_TEAM_ID: ${{ inputs.team_id }}
+          OPERATION: ${{ inputs.operation }}
+          REF_PROTECTED: ${{ github.ref_protected }}
+        run: python3 scripts/preflight-vercel-demo.py
+      - name: Explicit temporary repository credential (same operation)
+        if: success() && inputs.credential_source == 'repository-temporary'
+        env:
+          VERCEL_TOKEN: ${{ secrets.VERCEL_TOKEN }}
           VERCEL_TEAM_ID: ${{ inputs.team_id }}
           OPERATION: ${{ inputs.operation }}
           REF_PROTECTED: ${{ github.ref_protected }}

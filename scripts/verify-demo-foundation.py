@@ -1,6 +1,7 @@
 #!/usr/bin/env python3
 """Validate protected main and exact-SHA Foundation without deploy credentials."""
 import argparse
+from datetime import datetime, timezone
 import json
 import os
 import re
@@ -8,6 +9,7 @@ import sys
 import urllib.request
 import urllib.parse
 
+TEMPORARY_CUTOFF = datetime(2027, 1, 5, 3, 0, tzinfo=timezone.utc)
 REPO = "MariaLemos/fiap-hackathon-2027"
 REQUIRED = {"preflight-security-and-syntax", "documentation", "local-pgtap",
             "workspace-install", "native-unit", "android / android-maestro", "ci-required"}
@@ -34,7 +36,11 @@ def get(path):
         return json.loads(raw)
 
 
-def verify(env, fetch):
+def verify(env, fetch, now=None):
+    source = env["CREDENTIAL_SOURCE"]
+    require(source in ("environment", "repository-temporary"))
+    if source == "repository-temporary":
+        require((now if now is not None else datetime.now(timezone.utc)) < TEMPORARY_CUTOFF)
     sha = env["EXPECTED_SHA"]
     require(re.fullmatch("[0-9a-f]{40}", sha) is not None)
     require(env["GITHUB_EVENT_NAME"] == "workflow_dispatch")
@@ -60,7 +66,7 @@ def verify(env, fetch):
 def self_test():
     sha = "a" * 40
     env = {"EXPECTED_SHA": sha, "GITHUB_SHA": sha, "GITHUB_EVENT_NAME": "workflow_dispatch",
-           "GITHUB_REPOSITORY": REPO, "GITHUB_REF": "refs/heads/main", "REF_PROTECTED": "true"}
+           "GITHUB_REPOSITORY": REPO, "GITHUB_REF": "refs/heads/main", "REF_PROTECTED": "true", "CREDENTIAL_SOURCE": "environment"}
     branch = {"protected": True, "commit": {"sha": sha}}
     run = {"id": 1, "run_number": 1, "run_attempt": 2, "head_sha": sha, "head_branch": "main",
            "event": "push", "head_repository": {"full_name": REPO}, "status": "completed", "conclusion": "success"}
@@ -79,6 +85,18 @@ def self_test():
             return
         raise AssertionError("Expected protected-main preflight denial")
     verify(env, fixture())
+    verify({**env, "CREDENTIAL_SOURCE": "repository-temporary"}, fixture(),
+           datetime(2027, 1, 5, 2, 59, tzinfo=timezone.utc))
+    for invalid in ("", "fallback", "repository"):
+        reject({**env, "CREDENTIAL_SOURCE": invalid}, fixture())
+    missing = dict(env); missing.pop("CREDENTIAL_SOURCE")
+    reject(missing, fixture())
+    try:
+        verify({**env, "CREDENTIAL_SOURCE": "repository-temporary"}, fixture(), TEMPORARY_CUTOFF)
+    except ValueError:
+        pass
+    else:
+        raise AssertionError("Expired temporary credential source was accepted")
     for k, v in (("EXPECTED_SHA", "bad"), ("GITHUB_SHA", "b"*40), ("GITHUB_EVENT_NAME", "pull_request"),
                  ("GITHUB_REPOSITORY", "other/repo"), ("GITHUB_REF", "refs/heads/dev"), ("REF_PROTECTED", "false")):
         reject({**env, k:v}, fixture())

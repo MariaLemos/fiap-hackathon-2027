@@ -97,28 +97,33 @@ def check_demo_workflow(workflow, job_name, secret_name, script_name, environmen
     }:
         raise ValueError("Demo checkout must be pinned to the workflow SHA without persistent credentials")
     gate = [i for i, step in enumerate(steps) if "python3 scripts/verify-demo-foundation.py" in step.get("run", "")]
+    credential_input = workflow["on"]["workflow_dispatch"]["inputs"]["credential_source"]
+    if ({key: credential_input.get(key) for key in ("required", "type", "default", "options")} != {
+        "required": "true", "type": "choice", "default": "environment",
+        "options": ["environment", "repository-temporary"],
+    }):
+        raise ValueError("Credential source must be explicit and default to environment")
     secret_ref = "${{ secrets.CRESCEDIA_" + secret_name + " }}"
     legacy_ref = "${{ secrets." + secret_name + " }}"
-    if legacy_ref in str(workflow):
-        raise ValueError("Repository-wide provider secret reference is forbidden")
-    if str(workflow).count(secret_ref) != 1:
-        raise ValueError("Provider secret must appear only once in the designated environment job")
-    exposed = [i for i, step in enumerate(steps) if secret_ref in str(step)]
-    if len(gate) != 1 or len(exposed) != 1 or exposed[0] <= gate[0]:
-        raise ValueError("Provider token must be scoped to one step after the exact-SHA gate")
-    def canonical_step(step, command, env):
-        return (set(step) == {"name", "run", "env"} and
+    if str(workflow).count(secret_ref) != 1 or str(workflow).count(legacy_ref) != 1:
+        raise ValueError("Each provider secret must appear only in its designated explicit step")
+    if len(gate) != 1 or gate[0] != 1:
+        raise ValueError("Exact trust gate position must be preserved")
+    def canonical_step(step, command, env, condition=None):
+        keys = {"name", "run", "env"} | ({"if"} if condition is not None else set())
+        return (set(step) == keys and
                 isinstance(step["name"], str) and step["run"].strip() == command
-                and step["env"] == env)
+                and step["env"] == env and step.get("if") == condition)
 
-    if gate[0] != 1 or not canonical_step(steps[gate[0]], "python3 scripts/verify-demo-foundation.py", {
+    if not canonical_step(steps[gate[0]], "python3 scripts/verify-demo-foundation.py", {
         "EXPECTED_SHA": "${{ inputs.expected_sha }}",
         "REF_PROTECTED": "${{ github.ref_protected }}",
         "GH_READ_TOKEN": "${{ github.token }}",
+        "CREDENTIAL_SOURCE": "${{ inputs.credential_source }}",
     }):
         raise ValueError("Exact trust gate command and inputs must be preserved")
 
-    provider_env = {secret_name: secret_ref, "REF_PROTECTED": "${{ github.ref_protected }}"}
+    provider_env = {"REF_PROTECTED": "${{ github.ref_protected }}"}
     provider_command = "python3 " + script_name
     if secret_name == "VERCEL_TOKEN":
         provider_env.update({"VERCEL_TEAM_ID": "${{ inputs.team_id }}", "OPERATION": "${{ inputs.operation }}"})
@@ -127,10 +132,12 @@ def check_demo_workflow(workflow, job_name, secret_name, script_name, environmen
         provider_command += ' --mode "$MODE"'
     else:
         raise ValueError("Unknown demo provider contract")
-    if exposed[0] != len(steps)-1 or not canonical_step(steps[exposed[0]], provider_command, provider_env):
-        raise ValueError("Exact provider command and input bindings must be preserved")
-    if secret_ref in str(workflow.get("env", {})) or secret_ref in str(job.get("env", {})):
-        raise ValueError("Provider token must not be exposed globally")
+    if not canonical_step(steps[-2], provider_command, {**provider_env, secret_name: secret_ref},
+                          "success() && inputs.credential_source == 'environment'"):
+        raise ValueError("Environment provider step must be exclusive and exact")
+    if not canonical_step(steps[-1], provider_command, {**provider_env, secret_name: legacy_ref},
+                          "success() && inputs.credential_source == 'repository-temporary'"):
+        raise ValueError("Temporary repository provider step must be exclusive and exact")
     aggregate = workflow["jobs"].get("require-preflight", {})
     aggregate_steps = aggregate.get("steps", [])
     if (set(aggregate) != {"if", "needs", "runs-on", "timeout-minutes", "steps"}
@@ -187,8 +194,9 @@ def check_sources():
             ("VERCEL_TOKEN", "vercel-demo-preflight.yml"),
             ("SUPABASE_ACCESS_TOKEN", "supabase-demo-preflight.yml"),
         ):
-            if "${{ secrets." + name + " }}" in str(workflow) or (
-                workflow_name != allowed and "${{ secrets.CRESCEDIA_" + name + " }}" in str(workflow)
+            if workflow_name != allowed and (
+                "${{ secrets." + name + " }}" in str(workflow) or
+                "${{ secrets.CRESCEDIA_" + name + " }}" in str(workflow)
             ):
                 raise ValueError("Provider secret reference outside the dedicated environment workflow")
     for script in ("verify-demo-foundation.py", "preflight-vercel-demo.py", "preflight-supabase-demo.py"):
@@ -271,8 +279,25 @@ def self_test():
                 unsafe = deepcopy(base); unsafe["jobs"][job_name]["steps"][step_index]["if"] = "always()"
                 reject_demo(unsafe)
                 if secret_name in step.get("env", {}):
-                    unsafe = deepcopy(base); unsafe["jobs"][job_name]["steps"][step_index]["env"][secret_name] = "${{ secrets." + secret_name + " }}"
+                    unsafe = deepcopy(base)
+                    current = step["env"][secret_name]
+                    alternate = "${{ secrets." + secret_name + " }}" if "CRESCEDIA_" in current else "${{ secrets.CRESCEDIA_" + secret_name + " }}"
+                    unsafe["jobs"][job_name]["steps"][step_index]["env"][secret_name] = alternate
                     reject_demo(unsafe)
+        unsafe = deepcopy(base); unsafe["on"]["workflow_dispatch"]["inputs"]["credential_source"]["default"] = "repository-temporary"
+        reject_demo(unsafe)
+        unsafe = deepcopy(base); unsafe["on"]["workflow_dispatch"]["inputs"].pop("credential_source")
+        reject_demo(unsafe)
+        unsafe = deepcopy(base); unsafe["jobs"][job_name]["steps"][-1]["if"] = "success() && inputs.credential_source == 'environment'"
+        reject_demo(unsafe)
+        unsafe = deepcopy(base); unsafe["jobs"][job_name]["steps"][-1]["if"] = "success() && (inputs.credential_source == 'repository-temporary' || inputs.credential_source == 'environment')"
+        reject_demo(unsafe)
+        unsafe = deepcopy(base); unsafe["jobs"][job_name]["steps"][-2].pop("if")
+        reject_demo(unsafe)
+        unsafe = deepcopy(base); unsafe["jobs"][job_name]["steps"][-1]["env"][secret_name] = "${{ secrets." + secret_name + " || secrets.CRESCEDIA_" + secret_name + " }}"
+        reject_demo(unsafe)
+        unsafe = deepcopy(base); unsafe["jobs"][job_name]["steps"].pop()
+        reject_demo(unsafe)
         trust_index = 1
         provider_index = len(base["jobs"][job_name]["steps"])-1
         for index, replacement in (
@@ -283,7 +308,7 @@ def self_test():
         ):
             unsafe = deepcopy(base); unsafe["jobs"][job_name]["steps"][index]["run"] = replacement
             reject_demo(unsafe)
-        for key in ("EXPECTED_SHA", "REF_PROTECTED", "GH_READ_TOKEN"):
+        for key in ("EXPECTED_SHA", "REF_PROTECTED", "GH_READ_TOKEN", "CREDENTIAL_SOURCE"):
             unsafe = deepcopy(base); unsafe["jobs"][job_name]["steps"][trust_index]["env"].pop(key)
             reject_demo(unsafe)
         unsafe = deepcopy(base); unsafe["jobs"][job_name]["steps"][trust_index]["env"]["EXPECTED_SHA"] = "${{ github.sha }}"
