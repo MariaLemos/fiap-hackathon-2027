@@ -2,7 +2,7 @@
 import { useState,type ReactNode } from 'react';
 import { useQuery } from '@tanstack/react-query';
 import { addLocalDays,highlightedOccurrence,occurrencePeriod,orderedOccurrences,weeklyCounts,taskPeriods,type ChildDay,type OccurrenceSummary,type FamilySummary,type ChildWeek } from '@hackathon/core';
-import { AccessAction,AccessNotice,Feedback,brand,routineTone,useRoutineWide,useRoutineCompactScale,RoutineText,RoutineBox,RoutineStack,RoutineRow,RoutineFlex,RoutineFrame,RoutineAction,RoutineIconTile,RoutineStatus,RoutineHero,RoutinePeriodHeader,RoutineCountCard,RoutineCountRow,RoutineSegment,RoutineShortcutContent,RoutineColumns,RoutineWrap,RoutineCell } from '@hackathon/ui';
+import { AccessAction,AccessNotice,Feedback,brand,useRoutineWide,useRoutineCompactScale,RoutineText,RoutineBox,RoutineStack,RoutineRow,RoutineFlex,RoutineFrame,RoutineAction,RoutineIconTile,RoutineStatus,RoutineHero,RoutinePeriodHeader,RoutineCountCard,RoutineCountRow,RoutineSegment,RoutineShortcutContent,RoutineColumns,RoutineWrap,RoutineCell } from '@hackathon/ui';
 import { useFamilyAccess } from './family-access-provider';
 import { routes,useAppNavigation } from './navigation';
 const periods={morning:'Manhã',afternoon:'Tarde',evening:'Noite'};
