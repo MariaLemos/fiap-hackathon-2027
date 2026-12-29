@@ -1,10 +1,7 @@
 name: Android foundation validation
 
 on:
-  pull_request:
-  push:
-    branches: [main, chore/monorepo-foundation]
-  workflow_dispatch:
+  workflow_call:
 
 permissions:
   contents: read
@@ -40,7 +37,8 @@ jobs:
           test -z "${SUPABASE_DB_URL:-}"
           test ! -e supabase/.temp/project-ref
           test ! -e supabase/.temp/pooler-url
-          supabase start -x studio,imgproxy,storage-api,realtime,edge-runtime,logflare,vector,supavisor > /tmp/client-supabase-start.log
+          printf 'CRESCEDIA_INVITE_TRANSPORT=mailpit-local\n' > supabase/functions/.env
+          supabase start -x studio,imgproxy,storage-api,realtime,logflare,vector,supavisor > /tmp/client-supabase-start.log
       - name: Export local public client configuration
         run: python3 supabase/export-local-client-env.py --platform android
       - name: Expo SDK compatibility and native prebuild
@@ -96,12 +94,16 @@ jobs:
           emulator-options: -no-window -gpu swiftshader_indirect -no-snapshot -noaudio -no-boot-anim
           disable-animations: true
           script: bash scripts/android-foundation-smoke.sh
-      - name: Preserve synthetic Maestro report and diagnostics (no APK)
+      - name: Sanitize Maestro evidence before upload
+        id: maestro-artifacts
         if: always() && steps.androidtest.outcome != 'skipped'
+        run: python3 scripts/check-artifacts.py --kind maestro "$RUNNER_TEMP/maestro-results" "$RUNNER_TEMP/maestro-safe-evidence"
+      - name: Preserve synthetic Maestro report and diagnostics (no APK)
+        if: always() && steps.maestro-artifacts.outcome == 'success'
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: android-foundation-maestro
-          path: ${{ runner.temp }}/maestro-results/
+          path: ${{ runner.temp }}/maestro-safe-evidence/
           retention-days: 7
           if-no-files-found: ignore
       - name: Stop disposable client backend

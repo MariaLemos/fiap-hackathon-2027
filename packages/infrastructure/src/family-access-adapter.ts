@@ -1,11 +1,16 @@
 import { createClient } from '@supabase/supabase-js';
-import type { AccessContext, AccessError, ChildSummary, DeviceSummary, FamilyAccessPort, FamilySummary, GuardianSummary, PairingCode, Result } from '@hackathon/core';
+import type { TaskDefinitionPort, AccessContext, AccessError, ChildSummary, DeviceSummary, FamilyAccessPort, FamilySummary, GuardianSummary, PairingCode, Result, GuardianInvitePort, GuardianInvitation, GuardianCoordination } from '@hackathon/core';
 import { resolveSupabaseConfig } from './supabase-config';
+import { createTaskRpcPort, type TaskRpcArguments } from './task-definition-adapter';
 
 // Declare the precise RPC surface consumed by this adapter. Returns remain unknown
 // until the runtime DTO decoder confirms the wire envelope.
-type AccessRpcArguments = {
+type AccessRpcArguments = TaskRpcArguments & {
   access_context: Record<string, never>;
+  list_guardian_invites: {p_family_id:string};
+  revoke_guardian_invitation: {p_family_id:string;p_invitation_id:string};
+  revoke_guardian_membership: {p_family_id:string;p_membership_id:string};
+  accept_guardian_invitation: {p_token:string;p_display_name:string};
   create_family: { p_name: string; p_guardian_name: string; p_timezone: string };
   create_child: { p_family_id: string; p_display_name: string };
   generate_pairing_code: { p_child_id: string };
@@ -52,6 +57,10 @@ const context = (o: unknown): o is AccessContext => {
 const pairing = (o: unknown): o is PairingCode => object(o) && id(o.id) && text(o.code) && /^[0-9]{8}$/.test(o.code) && text(o.expiresAt);
 const devices = (o: unknown): o is DeviceSummary[] => Array.isArray(o) && o.every(v => object(v) && id(v.id) &&
   nullableText(v.label) && text(v.createdAt) && nullableText(v.revokedAt));
+const invite = (o: unknown): o is GuardianInvitation => object(o)&&id(o.id)&&text(o.email)&&text(o.createdAt)&&text(o.expiresAt)&&
+  ['pending','accepted','revoked','expired'].includes(String(o.status))&&['pending','sent','failed'].includes(String(o.delivery));
+const coordination = (o: unknown): o is GuardianCoordination => object(o)&&Array.isArray(o.invitations)&&o.invitations.every(invite)&&
+  Array.isArray(o.members)&&o.members.every(m=>object(m)&&id(m.id)&&id(m.profileId)&&text(m.displayName)&&typeof m.isSelf==='boolean');
 const nothing = (o: unknown): o is null => o === null;
 
 function decode<T>(value: unknown, valid: (o: unknown) => o is T): Result<T> {
@@ -61,12 +70,13 @@ function decode<T>(value: unknown, valid: (o: unknown) => o is T): Result<T> {
   return failure();
 }
 
-function unavailablePort(): FamilyAccessPort {
+function unavailablePort(): FamilyAccessPort & GuardianInvitePort & TaskDefinitionPort {
   const unavailable = async () => failure<never>();
   return { signUpGuardian: unavailable, loginGuardian: unavailable, signOut: unavailable, getContext: unavailable,
     createFamily: unavailable, createChild: unavailable, generatePairingCode: unavailable, pairChildDevice: unavailable,
     listChildDevices: unavailable, revokeProfileAccess: unavailable, revokePairingCode: unavailable,
-    subscribeIdentityChange: () => () => undefined };
+    listGuardianInvites: unavailable, issueGuardianInvite: unavailable, resendGuardianInvite: unavailable, revokeGuardianInvite: unavailable,
+    revokeGuardianMembership: unavailable, acceptGuardianInvite: unavailable, subscribeIdentityChange: () => () => undefined, ...createTaskRpcPort(unavailable) };
 }
 
 /** Create exactly one instance per platform/session composition. Storage is explicitly injected.
@@ -75,7 +85,7 @@ function unavailablePort(): FamilyAccessPort {
  * storageKey names both storage and BroadcastChannel. Native uses the stable key.
  */
 export function createFamilyAccessPort(url: string | undefined, publicKey: string | undefined,
-  storage?: AuthSessionStorage, sessionScope?: string): FamilyAccessPort {
+  storage?: AuthSessionStorage, sessionScope?: string): FamilyAccessPort & GuardianInvitePort & TaskDefinitionPort {
   const config = resolveSupabaseConfig(url, publicKey);
   if (!config.ok || (sessionScope !== undefined && !id(sessionScope))) return unavailablePort();
   const endpoint = new URL(config.config.url);
@@ -102,6 +112,8 @@ export function createFamilyAccessPort(url: string | undefined, publicKey: strin
   let clearing = false;
   let pendingIdentityChange = false;
   let lastIdentity: string | null = null;
+  let lastGuardianScope: string | null = null;
+  const guardianScope=(value: AccessContext)=>value.kind==='guardian'?value.profile.id+':'+value.families.map(f=>f.id).sort().join(','):null;
   let transition: Promise<unknown> = Promise.resolve();
   const listeners = new Set<() => void>();
   const flushIdentityChange = () => {
@@ -167,6 +179,7 @@ export function createFamilyAccessPort(url: string | undefined, publicKey: strin
       }
       blocked=false;
       lastIdentity=null;
+      lastGuardianScope=null;
       return success(null);
     } catch {
       try { if (checkedStorage) await checkedStorage.removeItem(storageKey); } catch { /* fail closed */ }
@@ -190,6 +203,12 @@ export function createFamilyAccessPort(url: string | undefined, publicKey: strin
       await clearSession();
       identityChanged();
     }
+    if(result.ok && result.data.kind==='guardian') {
+      const scope=guardianScope(result.data);
+      const changed=lastGuardianScope!==null && lastGuardianScope!==scope;
+      lastGuardianScope=scope;
+      if(changed && !transitioning) { ++generation; identityChanged(); }
+    }
     return result;
   }
   async function requireSignedOut(): Promise<boolean> {
@@ -197,7 +216,41 @@ export function createFamilyAccessPort(url: string | undefined, publicKey: strin
     return !error && !data.session && !blocked && !storageFailed;
   }
   const read = <T>(action: () => Promise<Result<T>>): Promise<Result<T>> => transitioning ? Promise.resolve(failure<T>('invalid_state')) : safe(action);
+  async function sendInvite(body: Record<string,string>): Promise<Result<GuardianInvitation>> {
+    if (blocked || retainedRevoked || storageFailed) return failure('unauthorized');
+    const snapshot=generation;
+    const {data,error}=await client.functions.invoke('guardian-invite',{body});
+    if(snapshot!==generation||storageFailed||blocked) return failure('invalid_state');
+    return error?failure():decode(data,invite);
+  }
   return {
+    // TaskRpcArguments is an exact subset of the combined SDK RPC map; the
+    // indexed access through an intersection is not inferred by TypeScript.
+    ...createTaskRpcPort((name,args,valid) => read(()=>rpc(name,args as AccessRpcArguments[typeof name],valid))),
+    listGuardianInvites: input=>id(input.familyId)?read(()=>rpc('list_guardian_invites',{p_family_id:input.familyId},coordination)):Promise.resolve(failure('validation_error')),
+    issueGuardianInvite: input=>id(input.familyId)&&text(input.email)&&input.email.trim().length<=254?read(()=>sendInvite({action:'issue',familyId:input.familyId,email:input.email.trim()})):Promise.resolve(failure('validation_error')),
+    resendGuardianInvite: input=>id(input.familyId)&&id(input.invitationId)?read(()=>sendInvite({action:'resend',familyId:input.familyId,invitationId:input.invitationId})):Promise.resolve(failure('validation_error')),
+    revokeGuardianInvite: input=>read(()=>rpc('revoke_guardian_invitation',{p_family_id:input.familyId,p_invitation_id:input.invitationId},nothing)),
+    revokeGuardianMembership: input=>read(()=>rpc('revoke_guardian_membership',{p_family_id:input.familyId,p_membership_id:input.membershipId},nothing)),
+    acceptGuardianInvite: input=>change(async()=>{
+      if(!text(input.token)||!/^[0-9a-f]{64}$/.test(input.token.trim())||!text(input.displayName)||input.displayName.trim().length>100)
+        return failure('validation_error');
+      if(blocked||storageFailed) return failure('unauthorized');
+      const oldRevoked=retainedRevoked;
+      const {data,error}=await client.auth.getSession();
+      if(error||data.session?.user.is_anonymous) return failure('unauthorized');
+      let newLogin=false;
+      if(!data.session) {
+        if(!input.credentials) return failure('unauthorized');
+        const signed=await client.auth.signInWithPassword({email:input.credentials.email.trim(),password:input.credentials.password});
+        if(signed.error) return failure(signed.error.code==='email_not_confirmed'?'email_confirmation_required':signed.error.status===429?'rate_limited':'unauthorized');
+        newLogin=true; retainedRevoked=false;
+      } else if(retainedRevoked) return failure('invalid_state');
+      const accepted=await rpc('accept_guardian_invitation',{p_token:input.token.trim(),p_display_name:input.displayName.trim()},context);
+      if(accepted.ok && accepted.data.kind==='guardian') { retainedRevoked=false; lastGuardianScope=guardianScope(accepted.data); identityChanged(); return accepted; }
+      if(newLogin) { await clearSession(); retainedRevoked=oldRevoked; identityChanged(); }
+      return accepted.ok?failure('invalid_state'):accepted;
+    }),
     signUpGuardian: input => change(async () => {
       if (!(await requireSignedOut())) return failure('invalid_state');
       const {data,error}=await client.auth.signUp({email:input.email,password:input.password});
@@ -220,9 +273,23 @@ export function createFamilyAccessPort(url: string | undefined, publicKey: strin
       return result;
     }),
     getContext: async () => {
-      if (!transitioning && retainedRevoked) return success<AccessContext>({kind:'revoked'});
-      const result=await read(getContext);
-      return !transitioning && retainedRevoked ? success<AccessContext>({kind:'revoked'}) : result;
+      // Context revalidation may coincide with explicit login/accept/logout.
+      // Wait for the serialized transition rather than report a transient
+      // invalid_state that would unmount a public form. The internal context
+      // reader used by a transition is intentionally unchanged (no self-wait).
+      for(let attempt=0;attempt<3;attempt++){
+        if(transitioning) await transition;
+        if(transitioning) continue;
+        if(retainedRevoked) return success<AccessContext>({kind:'revoked'});
+        const snapshot=generation;
+        const result=await read(getContext);
+        if(!transitioning && retainedRevoked) return success<AccessContext>({kind:'revoked'});
+        // Never return a response from a retired generation; only retry known
+        // local races. A stable server denial (including invalid_state) stands.
+        if(transitioning || snapshot!==generation) continue;
+        return result;
+      }
+      return failure<AccessContext>('invalid_state');
     },
     createFamily: input => read(()=>rpc('create_family',{p_name:input.name,p_guardian_name:input.guardianName,p_timezone:input.timezone},context)),
     createChild: input => read(()=>rpc('create_child',{p_family_id:input.familyId,p_display_name:input.displayName},child)),

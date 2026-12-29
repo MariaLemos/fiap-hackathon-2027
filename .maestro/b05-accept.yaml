@@ -1,0 +1,80 @@
+appId: com.hackathon2027.app
+---
+- scrollUntilVisible:
+    element:
+      text: "Recebi um convite"
+    direction: DOWN
+- tapOn: "Recebi um convite"
+- extendedWaitUntil:
+    visible: "Aceitar convite"
+    timeout: 20000
+- tapOn:
+    id: accept-email
+- inputText: ${B05_EMAIL}
+- hideKeyboard
+- scrollUntilVisible:
+    element:
+      id: accept-password
+    direction: DOWN
+- tapOn:
+    id: accept-password
+- inputText: ${B04_PASSWORD}
+- hideKeyboard
+- scrollUntilVisible:
+    element:
+      id: accept-name
+    direction: DOWN
+- tapOn:
+    id: accept-name
+- inputText: "Responsavel convidado"
+- hideKeyboard
+# The required-code helper shifts the input below the small viewport.
+# Use the ScrollView gutter (outside the editable Surface) before locating it.
+- swipe:
+    start: 5%, 85%
+    end: 5%, 45%
+    duration: 650
+- scrollUntilVisible:
+    element:
+      id: accept-code
+    direction: DOWN
+    timeout: 10000
+    visibilityPercentage: 85
+- assertVisible:
+    id: accept-code
+- tapOn:
+    id: accept-code
+- inputText: ${B05_TOKEN}
+- hideKeyboard
+# The code field occupies the bottom of the 320x640 viewport. Swiping
+# through the centered editable Surface did not move the outer ScrollView.
+# Start in its 20px padded gutter instead, then assert/tap the actual button.
+- swipe:
+    start: 5%, 85%
+    end: 5%, 30%
+    duration: 650
+- scrollUntilVisible:
+    element:
+      id: invite-accept-submit
+    direction: DOWN
+    timeout: 10000
+    visibilityPercentage: 85
+- assertVisible:
+    id: invite-accept-submit
+- tapOn:
+    id: invite-accept-submit
+- extendedWaitUntil:
+    visible: "Família Android"
+    timeout: 25000
+- assertVisible: "Olá, Responsavel convidado! Organize os acessos das crianças da sua família."
+- scrollUntilVisible:
+    element:
+      text: "Acesso de Criança Android A"
+    direction: DOWN
+- assertVisible: "Acesso de Criança Android A"
+- swipe:
+    start: 5%, 85%
+    end: 5%, 30%
+    duration: 650
+- assertVisible: "Acesso de Criança Android B"
+- takeScreenshot: "b05-aceito"

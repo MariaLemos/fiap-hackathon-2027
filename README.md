@@ -1,53 +1,61 @@
-# Hackathon FIAP 2027
+# CresceDia — Hackathon FIAP 2027
 
-Projeto acadêmico CresceDia, Pós Tech Front-end Engineering — Fase 5. Nome técnico do repositório preservado; a tela da fundação ainda não estabelece a identidade visual final (pacote B00 aprovado, integração em B03).
+Projeto acadêmico da Pós Tech Front-end Engineering — Fase 5. Monorepo Next.js/Expo com TypeScript, Tamagui e Supabase/PostgreSQL; Web e Mobile compartilham apresentação e regras de domínio. O nome acadêmico, logo e Manrope foram aprovados em B00.
 
-## Estado da fundação
+## Estado da implementação
 
-B01 em validação. Shells Next.js e Expo Router consomem o mesmo componente Tamagui e a mesma tela React. Gate agregado `ci-required` exige documentação, frozen lockfile, boundaries, lint, tipos, Jest, RNTL, pgTAP local, build/execução Web e Cypress CT/E2E + axe. O workflow Android compila e instala no emulador para execução Maestro (não equivale à mera exportação JS). Conferir os resultados do SHA a integrar e a proteção PR+check obrigatório da main antes de concluir. Não há deploy ou release.
+- B00/B01: identidade aprovada, fundação e CI integradas ([PR #1](https://github.com/MariaLemos/fiap-hackathon-2027/pull/1)).
+- B02: fundação do Supabase local e RPC de conectividade Web/Android integrados ([PR #2](https://github.com/MariaLemos/fiap-hackathon-2027/pull/2), [PR #4](https://github.com/MariaLemos/fiap-hackathon-2027/pull/4)). Ambiente de demonstração HTTPS, configuração remota SMTP e validação em aparelho físico continuam pendentes; nenhum deploy realizado neste escopo.
+- B03: interface/navegação compartilhada e ativos B00 integrados ([PR #3](https://github.com/MariaLemos/fiap-hackathon-2027/pull/3)).
+- B04: família, autenticação e pareamento reais no ambiente local, isolamento e revogação de acesso ([PR #5](https://github.com/MariaLemos/fiap-hackathon-2027/pull/5), [PR #6](https://github.com/MariaLemos/fiap-hackathon-2027/pull/6), [PR #7](https://github.com/MariaLemos/fiap-hackathon-2027/pull/7)).
+- B05/B06: convites de responsáveis por confirmação e-mail local/Mailpit e definição/atribuição/recorrência de tarefas em implementação/validação ([PR #9](https://github.com/MariaLemos/fiap-hackathon-2027/pull/9), [PR #8](https://github.com/MariaLemos/fiap-hackathon-2027/pull/8)); conferir a integração e CI final de cada SHA antes de declarar aceite. Entrega real Brevo e ambiente demo não são simulados por Mailpit. B06 já materializa e reconcilia ocorrências elegíveis no horizonte local provisório de 30 dias, preservando snapshots iniciados; a ampliação manual pelo app está implementada. Extensão periódica automatizada (Cron ainda pendente de decisão), execução/confirmação de tarefas e carteira são etapas posteriores.
+
+Não confundir gate automatizado com aceitação integral, nem export JS com APK em execução. O emulador Android não é aparelho físico. Não há release distribuído, EAS/Play Store, conta paga ou publicação automática. Confira [Actions](https://github.com/MariaLemos/fiap-hackathon-2027/actions), os PRs e o plano de execução para status de cada SHA.
 
 ## Estrutura
 
-- `apps/web`: entradas da aplicação Next.js (App Router).
-- `apps/mobile`: entradas React Native/Expo Router.
-- `packages/core`: domínio e aplicação independentes.
-- `packages/infrastructure`: adaptadores externos (Supabase).
-- `packages/ui`: design system universal Tamagui.
-- `packages/presentation`: apresentação compartilhada e contrato de navegação.
-- `supabase`: migrations, funções e testes do banco local.
-- `docs/architecture`: decisões técnicas, propostas, rastreabilidade e verificador.
+- `apps/web`: Next.js App Router; `apps/mobile`: Expo Router.
+- `packages/core`: domínio/casos de uso independentes.
+- `packages/infrastructure`: adaptadores externos Supabase.
+- `packages/ui`: design system universal e ativos; `packages/presentation`: telas, providers, navegação e formulários compartilhados.
+- `supabase`: migrations, Edge Functions, seeds sintéticos, pgTAP e verificações reais da API local.
+- `docs/architecture`: ADRs oficiais, propostas, registro e verificador.
 
-## Documentação
+## Desenvolvimento local
 
-[Índice de decisões e rastreabilidade](docs/architecture/Indice-Decisoes-e-Rastreabilidade-Hackathon.md) · [Plano de execução](docs/architecture/Plano-Execucao-Hackathon-2027.md).
-
-```sh
-python3 docs/architecture/verificar_documentacao_hackathon.py --root docs/architecture --self-test
-```
-
-O verificador é obrigatório e não pode ser substituído por regeneração automática de hashes. Para instalar a estrutura atual, use Node 22.24.0 e pnpm 10.34.10: `pnpm install --frozen-lockfile`. O lockfile é único e versionado. Não usar dados reais ou credenciais; nenhum serviço pago está autorizado.
-
-## Desenvolvimento
+Instale Node 22.24.0, pnpm 10.34.10, Docker e Supabase CLI 3.8.0. O projeto versiona um único lockfile, gerado pelo pnpm. Não usar credenciais remotas nem dados reais.
 
 ```sh
 pnpm install --frozen-lockfile
-pnpm dev:web       # Next.js
-pnpm dev:mobile    # Expo (Android/iOS)
-pnpm typecheck
-pnpm build        # Next.js e export Android JS; não gera APK
-pnpm --filter @hackathon/mobile check:expo
+pnpm check:docs
 pnpm lint
-pnpm test:boundaries # Jest: limites e gate negativo
-pnpm --filter @hackathon/mobile test:unit # Jest-expo + RNTL
+pnpm test:boundaries
+pnpm typecheck
+pnpm --filter @hackathon/mobile check:expo
+pnpm --filter @hackathon/mobile test:unit
 pnpm --filter @hackathon/web exec cypress install
 pnpm --filter @hackathon/web test:ct
 ```
 
-A tela técnica usa `packages/presentation` e `packages/ui`; estilos runtime, sem plugin/compiler Tamagui. Expo Android pode ser iniciado com `pnpm --filter @hackathon/mobile android` quando o emulador estiver disponível. Não há conta EAS nem distribuição pública necessária.
+Para exercitar o app com backend real, [inicie Supabase local](supabase/README.md). Para testes de convite use apenas transport local Mailpit, como o CI (`CRESCEDIA_INVITE_TRANSPORT=mailpit-local` no arquivo não versionado `supabase/functions/.env`). Configure exclusivamente URL/chave publicável local com `python3 supabase/export-local-client-env.py --platform web` ou `--platform android`, conforme plataforma. Não execute `supabase link`, reset remoto, deploy ou seed remoto.
 
-### Validação executável / CI
+```sh
+pnpm dev:web
+# outro terminal, emulador ativo:
+pnpm dev:mobile
+```
 
-- Cypress E2E: após `pnpm --filter @hackathon/web build`, inicie `pnpm --filter @hackathon/web start --hostname 127.0.0.1 --port 3000` e execute `pnpm --filter @hackathon/web test:e2e` em outro terminal, com servidor pronto. O CI executa esse fluxo e CT com provider Tamagui real; não exige Cypress Cloud.
-- Banco: Supabase CLI 3.8.0 e Docker. Somente stack local descartável, sem credenciais/URL remota. Inicie com `supabase init` se não houver configuração, `supabase start` e `supabase test db --local`. O pgTAP de fundação usa identidades fictícias, transação e rollback; schema e testes do produto vêm em B02+.
-- Android: o [workflow](.github/workflows/android-foundation.yml) usa JDK 17, Expo prebuild, Gradle assembleRelease com bundle integrado, emulador API 36 x86_64, instalação, limpeza confirmada do estado e prontidão ADB antes do fluxo Maestro 2.14.0. Para reproduzir a validação, use o mesmo script `scripts/android-foundation-smoke.sh` após gerar o APK, com emulador ativo, CLI Maestro instalado e RUNNER_TEMP apontando para diretório temporário. O APK é exclusivamente artefato interno de teste (não é release de distribuição). Em dispositivo de desenvolvimento, usar Expo conforme comandos acima. Não há necessidade de EAS nem loja.
-- [Evidências da fundação](docs/implementation-foundation.md), [PR #1](https://github.com/MariaLemos/fiap-hackathon-2027/pull/1) e [Actions](https://github.com/MariaLemos/fiap-hackathon-2027/actions). O gate de PR não comprova todos os requisitos de domínio, e validação física e acessibilidade manual permanecem previstas no ciclo de implementação/entrega.
+A rota `/foundation` e o deep link `fiap-hackathon-2027://foundation` exercitam a tela técnica e o RPC de conectividade. HTTP local é restrito ao loopback/alias 10.0.2.2 do emulador. O aparelho físico/demo exige HTTPS autorizado e configuração separada.
+
+### Testes reproduzíveis
+
+- Backend descartável: `supabase db reset --local` + `supabase test db --local` (repetir para validar migrations/seeds). Em seguida `python3 supabase/check-local.py`, `python3 supabase/check-family-access.py`, `python3 supabase/check-guardian-invites.py`. Esses scripts exercitam Auth, Mailpit, API e concorrência com fixtures locais.
+- Web: `pnpm --filter @hackathon/web build` e `pnpm --filter @hackathon/web start --hostname 127.0.0.1 --port 3000`; em outro terminal, após readiness, `pnpm --filter @hackathon/web test:e2e`. O CT usa provider Tamagui real; o E2E usa servidor construído e backend local/axe. Sem Cypress Cloud.
+- Android: JDK 17, Expo prebuild, `./gradlew --no-daemon :app:assembleRelease -PreactNativeArchitectures=x86_64` em `apps/mobile/android`; emulador API 36 x86_64 e Maestro 2.14.0. Com backend local configurado, APK gerado, emulador ativo e `RUNNER_TEMP` apontando para um diretório temporário, execute `bash scripts/android-foundation-smoke.sh`. O script instala o APK e percorre fluxos reais com fixtures sintéticos; não é distribuição.
+- Para testar somente export de JavaScript Android e build Web: `pnpm build`. Isso não valida app nativo.
+
+### CI e revisão
+
+[Foundation validation](.github/workflows/foundation.yml) roda PR, push para main e disparo manual. Docs e preflight verificam SQL, YAML, contratos explícitos de fixtures/testIDs e fonte/histórico sem segredos; os testes reais Supabase, lint/typecheck, Jest/RNTL, Cypress CT/E2E, build e Android/Maestro vêm depois. O Android é um workflow reutilizável chamado apenas após gates prévios no mesmo SHA. O check obrigatório `ci-required` rejeita dependência falha, cancelada, ausente ou pulada inesperadamente. O disparo manual não realiza deploy. Leia [processo de revisão](docs/implementation-quality-process.md).
+
+[Índice de decisões](docs/architecture/Indice-Decisoes-e-Rastreabilidade-Hackathon.md) · [Plano](docs/architecture/Plano-Execucao-Hackathon-2027.md) · [Fundação](docs/implementation-foundation.md) · [B02 clientes](docs/implementation-b02-client.md) · [B03](docs/implementation-b03.md) · [B04 backend](docs/implementation-b04-backend.md) · [B05 convites](docs/implementation-b05-guardian-invites.md). Acessibilidade manual, segurança e testes de domínio adicionais permanecem critérios do desenvolvimento e entrega.

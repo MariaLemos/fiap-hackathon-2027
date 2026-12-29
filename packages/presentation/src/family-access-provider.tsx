@@ -1,9 +1,10 @@
 'use client';
 import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState, type PropsWithChildren } from 'react';
 import { QueryClient, QueryClientProvider, useQuery, useQueryClient } from '@tanstack/react-query';
-import { createFamilyAccessUseCases, type AccessContext, type AccessError, type FamilyAccessPort } from '@hackathon/core';
+import { createFamilyAccessUseCases, createTaskDefinitionUseCases, type TaskDefinitionPort, type AccessContext, type AccessError, type FamilyAccessPort, type GuardianInvitePort } from '@hackathon/core';
 import { BrandText, Feedback, ScreenFrame, Surface, AccessAction } from '@hackathon/ui';
 import { routes, useAppNavigation, type AppRoute } from './navigation';
+import type { TaskEditorMemory } from './task-definition-screen';
 
 class AccessFailure extends Error { constructor(readonly code: AccessError) { super(code); } }
 export type AccessScopeState =
@@ -11,8 +12,9 @@ export type AccessScopeState =
   | { status: 'error'; error: AccessError }
   | { status: 'ready'; context: AccessContext };
 type AccessScope = {
-  state: AccessScopeState; port: FamilyAccessPort | null; epoch: number; deviceLabel: string; active: boolean;
+  state: AccessScopeState; port: FamilyAccessPort | null; guardianInvites?: GuardianInvitePort; taskDefinitions?: TaskDefinitionPort; epoch: number; deviceLabel: string; active: boolean;
   refresh: () => Promise<void>; signOut: () => Promise<void>;
+  taskEditorMemory: { current: TaskEditorMemory | undefined };
   deniedChildRoute: boolean; setDeniedChildRoute: (denied: boolean) => void;
 };
 const ScopeContext = createContext<AccessScope | null>(null);
@@ -31,7 +33,11 @@ function AccessScopeProvider({ children, port: rawPort, deviceLabel, active }: P
 }>) {
   const queryClient = useQueryClient();
   const port = useMemo(() => rawPort ? createFamilyAccessUseCases(rawPort) : null, [rawPort]);
+  const guardianInvites=rawPort && 'listGuardianInvites' in rawPort ? rawPort as FamilyAccessPort & GuardianInvitePort : undefined;
+  const taskDefinitions = useMemo(() => rawPort && 'listTaskDefinitions' in rawPort ? createTaskDefinitionUseCases(rawPort as FamilyAccessPort & TaskDefinitionPort) : undefined, [rawPort]);
   const epochRef = useRef(0);
+  // Only unsaved task form values; never persisted or rendered without current access.
+  const taskEditorMemory = useRef<TaskEditorMemory | undefined>(undefined);
   const [epoch, setEpoch] = useState(0);
   const signOutBusy = useRef(false);
   const [leaving, setLeaving] = useState(false);
@@ -39,6 +45,7 @@ function AccessScopeProvider({ children, port: rawPort, deviceLabel, active }: P
   const [deniedChildRoute, setDeniedChildRoute] = useState(false);
   const retireIdentity = useCallback(() => {
     const next = ++epochRef.current;
+    taskEditorMemory.current = undefined;
     setDeniedChildRoute(false);
     // A new scope cannot observe delayed queries from the retired identity.
     void queryClient.cancelQueries();
@@ -58,7 +65,7 @@ function AccessScopeProvider({ children, port: rawPort, deviceLabel, active }: P
     },
     staleTime: 0, gcTime: 0, refetchOnWindowFocus: 'always', refetchOnReconnect: 'always',
     // Active child access is revalidated with the server even if its token is valid.
-    refetchInterval: query => active && query.state.data?.kind === 'child' ? 5000 : false,
+    refetchInterval: query => active && (query.state.data?.kind === 'child' || query.state.data?.kind === 'guardian') ? 5000 : false,
     refetchIntervalInBackground: false,
   });
   // Native connectivity events are not available without an additional dependency.
@@ -102,10 +109,20 @@ function AccessScopeProvider({ children, port: rawPort, deviceLabel, active }: P
     : leavingError ? { status: 'error', error: leavingError }
     : query.isError ? { status: 'error', error: query.error instanceof AccessFailure ? query.error.code : 'unavailable' }
     : query.data ? { status: 'ready', context: query.data } : { status: 'checking' };
+  useEffect(() => {
+    const draft = taskEditorMemory.current;
+    if (!draft) return;
+    if (!active || draft.epoch !== epoch || leaving || leavingError ||
+        (state.status === 'error' && state.error !== 'unavailable') ||
+        (state.status === 'ready' && (state.context.kind !== 'guardian' ||
+          state.context.profile.id !== draft.profileId || !state.context.families.some(f => f.id === draft.familyId)))) {
+      taskEditorMemory.current = undefined;
+    }
+  }, [active, epoch, leaving, leavingError, state]);
   const recover = useCallback(async () => {
     if (leavingError) await signOut(); else await refresh();
   }, [leavingError, signOut, refresh]);
-  return <ScopeContext.Provider value={{ state, port, epoch, deviceLabel, active, refresh: recover, signOut, deniedChildRoute, setDeniedChildRoute }}>
+  return <ScopeContext.Provider value={{ state, port, guardianInvites, taskDefinitions, epoch, deviceLabel, active, refresh: recover, signOut, taskEditorMemory, deniedChildRoute, setDeniedChildRoute }}>
     {children}
   </ScopeContext.Provider>;
 }
@@ -114,16 +131,16 @@ export function useFamilyAccess() {
   if (!scope) throw new Error('FamilyAccessProvider ausente');
   return scope;
 }
-export type AccessRouteKind = 'home' | 'guardian-entry' | 'family' | 'guardian' | 'child-entry' | 'child';
+export type AccessRouteKind = 'home' | 'guardian-entry' | 'invite-entry' | 'family' | 'guardian' | 'child-entry' | 'child';
 export function accessDestination(route: AccessRouteKind, context: AccessContext): AppRoute | null {
   switch (context.kind) {
-    case 'guardian': return route === 'family' || route === 'guardian' ? null : routes.family;
-    case 'unbound-guardian': return route === 'family' ? null : routes.family;
+    case 'guardian': return route === 'family' || route === 'guardian' || route === 'invite-entry' ? null : routes.family;
+    case 'unbound-guardian': return route === 'family' || route === 'invite-entry' ? null : routes.family;
     case 'child': return route === 'child' ? null : routes.child;
     case 'unpaired-child':
-    case 'revoked': return route === 'child-entry' ? null : routes.pair;
+    case 'revoked': return route === 'child-entry' || (context.kind === 'revoked' && route === 'invite-entry') ? null : routes.pair;
     case 'signed-out':
-      if (route === 'home' || route === 'guardian-entry' || route === 'child-entry') return null;
+      if (route === 'home' || route === 'guardian-entry' || route === 'child-entry' || route === 'invite-entry') return null;
       return route === 'child' ? routes.pair : routes.login;
   }
 }
@@ -145,7 +162,7 @@ export function AccessRouteBoundary({ route, children, focused = true, isCurrent
   const redirecting = useRef<AppRoute | null>(null);
   const destination = state.status === 'ready' ? accessDestination(route, state.context) : undefined;
   const allowed = destination === null;
-  const publicEntry = route === 'guardian-entry' || route === 'child-entry';
+  const publicEntry = route === 'guardian-entry' || route === 'child-entry' || route === 'invite-entry';
   useEffect(() => {
     if (!active) { allowedBefore.current = false; redirecting.current = null; }
     else if (allowed) { allowedBefore.current = true; redirecting.current = null; }

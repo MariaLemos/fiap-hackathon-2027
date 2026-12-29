@@ -53,7 +53,7 @@ export function TaskDetailsScreen({ id }: { id: unknown }) {
 }
 export function SectionScreen({ section }: { section: 'agenda' | 'rewards' | 'settings' }) {
   const titles = { agenda: 'Agenda escolar', rewards: 'Recompensas', settings: 'Configurações' };
-  return <Shell><BrandText title>{titles[section]}</BrandText><Feedback state="empty" />
+  return <Shell><BrandText title>{titles[section]}</BrandText>{section==='settings'?<><NavLink to={routes.guardianCoordination} label="Gerenciar responsáveis" /><NavLink to={routes.tasks} label="Gerenciar tarefas" /><NavLink to={routes.invite} label="Aceitar convite" /></>:<Feedback state="empty" />}
     <NavLink to={section === 'settings' ? routes.family : routes.child} label="Voltar à área principal" />
   </Shell>;
 }

@@ -1,0 +1,14 @@
+begin;
+select plan(10);
+select ok((select relrowsecurity from pg_class where oid='private.family_invitations'::regclass),'Invitation RLS enabled');
+select ok((select relrowsecurity from pg_class where oid='private.family_invitation_audit'::regclass),'Audit RLS enabled');
+select ok((select relrowsecurity from pg_class where oid='private.family_invitation_secret'::regclass),'HMAC secret RLS enabled');
+select ok(not has_table_privilege('authenticated','private.family_invitations','SELECT'),'No direct authenticated invitation read');
+select ok(not has_table_privilege('authenticated','private.family_invitation_secret','SELECT'),'No direct HMAC read');
+select ok(not has_table_privilege('authenticated','private.family_invitation_audit','INSERT'),'No client audit writes');
+select ok(not has_function_privilege('authenticated','public.issue_guardian_invitation(uuid,uuid,text,uuid)','EXECUTE'),'Only server issues token');
+select ok(has_function_privilege('service_role','public.issue_guardian_invitation(uuid,uuid,text,uuid)','EXECUTE'),'Edge service has token issue access');
+select ok(not has_function_privilege('anon','public.accept_guardian_invitation(text,text)','EXECUTE'),'No unauthenticated acceptance');
+select ok(has_function_privilege('authenticated','public.accept_guardian_invitation(text,text)','EXECUTE'),'Authenticated acceptance validates verified recipient');
+select * from finish();
+rollback;

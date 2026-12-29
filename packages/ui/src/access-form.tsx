@@ -1,5 +1,5 @@
-import { useId, type PropsWithChildren, type KeyboardEvent } from 'react';
-import { Button, Input, Text, YStack, isWeb } from 'tamagui';
+import { Children, useId, type PropsWithChildren, type KeyboardEvent } from 'react';
+import { Button, Input, Text, XStack, YStack, isWeb } from 'tamagui';
 import { brand } from './brand';
 
 /** Controlled UI field. RHF/controller owns values, touched and validation. */
@@ -10,9 +10,9 @@ export type FieldControl = {
   inputRef?: (instance: unknown) => void;
   error?: string;
 };
-type FieldKind = 'text' | 'email' | 'password' | 'new-password' | 'code';
-export function AccessField({ label, hint, field, kind = 'text', disabled = false, onSubmit, testID }: {
-  label: string; hint?: string; field: FieldControl; kind?: FieldKind; disabled?: boolean; onSubmit?: () => void; testID?: string;
+type FieldKind = 'text' | 'email' | 'password' | 'new-password' | 'code' | 'numeric';
+export function AccessField({ label, hint, field, kind = 'text', disabled = false, onSubmit, testID, required = false }: {
+  label: string; hint?: string; field: FieldControl; kind?: FieldKind; disabled?: boolean; onSubmit?: () => void; testID?: string; required?: boolean;
 }) {
   const id = useId();
   const labelId = id + '-label';
@@ -30,12 +30,13 @@ export function AccessField({ label, hint, field, kind = 'text', disabled = fals
       onSubmitEditing={onSubmit && !disabled ? onSubmit : undefined} enterKeyHint={onSubmit ? 'done' : undefined}
       disabled={disabled} secureTextEntry={password} autoComplete={autocomplete}
       autoCapitalize={kind === 'text' ? 'sentences' : 'none'} autoCorrect={kind === 'text'}
-      keyboardType={kind === 'email' ? 'email-address' : 'default'}
+      keyboardType={kind === 'email' ? 'email-address' : kind === 'numeric' ? 'number-pad' : 'default'}
+      inputMode={kind === 'numeric' ? 'numeric' : undefined}
       {...(isWeb ? {
-        'aria-label': label, 'aria-labelledby': labelId, 'aria-invalid': Boolean(field.error),
+        'aria-label': label, 'aria-labelledby': labelId, 'aria-invalid': Boolean(field.error), 'aria-required': required || undefined,
         'aria-describedby': [hint && hintId, field.error && errorId].filter(Boolean).join(' ') || undefined,
       } : {
-        accessibilityLabel: label, accessibilityHint: [hint, field.error].filter(Boolean).join('. ') || undefined,
+        accessibilityLabel: label, accessibilityHint: [required && 'Campo obrigatório', hint, field.error].filter(Boolean).join('. ') || undefined,
       })}
       minHeight={48} paddingHorizontal={14} paddingVertical={10} width="100%" fontFamily="brand"
       fontSize={16} lineHeight={1.5} backgroundColor={brand.surface} color={brand.ink}
@@ -48,10 +49,11 @@ export function AccessField({ label, hint, field, kind = 'text', disabled = fals
 }
 
 /** Pending actions remain visible and cannot be submitted twice. */
-export function AccessAction({ children, onPress, disabled = false, secondary = false }: PropsWithChildren<{
-  onPress: () => void; disabled?: boolean; secondary?: boolean;
+export function AccessAction({ children, onPress, disabled = false, secondary = false, testID, selected, focusRef }: PropsWithChildren<{
+  onPress: () => void; disabled?: boolean; secondary?: boolean; testID?: string; selected?: boolean; focusRef?: (instance: unknown) => void;
 }>) {
-  return <Button onPress={onPress} disabled={disabled}
+  return <Button testID={testID} ref={focusRef} onPress={onPress} disabled={disabled}
+    {...(selected === undefined ? {} : isWeb ? {'aria-pressed': selected} : {accessibilityState:{selected,disabled}})}
     {...(isWeb ? { render: <button type="button" />, onKeyDown: (event: KeyboardEvent<HTMLElement>) => {
       // Explicit Enter activation also supports keyboard-only access in embedded views.
       // Prevent the browser's default click so the action cannot be submitted twice.
@@ -77,4 +79,14 @@ export function AccessPanel({ children }: PropsWithChildren) {
   return <YStack width="100%" maxWidth={560} alignSelf="center" gap={16}>
     {children}
   </YStack>;
+}
+
+/** Compact selectable options preserve 48px touch targets and individual focus. */
+export function AccessChoiceGrid({ label, error, compact = true, children }: PropsWithChildren<{ label: string; error?: string; compact?: boolean }>) {
+ const id=useId()+'-selection-error';
+ const items=Children.map(children,child=><YStack flexGrow={1} flexBasis={100} minWidth={0} maxWidth="100%">{child}</YStack>);
+ return <YStack gap={8} {...(isWeb?{role:'group' as const,'aria-label':label,'aria-invalid':Boolean(error),'aria-describedby':error?id:undefined}:{})}>
+  {compact?<XStack gap={8} flexWrap="wrap" width="100%">{items}</XStack>:<YStack gap={8}>{children}</YStack>}
+  {error&&<Text id={id} role="alert" accessibilityLiveRegion="polite" fontFamily="brand" fontSize={14} lineHeight={1.5} color={brand.error}>{error}</Text>}
+ </YStack>;
 }

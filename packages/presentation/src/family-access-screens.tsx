@@ -27,15 +27,16 @@ export function GuardianEntryScreen({ mode }: { mode: 'login' | 'signup' }) {
   if (confirmation) return <GuardianConfirmationView logo={navigation.logo} onBackToLogin={() => navigation.replace(routes.login)} />;
   return <GuardianAccessView logo={navigation.logo} mode={mode} {...form}
     onSwitchMode={() => navigation.replace(mode === 'signup' ? routes.login : routes.signup)}
+    onInvite={() => navigation.push(routes.invite)}
     onCancel={() => navigation.replace(routes.home)} />;
 }
 function FamilyCreationScreen() {
   const { port, refresh, signOut } = useFamilyAccess();
-  const { logo } = useAppNavigation();
+  const { logo, push } = useAppNavigation();
   const mutation = useMutation({ mutationFn: (input: CreateFamilyInput) =>
     port ? port.createFamily(input) : unavailable<AccessContext>(), gcTime: 0 });
   const form = useFamilyCreationForm({ execute: mutation.mutateAsync, onSuccess: () => { mutation.reset(); void refresh(); } });
-  return <FamilyCreationView logo={logo} {...form} onSignOut={() => { void signOut(); }} />;
+  return <FamilyCreationView logo={logo} {...form} onInvite={() => push(routes.invite)} onSignOut={() => { void signOut(); }} />;
 }
 function FamilyForGuardian({ family, guardianName, onChooseFamily }: {
   family: FamilySummary; guardianName: string; onChooseFamily?: () => void;
