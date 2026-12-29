@@ -48,7 +48,7 @@ function FamilyForGuardian({ family, guardianName, onChooseFamily }: {
   const form = useChildCreationForm({ execute: mutation.mutateAsync, onSuccess: () => { mutation.reset(); void refresh(); } });
   return <FamilyOverviewView logo={navigation.logo} familyName={family.name} guardianName={guardianName} children={family.children}
     {...form} onOpenPairing={id => navigation.push(routes.pairing(id))} onSignOut={() => { void signOut(); }}
-    onChooseFamily={onChooseFamily} onSettings={() => navigation.push(routes.settings)} />;
+    onChooseFamily={onChooseFamily} onWeek={()=>navigation.push(routes.week)} onSettings={() => navigation.push(routes.settings)} />;
 }
 export function FamilyAccessScreen() {
   const context = useContextFromScope();

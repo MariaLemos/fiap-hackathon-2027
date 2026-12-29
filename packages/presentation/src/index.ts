@@ -12,3 +12,5 @@ export { GuardianEntryScreen, FamilyAccessScreen, PairingAuthorizationScreen, Ch
 
 export { GuardianCoordinationScreen, GuardianInviteAcceptanceScreen } from './guardian-invite-screens';
 export { TaskDefinitionScreen } from './task-definition-screen';
+
+export { WeeklyRoutineScreen, DayContent, WeekContent } from './routine-screens';

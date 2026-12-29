@@ -10,12 +10,13 @@ from pathlib import Path
 
 SCREENSHOTS = {
     "maestro": {"b04-inicio", "b04-familia-android", "b04-crianca-android", "b04-revogado-android",
-                "b05-aceito", "b06-tarefa-android", "b06-arquivado-android"},
+                "b05-aceito", "b06-tarefa-android", "b06-arquivado-android", "b07-meu-dia-android", "b07-semana-android"},
     "cypress": {"b03-entrada-crianca-320", "b04-familia-1280", "b04-crianca-320",
-                "b04-revogado-320", "b06-lista-1280"},
+                "b04-revogado-320", "b06-lista-1280", "b07-semana-1280", "b07-semana-320",
+                "b07-meu-dia-320", "b07-meu-dia-1280"},
 }
-FLOWS = {"foundation", "b04-revoked", "b05-issue", "b05-accept", "b06-task-definition"}
-FLOW_DIRS = {"revoked": "b04-revoked", "b06": "b06-task-definition"}
+FLOWS = {"foundation", "b04-revoked", "b05-issue", "b05-accept", "b06-task-definition", "b07-routine"}
+FLOW_DIRS = {"revoked": "b04-revoked", "b06": "b06-task-definition", "b07": "b07-routine"}
 IDS = {"guardian-email", "guardian-password", "child-code", "invite-email", "accept-email",
        "accept-password", "accept-name", "accept-code", "invite-accept-submit", "task-title",
        "task-durationMinutes", "task-points", "task-scheduledTime", "task-steps-0-instruction",
@@ -42,6 +43,8 @@ LABELS = {"Hackathon 2027", "Aguardando interação.", "Testar interação",
           "Entrar", "Vamos começar?", "Entrar no meu perfil", "Meu dia",
           "Agenda escolar", "Voltar à área principal", "Voltar ao início",
           "Configurações", "Gerenciar responsáveis", "Enviar convite",
+          "Painel semanal", "Pendentes", "Manhã", "Tarde", "Noite", "Seu próximo passo",
+          "Semana anterior", "Semana atual", "Nenhuma atividade nesta semana.", "Voltar para família",
           "Salvar tarefa", "Confirmar arquivamento", "Nada por aqui ainda", "Voltar para Meu dia",
           "Recebi um convite", "Aceitar convite", "Confirmar aceite",
           "Gerenciar tarefas", "Nova tarefa", "Salvar", "Salvar alterações",
@@ -70,7 +73,12 @@ DYNAMIC_LABELS = {"Família Android": "[família fixture]",
                   "Acesso de Criança Android B": "Acesso de [criança fixture B]",
                   "Editar Rotina Android": "Editar [tarefa fixture original]",
                   "Editar Rotina revisada": "Editar [tarefa fixture revisada]",
-                  "Arquivar Rotina revisada": "Arquivar [tarefa fixture revisada]"}
+                  "Arquivar Rotina revisada": "Arquivar [tarefa fixture revisada]",
+                  "Leitura da manhã": "[atividade fixture A1]",
+                  "Leitura da manhã · Em destaque acima": "[atividade fixture A1] · Em destaque acima",
+                  "Organizar mochila": "[atividade fixture A2]", "Rotina do irmão": "[atividade fixture B]",
+                  "Semana de Criança Android A": "Semana de [criança fixture A]",
+                  "Semana de Criança Android B": "Semana de [criança fixture B]"}
 
 
 def safe_label(value):
@@ -378,10 +386,15 @@ def self_test():
         nested = raw/"b05-accept"/"2026-12-28_203318"/"b05-accept"/"screen-hierarchy"
         nested.mkdir(parents=True)
         (nested/"step-021-scrollUntilVisible-Confirmar_aceite.json").write_text(json.dumps({"root": {"attributes": {"class":"android.widget.ScrollView", "bounds":"[0,0][320,640]", "scrollable":"true", "unknown":values[3]}, "children":[{"attributes":{"class":"android.widget.TextView","text":"Confirmar aceite","bounds":"[20,540][300,600]","enabled":True}}, {"attributes":{"class":"android.widget.EditText","resource-id":"com.hackathon2027.app:id/accept-code","text":values[3],"content-desc":"Confirmar aceite","focused":True,"password":"true", "bounds":"[20,420][300,480]"}}, {"attributes":{"class":"android.widget.TextView","text":values[0], "content-desc":values[1], "unknown":values[2]}}]}}))
+        b07 = raw/"b07"; b07.mkdir()
+        (b07/"report.xml").write_text('<testsuites><testsuite tests="1" failures="0"><testcase name="secret-test-name" status="SUCCESS"/></testsuite></testsuites>')
+        (b07/"commands.json").write_text(json.dumps([{"command":{"assertConditionCommand":{"condition":{"visible":{"textRegex":"Leitura da manhã"}}}},"metadata":{"status":"COMPLETED"}}]))
+        (b07/"b07-meu-dia-android.png").write_bytes(image)
+        (b07/"b07-semana-android.png").write_bytes(image)
         for name in ("b04-familia-android.png","step-003-inputText-failed.png","b05-convite.png"):
             (raw/name).write_bytes(image)
         sanitize(raw,safe,"maestro")
-        assert {p.name for p in safe.iterdir()} == {"foundation.commands.json","foundation.report.xml","diagnostic-categories.json","b04-familia-android.png","b05-accept.hierarchies.json"}
+        assert {p.name for p in safe.iterdir()} == {"foundation.commands.json","foundation.report.xml","diagnostic-categories.json","b04-familia-android.png","b05-accept.hierarchies.json", "b07-routine.report.xml", "b07-routine.commands.json", "b07-meu-dia-android.png", "b07-semana-android.png"}
         for path in safe.iterdir():
             assert all(value.encode() not in path.read_bytes() for value in values)
         result = json.loads((safe/"foundation.commands.json").read_bytes())
@@ -397,11 +410,14 @@ def self_test():
         assert "unknown" not in scroll and "label" not in scroll["children"][2]
         assert result[2]["failedSelectorIds"] == ["guardian-email"]
         assert result[3]["command"] == "scrollUntilVisible" and result[3]["failedSelectorLabels"] == ["Confirmar aceite"]
+        b07_trace = json.loads((safe/"b07-routine.commands.json").read_bytes())
+        assert b07_trace[0]["selectorLabels"] == ["[atividade fixture A1]"]
+        assert b07_trace[0]["status"] == "COMPLETED"
         web = base/"web"; web.mkdir()
-        for name in ("b04-familia-1280.png","b05-aceite-erro-320.png","b05-coordenacao-1280.png","failed (failed).png"):
+        for name in ("b04-familia-1280.png","b05-aceite-erro-320.png","b05-coordenacao-1280.png","failed (failed).png","b07-semana-320.png","b07-meu-dia-1280.png","b07-login.png"):
             (web/name).write_bytes(image)
         sanitize(web,base/"web-safe","cypress")
-        assert [p.name for p in (base/"web-safe").iterdir()] == ["b04-familia-1280.png"]
+        assert {p.name for p in (base/"web-safe").iterdir()} == {"b04-familia-1280.png","b07-semana-320.png","b07-meu-dia-1280.png"}
         (raw/"secret.env").write_text(values[1])
         try:
             sanitize(raw,base/"blocked","maestro")

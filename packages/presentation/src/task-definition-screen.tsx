@@ -140,7 +140,7 @@ function FamilyTaskList({family,profileId}:{family:FamilySummary;profileId:strin
  const archiveMutation=useMutation({mutationFn:async(taskId:string)=>taskDefinitions?taskDefinitions.archiveTaskDefinition({familyId:family.id,taskId}):({ok:false,error:'unavailable'} as const),gcTime:0});
  const refreshMutation=useMutation({mutationFn:async()=>taskDefinitions?taskDefinitions.refreshTaskOccurrences({familyId:family.id}):({ok:false,error:'unavailable'} as const),gcTime:0});
  const [refreshed,setRefreshed]=useState(false);
- const invalidate=()=>{void client.invalidateQueries({queryKey:key});};
+ const invalidate=()=>{void client.invalidateQueries({queryKey:key});void client.invalidateQueries({queryKey:['routine-week',epoch]});void client.invalidateQueries({queryKey:['routine-day',epoch]});};
  const openEditor=(task?:TaskDefinition)=>{const m:TaskEditorMemory={epoch,profileId,familyId:family.id,taskId:task?.id??null,values:valuesFor(task,family)};taskEditorMemory.current=m;setRecoveringTask(null);setEditing(m);};
  const closeEditor=(m:TaskEditorMemory)=>{if(taskEditorMemory.current===m)taskEditorMemory.current=undefined;setRecoveringTask(null);setEditing(old=>old===m?undefined:old);};
  if(editing!==undefined){
@@ -166,7 +166,7 @@ function FamilyTaskList({family,profileId}:{family:FamilySummary;profileId:strin
  <AccessAction secondary disabled={busy} onPress={()=>setArchive(task)}>Arquivar {task.title}</AccessAction></Surface>)}
  {archive&&<Surface tone="attention"><BrandText title>Arquivar {archive.title}?</BrandText><BrandText>As oportunidades futuras ainda não iniciadas serão canceladas. O histórico será preservado.</BrandText>
  <AccessAction disabled={busy} onPress={async()=>{setError(undefined);try{const result=await archiveMutation.mutateAsync(archive.id);if(result.ok){setArchive(undefined);invalidate();}else setError(result.error);}catch{setError('unavailable');}}}>Confirmar arquivamento</AccessAction><AccessAction secondary disabled={busy} onPress={()=>setArchive(undefined)}>Manter tarefa</AccessAction></Surface>}
- <AccessAction secondary disabled={busy} onPress={async()=>{setRefreshed(false);setError(undefined);try{const result=await refreshMutation.mutateAsync();if(result.ok)setRefreshed(true);else setError(result.error);}catch{setError('unavailable');}}}>Atualizar programação</AccessAction>
+ <AccessAction secondary disabled={busy} onPress={async()=>{setRefreshed(false);setError(undefined);try{const result=await refreshMutation.mutateAsync();if(result.ok){setRefreshed(true);invalidate();}else setError(result.error);}catch{setError('unavailable');}}}>Atualizar programação</AccessAction>
  {refreshed&&<AccessNotice kind="success">Programação atualizada pelo servidor.</AccessNotice>}
  {error&&<AccessNotice kind="error">{accessErrorMessage(error)}</AccessNotice>}
  <AccessAction secondary onPress={()=>navigation.replace(routes.family)}>Voltar para família</AccessAction>
