@@ -25,9 +25,9 @@ describe('B07 componentes universais com estados sintéticos explícitos',()=>{
  it('contagens e sete datas locais sem penalização por cancelamento',()=>{
   cy.viewport(320,640);
   mount(<UIProvider><main><ScreenFrame logo={<BrandText>Fixture CresceDia</BrandText>}><WeekContent week={week}/></ScreenFrame></main></UIProvider>);
-  cy.get('[data-testid="routine-count-completed"]').should('contain.text','1');
-  cy.get('[data-testid="routine-count-pending"]').should('contain.text','1');
-  cy.get('[data-testid="routine-count-awaiting"]').should('contain.text','1');
+  cy.get('[data-testid="routine-count-completed"]').within(()=>{cy.contains(/^1$/).should('exist');cy.contains(/^Concluídas$/).should('exist');});
+  cy.get('[data-testid="routine-count-pending"]').within(()=>{cy.contains(/^1$/).should('exist');cy.contains(/^Pendentes$/).should('exist');});
+  cy.get('[data-testid="routine-count-awaiting"]').within(()=>{cy.contains(/^1$/).should('exist');cy.contains(/^Aguardando confirmação$/).should('exist');});
   cy.contains('Segunda, 28/12/2026').should('exist');cy.contains('Domingo, 03/01/2027').should('exist');cy.contains('Exemplo cancelado').should('not.exist');
   cy.get('body').then(body=>expect(body[0].scrollWidth).to.be.at.most(320));
   cy.injectAxe();cy.checkA11y('main');

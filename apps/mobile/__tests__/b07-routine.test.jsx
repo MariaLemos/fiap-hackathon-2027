@@ -1,6 +1,6 @@
 import React from 'react';
 import { Text } from 'react-native';
-import { render,screen,fireEvent,waitFor } from '@testing-library/react-native';
+import { render,screen,fireEvent,waitFor,within } from '@testing-library/react-native';
 import { UIProvider } from '@hackathon/ui';
 import { ChildScreen,WeeklyRoutineScreen,FamilyAccessProvider,NavigationProvider,AccessRouteBoundary } from '@hackathon/presentation';
 const id=n=>'00000000-0000-4000-8000-00000000000'+n;
@@ -35,11 +35,15 @@ test('painel troca filho e semana sem reaproveitar resultados do anterior',async
  await render(wrap(port,'guardian',<WeeklyRoutineScreen/>));
  await fireEvent.press(await screen.findByRole('button',{name:'Criança A'}));
  expect(await screen.findByText('Leitura da manhã')).toBeTruthy();
- expect(screen.getByTestId('routine-count-completed')).toHaveTextContent('1');
+ const completed=within(screen.getByTestId('routine-count-completed'));
+ expect(completed.getByText('1',{exact:true})).toBeTruthy();
+ expect(completed.getByText('Concluídas',{exact:true})).toBeTruthy();
  await fireEvent.press(screen.getByRole('button',{name:'Criança B'}));
  expect(await screen.findByText('Rotina exclusiva B')).toBeTruthy();
  expect(screen.queryByText('Leitura da manhã')).toBeNull();
- expect(screen.getByTestId('routine-count-awaiting')).toHaveTextContent('1');
+ const awaiting=within(screen.getByTestId('routine-count-awaiting'));
+ expect(awaiting.getByText('1',{exact:true})).toBeTruthy();
+ expect(awaiting.getByText('Aguardando confirmação',{exact:true})).toBeTruthy();
  await fireEvent.press(screen.getByRole('button',{name:'Semana anterior'}));
  expect(await screen.findByText('Nenhuma atividade nesta semana.')).toBeTruthy();
  expect(screen.queryByText('Rotina exclusiva B')).toBeNull();

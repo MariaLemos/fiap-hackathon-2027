@@ -37,8 +37,9 @@ function validEnvelope(o:unknown):o is ChildDay{
 }
 export function validChildDay(o:unknown):o is ChildDay{return validEnvelope(o)&&o.occurrences.every(v=>v.scheduledDate===o.localDate);}
 export function validChildWeek(o:unknown):o is ChildWeek{
- if(!validEnvelope(o)||!object(o)||!isMonday(o.weekStart)||!validLocalDate(o.weekEnd))return false;
+ if(!object(o))return false;
  const {weekStart,weekEnd}=o;
+ if(!isMonday(weekStart)||!validLocalDate(weekEnd)||!validEnvelope(o))return false;
  return weekEnd===addLocalDays(weekStart,6)&&o.occurrences.every(v=>v.scheduledDate>=weekStart&&v.scheduledDate<=weekEnd);
 }
 export function createRoutineReadUseCases(port:RoutineReadPort):RoutineReadPort{
