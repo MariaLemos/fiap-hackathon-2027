@@ -243,6 +243,8 @@ def check_sources():
                    cwd=ROOT, check=True, env={}, timeout=20)
     import ast
     ast.parse((ROOT / "scripts/decrypt-android-demo-private.py").read_text(encoding="utf-8"))
+    subprocess.run([sys.executable, str(ROOT / "scripts/decrypt-android-demo-private.py"), "--self-test"],
+                   cwd=ROOT, check=True, env={}, timeout=60)
     for script in ("verify-demo-foundation.py", "preflight-vercel-demo.py", "preflight-supabase-demo.py",
                    "apply-supabase-demo.py", "release-vercel-demo.py", "verify-android-demo-private.py"):
         subprocess.run([sys.executable, str(ROOT / "scripts" / script), "--self-test"],

@@ -1,6 +1,7 @@
 #!/usr/bin/env python3
 """Private recipient-side decrypt/verify of the sanctioned CMS artifact. Never uploads."""
-import argparse, hashlib, json, os, re, shutil, subprocess, sys, tarfile, tempfile
+import argparse, hashlib, io, json, mmap, os, re, runpy, shutil, subprocess, sys, tarfile, tempfile, zipfile
+import xml.etree.ElementTree as ET
 from pathlib import Path
 
 FORMAT = "CMS AuthEnvelopedData AES-256-GCM RSA-3072 OAEP-SHA256/MGF1-SHA256"
@@ -26,7 +27,153 @@ def evidence_valid(e, sha, abi, apk):
     require(e.get("apkSha256") == digest(apk) and e.get("apkBytes") == apk.stat().st_size, "APK digest/size mismatch")
     require(isinstance(e.get("certificateSha256"), str) and re.fullmatch("[a-f0-9]{64}", e["certificateSha256"]), "Signature evidence malformed")
 
+# Narrow DER parser for the exact definite-length OpenSSL CMS format produced
+# by our trusted workflow. Parse nested AlgorithmIdentifiers, not arbitrary
+# occurrences of OIDs in ciphertext, metadata or an unauthenticated receipt.
+def der_fields(data, start, stop):
+    fields = []
+    while start < stop:
+        require(len(fields) < 8 and start + 2 <= stop, "Invalid DER structure")
+        tag = data[start]
+        require(tag & 31 != 31, "Unexpected high-tag DER")
+        length = data[start+1]
+        cursor = start+2
+        if length >= 128:
+            width = length & 127
+            require(1 <= width <= 4 and cursor+width <= stop and data[cursor] != 0, "Invalid DER length")
+            length = int.from_bytes(data[cursor:cursor+width],"big")
+            require(length >= 128, "Noncanonical DER length")
+            cursor += width
+        end = cursor+length
+        require(end <= stop, "DER overrun")
+        fields.append((tag,cursor,end))
+        start=end
+    require(start==stop,"DER trailing bytes")
+    return fields
+
+def fields(data, item, tags):
+    result=der_fields(data,item[1],item[2])
+    require([f[0] for f in result]==tags,"Unexpected CMS fields")
+    return result
+
+def value(data, item, hex_value):
+    require(data[item[1]:item[2]]==bytes.fromhex(hex_value),"Unexpected CMS algorithm or parameter")
+
+def length(item, expected):
+    require(item[2]-item[1]==expected,"Unexpected CMS field length")
+
+def verify_cms(data):
+    outer=der_fields(data,0,len(data))
+    require(len(outer)==1 and outer[0][0]==0x30,"Invalid CMS outer sequence")
+    oid, wrapper=fields(data,outer[0],[0x06,0xa0])
+    value(data,oid,"2a864886f70d0109100117") # AuthEnvelopedData
+    envelope,=fields(data,wrapper,[0x30])
+    version, recipients, eci, tag=fields(data,envelope,[0x02,0x31,0x30,0x04])
+    value(data,version,"00")
+    length(tag,16)
+    recipient,=fields(data,recipients,[0x30]) # one KeyTransRecipientInfo
+    rv, rid, key_alg, encrypted_key=fields(data,recipient,[0x02,0x30,0x30,0x04])
+    value(data,rv,"00")
+    fields(data,rid,[0x30,0x02]) # issuer and serial
+    length(encrypted_key,384) # RSA-3072
+    ko, kp=fields(data,key_alg,[0x06,0x30])
+    value(data,ko,"2a864886f70d010107") # RSAES-OAEP
+    hash_wrapper, mgf_wrapper=fields(data,kp,[0xa0,0xa1]) # explicit params required; default empty pSource
+    hash_alg,=fields(data,hash_wrapper,[0x30])
+    hash_oid,=fields(data,hash_alg,[0x06])
+    value(data,hash_oid,"608648016503040201") # SHA256
+    mgf_alg,=fields(data,mgf_wrapper,[0x30])
+    mgf_oid,mgf_hash=fields(data,mgf_alg,[0x06,0x30])
+    value(data,mgf_oid,"2a864886f70d010108") # MGF1
+    mgf_hash_oid,=fields(data,mgf_hash,[0x06])
+    value(data,mgf_hash_oid,"608648016503040201") # SHA256
+    content_oid, cipher, ciphertext=fields(data,eci,[0x06,0x30,0x80])
+    value(data,content_oid,"2a864886f70d010701") # data
+    cipher_oid, params=fields(data,cipher,[0x06,0x30])
+    value(data,cipher_oid,"60864801650304012e") # AES256-GCM
+    nonce, tag_length=fields(data,params,[0x04,0x02])
+    length(nonce,12)
+    value(data,tag_length,"10") # 16-byte authentication tag
+    require(ciphertext[2]>ciphertext[1],"Empty ciphertext")
+
+def basic_apk(z, abi):
+    names=z.namelist()
+    require(len(names)==len(set(names)),"Duplicate APK entry")
+    require({"AndroidManifest.xml","classes.dex","assets/index.android.bundle"}<=set(names),"APK is missing required files")
+    require(z.read("AndroidManifest.xml")[:4]==bytes.fromhex("03000800"),"Not binary Android manifest")
+    actual={n.split("/")[1] for n in names if n.startswith("lib/") and n.endswith(".so") and len(n.split("/"))==3}
+    require(actual=={abi},"Actual native ABI differs")
+    require(z.testzip() is None,"APK ZIP CRC failure")
+
+def independently_verify_apk(apk,e,a):
+    with zipfile.ZipFile(apk) as z:
+        basic_apk(z,a.abi)
+    sig=subprocess.check_output([str(a.apksigner),"verify","--verbose","--print-certs",str(apk)],stderr=subprocess.DEVNULL,text=True)
+    manifest=subprocess.check_output([str(a.apkanalyzer),"manifest","print",str(apk)],stderr=subprocess.DEVNULL,text=True)
+    verifier=runpy.run_path(str(Path(__file__).with_name("verify-android-demo-private.py")))
+    signature=verifier["verify_signature"](sig,checked_by_apksigner=True)
+    require(signature==e.get("certificateSha256"),"Actual APK signer differs from evidence")
+    parsed=verifier["verify_manifest"](manifest)
+    require(all(parsed[k]==e.get(k) for k in parsed),"Actual manifest differs from evidence")
+    public_key=os.environ.get("EXPO_PUBLIC_SUPABASE_PUBLISHABLE_KEY","")
+    require(re.fullmatch(r"sb_publishable_[A-Za-z0-9_-]+",public_key) is not None,"Expected public key unavailable")
+    fonts=a.source_root/"packages/ui/assets/fonts"
+    with zipfile.ZipFile(apk) as z:
+        actual=verifier["verify_zip"](z,lambda f:(fonts/f).read_bytes(),[a.abi],public_key.encode("ascii"))
+    require(all(actual[k]==e.get(k) for k in actual),"Actual APK contents differ from evidence")
+    require(e.get("package")==parsed["package"],"Actual APK package mismatch")
+
+def self_test():
+    # Local in-memory OpenSSL fixtures; no APK creation or external access.
+    def fd_bytes(name,data):
+        fd=os.memfd_create(name)
+        os.write(fd,data); os.lseek(fd,0,os.SEEK_SET)
+        return fd
+    key=subprocess.check_output(["openssl","genpkey","-algorithm","RSA","-pkeyopt","rsa_keygen_bits:3072"],stderr=subprocess.DEVNULL)
+    kfd=fd_bytes("synthetic-key",key)
+    try:
+        cert=subprocess.check_output(["openssl","req","-new","-x509","-sha256","-days","1","-subj","/CN=synthetic","-key",f"/proc/self/fd/{kfd}"],pass_fds=(kfd,),stderr=subprocess.DEVNULL)
+        cfd=fd_bytes("synthetic-cert",cert)
+        try:
+            def encrypt(cipher,sha,mgf):
+                os.lseek(cfd,0,os.SEEK_SET)
+                return subprocess.check_output(["openssl","cms","-encrypt","-binary",cipher,"-outform","DER","-recip",f"/proc/self/fd/{cfd}","-keyopt","rsa_padding_mode:oaep","-keyopt",f"rsa_oaep_md:{sha}","-keyopt",f"rsa_mgf1_md:{mgf}"],input=b"synthetic only",pass_fds=(cfd,),stderr=subprocess.DEVNULL)
+            good=encrypt("-aes-256-gcm","sha256","sha256")
+            verify_cms(good)
+            negatives=[encrypt("-aes-256-cbc","sha256","sha256"),encrypt("-aes-256-gcm","sha1","sha256"),encrypt("-aes-256-gcm","sha256","sha1"),encrypt("-aes-128-gcm","sha256","sha256"),good+b"trailing",good[:-1]]
+            for n in negatives:
+                try:
+                    verify_cms(n)
+                except ValueError:
+                    continue
+                raise AssertionError("CMS negative accepted")
+            print("CMS DER: real GCM/OAEP-SHA256 accepted; six negatives rejected (CBC, wrong OAEP, wrong MGF, wrong cipher, trailing, truncated).")
+        finally:
+            os.close(cfd)
+    finally:
+        os.close(kfd)
+    def archive(entries):
+        mem=io.BytesIO()
+        with zipfile.ZipFile(mem,"w") as z:
+            for k,v in entries.items(): z.writestr(k,v)
+        return zipfile.ZipFile(mem)
+    entries={"AndroidManifest.xml":bytes.fromhex("03000800"),"classes.dex":b"synthetic","assets/index.android.bundle":b"synthetic","lib/arm64-v8a/libreactnative.so":b"synthetic"}
+    with archive(entries) as z: basic_apk(z,"arm64-v8a")
+    for e in [{k:v for k,v in entries.items() if k!="AndroidManifest.xml"},{**entries,"AndroidManifest.xml":b"not android"},{**entries,"lib/x86_64/libreactnative.so":b"wrong abi"}]:
+        try:
+            with archive(e) as z: basic_apk(z,"arm64-v8a")
+        except ValueError: continue
+        raise AssertionError("APK negative accepted")
+    try:
+        with zipfile.ZipFile(io.BytesIO(b"not an apk")) as z: basic_apk(z,"arm64-v8a")
+    except zipfile.BadZipFile: pass
+    else: raise AssertionError("Non-ZIP accepted")
+    print("APK structure: one synthetic fixture accepted; four negative fixtures rejected. No real APK or signature verification claimed.")
+
 def main():
+    if sys.argv[1:]==["--self-test"]:
+        self_test()
+        return
     p=argparse.ArgumentParser()
     p.add_argument("--cms",required=True,type=Path)
     p.add_argument("--receipt",required=True,type=Path)
@@ -36,14 +183,21 @@ def main():
     p.add_argument("--abi",required=True,choices=("arm64-v8a","armeabi-v7a","x86_64","x86"))
     p.add_argument("--foundation-run-id",required=True)
     p.add_argument("--out",required=True,type=Path)
+    p.add_argument("--apksigner",required=True,type=Path)
+    p.add_argument("--apkanalyzer",required=True,type=Path)
+    p.add_argument("--source-root",required=True,type=Path)
     a=p.parse_args()
     require(re.fullmatch("[a-f0-9]{40}",a.sha) and re.fullmatch("[1-9][0-9]*",a.foundation_run_id), "Invalid expected build identity")
     require(not a.out.exists() and a.out.parent.is_dir(), "Use a new private output directory")
+    require(all(x.is_file() and os.access(x,os.X_OK) for x in (a.apksigner,a.apkanalyzer)),"Independent APK tools unavailable")
+    require(subprocess.check_output(["git","-C",str(a.source_root),"rev-parse","HEAD"],text=True).strip()==a.sha,"Font source checkout differs from approved SHA")
     require(a.receipt.stat().st_size < 65536, "Oversized receipt")
     r=json.loads(a.receipt.read_text(encoding="utf-8"))
     require(r.get("format")==FORMAT and r.get("sha")==a.sha and r.get("abi")==a.abi and r.get("foundationRunId")==a.foundation_run_id, "Receipt identity mismatch")
     require(r.get("ciphertextBytes")==a.cms.stat().st_size and r.get("ciphertextSha256")==digest(a.cms), "Ciphertext digest or size mismatch")
-    require(a.cms.stat().st_size < 520*1024*1024, "Ciphertext too large")
+    require(0<a.cms.stat().st_size < 520*1024*1024, "Invalid ciphertext size")
+    with a.cms.open("rb") as f, mmap.mmap(f.fileno(),0,access=mmap.ACCESS_READ) as data:
+        verify_cms(data)
     cert_der=subprocess.check_output(["openssl","x509","-in",str(a.cert),"-outform","DER"],stderr=subprocess.DEVNULL)
     require(r.get("recipientCertSha256")==hashlib.sha256(cert_der).hexdigest(), "Wrong recipient certificate")
     os.umask(0o077)
@@ -63,13 +217,14 @@ def main():
                     shutil.copyfileobj(src,dst)
         e=json.loads(evidence.read_text(encoding="utf-8"))
         evidence_valid(e,a.sha,a.abi,apk)
+        independently_verify_apk(apk,e,a)
         a.out.mkdir(mode=0o700)
         shutil.move(apk,a.out/name)
         shutil.move(evidence,a.out/"evidence.json")
-    print("Ciphertext integrity, recipient, authenticated decrypt, safe tar, SHA/ABI and APK digest verified. Physical execution still pending.")
+    print("Ciphertext integrity, recipient, authenticated decrypt, safe tar, SHA/ABI, APK digest, actual signature and manifest verified. Physical execution still pending.")
 if __name__=="__main__":
     try:
         main()
-    except (ValueError, TypeError, KeyError, OSError, tarfile.TarError, subprocess.CalledProcessError):
+    except (ValueError, TypeError, KeyError, OSError, tarfile.TarError, zipfile.BadZipFile, ET.ParseError, subprocess.CalledProcessError):
         print("Private decryption or verification failed; do not transfer output.",file=sys.stderr)
         sys.exit(1)
