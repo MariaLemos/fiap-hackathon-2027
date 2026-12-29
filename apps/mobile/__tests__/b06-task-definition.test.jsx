@@ -130,3 +130,30 @@ test('edição recuperada consulta novamente o alvo e não restaura tarefa remov
  await fireEvent.press(screen.getByText('Cancelar'));
  expect(await screen.findByRole('button',{name:'Nova tarefa'})).toBeTruthy();
 });
+
+test('fuso do servidor ausente no ICU mantém editor aberto e exige data inicial manual',async()=>{
+ const OriginalDateTimeFormat=Intl.DateTimeFormat;
+ const formatter=jest.spyOn(Intl,'DateTimeFormat').mockImplementation((locales,options)=>{
+  if(locales==='en-CA'&&options?.timeZone==='America/Sao_Paulo')throw new RangeError('Unsupported timezone in fixture runtime');
+  return new OriginalDateTimeFormat(locales,options);
+ });
+ try{
+  const save=jest.fn(async()=>({ok:false,error:'unavailable'}));
+  const port={subscribeIdentityChange:()=>()=>{},getContext:async()=>({ok:true,data:guardian()}),listTaskDefinitions:async()=>({ok:true,data:[]}),saveTaskDefinition:save};
+  const navigation={logo:<Text>CresceDia</Text>,push:jest.fn(),replace:jest.fn(),back:jest.fn(),Link:({children})=>children};
+  await render(<UIProvider><NavigationProvider navigation={navigation}><FamilyAccessProvider port={port} deviceLabel="Fixture"><AccessRouteBoundary route="guardian"><TaskDefinitionScreen/></AccessRouteBoundary></FamilyAccessProvider></NavigationProvider></UIProvider>);
+  await fireEvent.press(await screen.findByRole('button',{name:'Nova tarefa'}));
+  expect(formatter).toHaveBeenCalledWith('en-CA',{timeZone:'America/Sao_Paulo',year:'numeric',month:'2-digit',day:'2-digit'});
+  expect(screen.getByLabelText('Data inicial').props.value).toBe('');
+  expect(screen.getByText('AAAA-MM-DD no fuso da família. Se não for preenchida automaticamente, informe a data manualmente.')).toBeTruthy();
+  await fireEvent.changeText(screen.getByLabelText('Título'),'Rotina com data manual');
+  await fireEvent.press(screen.getByText('Criança B06'));
+  await fireEvent.press(screen.getByText('Salvar tarefa'));
+  expect(await screen.findByText('Informe uma data válida AAAA-MM-DD.')).toBeTruthy();
+  expect(save).not.toHaveBeenCalled();
+  await fireEvent.changeText(screen.getByLabelText('Data inicial'),'2027-01-03');
+  await fireEvent.press(screen.getByText('Salvar tarefa'));
+  await waitFor(()=>expect(save).toHaveBeenCalledTimes(1));
+  expect(save.mock.calls[0][0].draft).toMatchObject({title:'Rotina com data manual',startsOn:'2027-01-03',childIds:[childId]});
+ }finally{formatter.mockRestore();}
+});

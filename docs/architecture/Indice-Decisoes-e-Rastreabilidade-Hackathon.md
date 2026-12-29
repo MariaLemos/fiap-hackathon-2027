@@ -39,7 +39,7 @@ O PDF oficial (POSTECH - FRNT - Hackathon - Fase 5.pdf, pp. 3–6) é a fonte do
 - ADR-009/014: histórico autoritativo com carteira materializada; habilidades/conquistas não são saldo.
 - ADR-012/019: conteúdo protegido de notificações, sincronização Realtime observável além de troca de sessão.
 - ADR-015/017: Query remoto, Zustand transitório, RHF formulário, React local; sem duplicação de dados.
-- ADR-004/019/020: testes E2E/externos e gate documental sem cache; PR/main verificados por GitHub Actions e release somente após autorização explícita; implementar e validar workflow e deploy controlado ainda pendentes; provedores Web/ambientes já escolhidos.
+- ADR-004/019/020: testes E2E/externos e gate documental sem cache; PR/main verificados por GitHub Actions e release somente após autorização explícita; workflow de validação PR/main implementado e validado; release/deploy controlado ainda pendente; provedores Web/ambientes já escolhidos. Evidências e limites do aceite por etapa: `docs/implementation-quality-process.md`, seção Rastreabilidade do aceite — auditoria B00–B08.
 
 ## Requisitos obrigatórios — rastreabilidade
 
@@ -93,7 +93,7 @@ Cada status descreve planejamento, não implementação concluída. A coluna de 
 - **Modelo:** mecanismo físico de idempotência de sugestão direta/pedido correspondente; horizonte (30 dias inicial sugerido), frequência, recuperação, mudança de fuso; política de lote/retorno, constraints/indexes, catálogo visual, marcos e bônus, vigência escolar e política de nova criação após arquivamento. Não presumir implementação nem retirar diferencial aprovado.
 - **Entrega:** backlog priorizado com aceite e esforço já disponível, incluindo branding (B00, CresceDia, logo dos três brilhos e Manrope aprovados; pacote B00 validado e disponível na Library, integração B03 condicionada a B01). Deploy, validação real em ambas plataformas, repositório público e vídeo/links permanecem pendentes. Prazo condicionado à capacidade e validação de implementação.
 
-**TIMER-01:** Maria aprovou em 29/12/2026 às 12h00 BRT toda a política §2 do documento Pendencias-Tecnicas-Hackathon-Propostas.md. Preserva CR-03/CR-05, detalhada nos ADR-008/015/019 e modelo relacional. Persistência local por identidade/ocorrência/etapa, deadline UTC, pausa manual/retomada, recuperação no mesmo dispositivo; duração configurada ou seleção explícita editável (10 minutos sugeridos), zero sem efeitos de negócio, encerramento remoto, ajuda disponível e supressão de alertas. Implementação e aceite B08 pendentes, integração backend de ajuda/alertas B16. Não aprova cron, política de lote ou outras propostas.
+**TIMER-01:** Maria aprovou em 29/12/2026 às 12h00 BRT toda a política §2 do documento Pendencias-Tecnicas-Hackathon-Propostas.md. Preserva CR-03/CR-05, detalhada nos ADR-008/015/019 e modelo relacional. Persistência local por identidade/ocorrência/etapa, deadline UTC, pausa manual/retomada, recuperação no mesmo dispositivo; duração configurada ou seleção explícita editável (10 minutos sugeridos), zero sem efeitos de negócio, encerramento remoto, ajuda disponível e supressão de alertas. B08 integrado e validado localmente no PR #12 (`48435aa0`), com [Foundation 52573191001](https://github.com/MariaLemos/fiap-hackathon-2027/actions/runs/52573191001/attempts/2); aceite integral de CR-05 ainda requer integração backend de ajuda/alertas B16 e regressão/aceite B19. Não aprova cron, política de lote ou outras propostas.
 
 ## Controle de mudanças e regularização
 
