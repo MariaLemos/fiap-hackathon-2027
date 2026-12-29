@@ -3,6 +3,41 @@
 set -euo pipefail
 umask 077
 die(){ printf '%s\n' "$*" >&2; exit 1; }
+
+# Explicit guards matter: Bash suppresses errexit in a subshell/function used
+# as the left operand of ||. Never depend on set -e inside this sequence.
+build_gradle(){ ./gradlew --no-daemon :app:assembleRelease "-PreactNativeArchitectures=$1"; }
+build_steps(){
+  pnpm install --frozen-lockfile --prod=false || return 1
+  pnpm --filter @hackathon/mobile check:expo || return 1
+  pnpm --filter @hackathon/mobile exec expo prebuild --platform android --no-install || return 1
+  git diff --exit-code -- pnpm-lock.yaml || return 1
+  cd apps/mobile/android || return 1
+  build_gradle "$1" || return 1
+}
+
+# Mock every step: later steps would succeed if reached. No SDK, checkout,
+# provider credentials, filesystem writes or build are needed for this test.
+self_test(){
+  local failed_step count
+  for failed_step in 0 1 2 3 4 5 6; do
+    (
+      count=0
+      mock_step(){ count=$((count + 1)); [[ "$count" != "$failed_step" ]]; }
+      pnpm(){ mock_step; }
+      git(){ mock_step; }
+      cd(){ mock_step; }
+      build_gradle(){ mock_step; }
+      if build_steps arm64-v8a; then
+        [[ "$failed_step" == 0 && "$count" == 6 ]] || exit 1
+      else
+        [[ "$failed_step" != 0 && "$count" == "$failed_step" ]] || exit 1
+      fi
+    ) || die "Build fail-closed self-test failed at mock step $failed_step."
+  done
+  printf '%s\n' 'Build step self-test: one success and six fail-closed negatives passed.'
+}
+if [[ $# == 1 && "$1" == --self-test ]]; then self_test; exit 0; fi
 [[ "${GITHUB_ACTIONS:-}" != true && "${CI:-}" != true && "${CI:-}" != 1 ]] || die "Private build forbidden in public CI."
 [[ $# == 4 ]] || die "Usage: bash scripts/build-android-demo-private.sh <approved-full-sha> <abi[,abi]> <build-tools-version> <new-private-output-directory>"
 sha="$1"; abis="$2"; bt="$3"; out="$4"
@@ -41,14 +76,7 @@ mkdir -m 700 -- "$out"
 export EXPO_NO_TELEMETRY=1 CI=1 NODE_ENV=production
 # Files remain private; no raw build logs are sent or uploaded.
 buildlog="$out/build.private.log"
-(
-  pnpm install --frozen-lockfile --prod=false
-  pnpm --filter @hackathon/mobile check:expo
-  pnpm --filter @hackathon/mobile exec expo prebuild --platform android --no-install
-  git diff --exit-code -- pnpm-lock.yaml
-  cd apps/mobile/android
-  ./gradlew --no-daemon :app:assembleRelease "-PreactNativeArchitectures=$abis"
-) >"$buildlog" 2>&1 || die "Build failed; inspect private log locally."
+(build_steps "$abis") >"$buildlog" 2>&1 || die "Build failed; inspect private log locally."
 raw="$root/apps/mobile/android/app/build/outputs/apk/release/app-release.apk"
 [[ -f "$raw" ]] || die "APK not generated."
 # Re-sign with a distinct ephemeral test key (no production/private user key).

@@ -126,7 +126,8 @@ def check_demo_workflow(workflow, job_name, secret_name, script_name, environmen
     provider_env = {"REF_PROTECTED": "${{ github.ref_protected }}"}
     provider_command = "python3 " + script_name
     if secret_name == "VERCEL_TOKEN":
-        provider_env.update({"VERCEL_TEAM_ID": "${{ inputs.team_id }}", "OPERATION": "${{ inputs.operation }}"})
+        provider_env.update({"VERCEL_TEAM_ID": "${{ inputs.team_id }}", "OPERATION": "${{ inputs.operation }}",
+                             "CREDENTIAL_SOURCE": "${{ inputs.credential_source }}"})
     elif secret_name == "SUPABASE_ACCESS_TOKEN":
         provider_env["MODE"] = "${{ inputs.mode }}"
         provider_command += ' --mode "$MODE"'
@@ -148,6 +149,35 @@ def check_demo_workflow(workflow, job_name, secret_name, script_name, environmen
             "RESULT": "${{ needs." + job_name + ".result }}",
         })):
         raise ValueError("Demo workflow must fail when provider preflight is skipped or fails")
+
+
+def check_encrypted_handoff(workflow):
+    """Public workflow may upload only a sealed ciphertext and non-secret receipt."""
+    if set(workflow["on"]) != {"workflow_dispatch"} or set(workflow["jobs"]) != {"handoff"}:
+        raise ValueError("Encrypted handoff must be manual-only")
+    if workflow.get("permissions") != {"contents": "read", "actions": "read"}:
+        raise ValueError("Encrypted handoff permissions must be read-only")
+    inp = workflow["on"]["workflow_dispatch"]["inputs"]
+    if inp.get("ciphertext_delivery_approved", {}).get("default") != "false":
+        raise ValueError("Ciphertext delivery must default to no approval")
+    job = workflow["jobs"]["handoff"]
+    if job.get("if") != "github.ref == 'refs/heads/main' && inputs.ciphertext_delivery_approved == true":
+        raise ValueError("Require explicit ciphertext approval on main")
+    steps = job["steps"]
+    if "continue-on-error" in job or any("continue-on-error" in step for step in steps):
+        raise ValueError("Encrypted handoff failures must propagate")
+    if len(steps) != 7 or steps[-2].get("run") != "bash scripts/build-android-demo-encrypted.sh" or "if" in steps[-2]:
+        raise ValueError("Require the validated encrypted APK build")
+    upload = steps[-1]
+    if (upload.get("uses") != "actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9"
+            or "if" in upload or upload.get("with", {}) != {
+                "name": "crescedia-encrypted-handoff",
+                "path": "${{ runner.temp }}/crescedia-encrypted-delivery/delivery.cms\n${{ runner.temp }}/crescedia-encrypted-delivery/receipt.json\n",
+                "if-no-files-found": "error", "retention-days": "1", "compression-level": "0",
+            } or any("upload-artifact" in step.get("uses", "") for step in steps[:-1])):
+        raise ValueError("Only explicit encrypted files and receipt may be uploaded for one day")
+    if "secrets." in str(workflow):
+        raise ValueError("Encrypted Android workflow must not use provider secrets")
 
 
 def check_sources():
@@ -205,8 +235,14 @@ def check_sources():
                 "${{ secrets.CRESCEDIA_" + name + " }}" in str(workflow)
             ):
                 raise ValueError("Provider secret reference outside the dedicated environment workflow")
-    subprocess.run(["bash", "-n", str(ROOT / "scripts/build-android-demo-private.sh")],
+    check_encrypted_handoff(workflow_docs["android-encrypted-handoff.yml"])
+    for filename in ("build-android-demo-private.sh", "build-android-demo-encrypted.sh"):
+        subprocess.run(["bash", "-n", str(ROOT / "scripts" / filename)],
+                       cwd=ROOT, check=True, env={}, timeout=20)
+    subprocess.run(["bash", str(ROOT / "scripts/build-android-demo-private.sh"), "--self-test"],
                    cwd=ROOT, check=True, env={}, timeout=20)
+    import ast
+    ast.parse((ROOT / "scripts/decrypt-android-demo-private.py").read_text(encoding="utf-8"))
     for script in ("verify-demo-foundation.py", "preflight-vercel-demo.py", "preflight-supabase-demo.py",
                    "apply-supabase-demo.py", "release-vercel-demo.py", "verify-android-demo-private.py"):
         subprocess.run([sys.executable, str(ROOT / "scripts" / script), "--self-test"],
@@ -342,6 +378,16 @@ def self_test():
         reject_demo(unsafe)
         unsafe = deepcopy(base); unsafe["jobs"]["require-preflight"]["steps"].append({"run": "true"})
         reject_demo(unsafe)
+    encrypted = documents((ROOT / ".github/workflows/android-encrypted-handoff.yml").read_text())[0]
+    check_encrypted_handoff(encrypted)
+    for path in ("*.apk", "${{ runner.temp }}/**", "${{ runner.temp }}/crescedia-encrypted-delivery/delivery.cms"):
+        unsafe = deepcopy(encrypted)
+        unsafe["jobs"]["handoff"]["steps"][-1]["with"]["path"] = path
+        rejects(check_encrypted_handoff, unsafe)
+    unsafe = deepcopy(encrypted); unsafe["jobs"]["handoff"]["steps"][-1]["if"] = "always()"
+    rejects(check_encrypted_handoff, unsafe)
+    unsafe = deepcopy(encrypted); unsafe["on"]["workflow_dispatch"]["inputs"]["ciphertext_delivery_approved"]["default"] = "true"
+    rejects(check_encrypted_handoff, unsafe)
     print("Preflight self-tests passed (SQL delimiter, duplicate YAML, invalid flow, ID/env contracts).")
 
 

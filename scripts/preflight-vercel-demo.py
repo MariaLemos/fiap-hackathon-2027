@@ -20,9 +20,17 @@ def verify_project(project, team_id, identifier=None):
     require(isinstance(actual, str) and re.fullmatch(r"prj_[A-Za-z0-9]+", actual) is not None)
     require(identifier is None or actual == identifier)
     return actual
-def execute(operation, team_id, request):
+def execute(operation, team_id, source, request):
     require(operation in ("verify", "bootstrap"))
     require(re.fullmatch(r"team_[A-Za-z0-9]+", team_id) is not None)
+    require(source in ("environment", "repository-temporary"))
+    if source == "environment":
+        # Project-scoped credentials can read that exact project but may not
+        # read the owning team. Do not broaden scope or fall back to bootstrap.
+        require(operation == "verify")
+        scope = urllib.parse.urlencode({"teamId": team_id})
+        project = request("GET", "/v9/projects/" + PROJECT_NAME + "?" + scope)
+        return ("project-existing", verify_project(project, team_id))
     team = request("GET", "/v2/teams/" + team_id)
     require(team["id"] == team_id and team["slug"] == TEAM_SLUG and team["billing"]["plan"] == "hobby")
     require(team.get("defaultContinuousUsageKind", "unmetered") == "unmetered")
@@ -78,14 +86,14 @@ def self_test():
                 raise value
             return value
         return request,calls
-    def run(mode, responses, expected, methods):
+    def run(mode, responses, expected, methods, source="repository-temporary"):
         request,calls = mock(responses)
-        require(execute(mode,team_id,request)==expected)
+        require(execute(mode,team_id,source,request)==expected)
         require([call[0] for call in calls]==methods and not responses)
         return calls
-    def denied(mode, responses, methods):
+    def denied(mode, responses, methods, source="repository-temporary", target=team_id):
         request,calls = mock(responses)
-        try: execute(mode,team_id,request)
+        try: execute(mode,target,source,request)
         except (ValueError,RequestFailure,KeyError): pass
         else: raise AssertionError("expected denial")
         require([call[0] for call in calls]==methods)
@@ -107,6 +115,15 @@ def self_test():
     denied("bootstrap",[team,[],RequestFailure(403)],["GET","GET","GET"])
     denied("bootstrap",[team,[],RequestFailure(404),RequestFailure(500)],["GET","GET","GET","POST"])
     denied("bootstrap",[team,[],RequestFailure(404),project,{**project,"link":{"type":"github"}}],["GET","GET","GET","POST","GET"])
+    calls=run("verify",[project],("project-existing",project["id"]),["GET"],source="environment")
+    require(calls[0][1]=="/v9/projects/"+PROJECT_NAME+"?teamId="+team_id)
+    denied("bootstrap",[],[],source="environment")
+    denied("verify",[],[],source="unknown")
+    denied("verify",[],[],source="environment",target="invalid-team")
+    denied("verify",[{**project,"accountId":"team_Other"}],["GET"],source="environment")
+    denied("verify",[{**project,"name":"unrelated"}],["GET"],source="environment")
+    denied("verify",[RequestFailure(403)],["GET"],source="environment")
+    denied("verify",[RequestFailure(404)],["GET"],source="environment")
     print("Mocked Vercel scope, verify-only, single bootstrap and failure-stop tests passed.")
 def transport(token):
     opener = urllib.request.build_opener(NoRedirect)
@@ -141,11 +158,15 @@ if __name__ == "__main__":
         require(os.environ.get("GITHUB_ACTIONS") == "true" and os.environ.get("GITHUB_EVENT_NAME") == "workflow_dispatch" and os.environ.get("GITHUB_REF") == "refs/heads/main" and os.environ.get("REF_PROTECTED") == "true")
         token = os.environ["VERCEL_TOKEN"]
         require(bool(token))
-        result, identifier = execute(os.environ["OPERATION"], os.environ["VERCEL_TEAM_ID"], transport(token))
-        print("Exact Hobby team and intended project scope verified.")
+        result, identifier = execute(os.environ["OPERATION"], os.environ["VERCEL_TEAM_ID"],
+                                     os.environ["CREDENTIAL_SOURCE"], transport(token))
+        if result == "project-existing":
+            print("Exact project and owning team ID verified; team billing not queried with project-scoped credential.")
+        else:
+            print("Exact Hobby team and intended project scope verified.")
         if result == "absent":
             print("Intended demo absent from returned scope. Verify mode made no changes.")
-        elif result == "existing":
+        elif result in ("existing", "project-existing"):
             print("Intended demo exists; left unchanged:", PROJECT_NAME, identifier)
         else:
             print("Empty demo created and verified:", PROJECT_NAME, identifier)

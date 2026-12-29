@@ -36,7 +36,7 @@ def verify(workflow):
     expect(set(jobs)=={"release-environment","release-temporary","require-release"})
     for name,source,secret,environment in (
         ("release-environment","environment","CRESCEDIA_VERCEL_TOKEN","crescedia-vercel-preflight"),
-        ("release-temporary","repository-temporary","VERCEL_TOKEN",None),
+        ("release-temporary","repository-temporary","VERCEL_TOKEN","crescedia-vercel-preflight"),
     ):
         job=jobs[name]
         expect(set(job)==({"if","runs-on","timeout-minutes","steps"}|({"environment"} if environment else set())))
@@ -98,6 +98,8 @@ def self_test(workflow):
     reject(lambda w:w["on"]["workflow_dispatch"]["inputs"]["operation"].update({"default":"publish"}))
     reject(lambda w:w["jobs"]["release-environment"].update({"if":"true"}))
     reject(lambda w:w["jobs"]["release-environment"].pop("environment"))
+    reject(lambda w:w["jobs"]["release-temporary"].pop("environment"))
+    reject(lambda w:w["jobs"]["release-temporary"].update({"environment":"unprotected"}))
     reject(lambda w:w["jobs"]["release-temporary"].update({"continue-on-error":"true"}))
     reject(lambda w:w["jobs"]["release-temporary"]["steps"][1].update({"if":"false"}))
     reject(lambda w:w["jobs"]["release-temporary"]["steps"][5]["env"].update({"VERCEL_TOKEN":"${{ secrets.CRESCEDIA_VERCEL_TOKEN }}"}))

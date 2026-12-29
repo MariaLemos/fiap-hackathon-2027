@@ -8,7 +8,6 @@ import re
 import subprocess
 import urllib.error
 import urllib.request
-from urllib.parse import urlencode
 
 ROOT = Path(__file__).resolve().parents[1]
 PROJECT_NAME = "crescedia-demo"
@@ -179,7 +178,7 @@ def run_cli(args, stage, env, timeout=900):
                                 timeout=timeout, check=False)
     except (OSError, subprocess.TimeoutExpired):
         raise ReleaseError(stage + ": CLI unavailable or timed out.") from None
-    require(result.returncode == 0, stage + ": CLI failed; raw output withheld; inspect provider before retry.")
+    require(result.returncode == 0, stage + f": CLI exited {result.returncode}; raw output withheld; inspect provider before retry.")
     return result.stdout.strip()
 
 
@@ -233,24 +232,41 @@ def build_scan(values):
     print(f"Prebuilt output checked: {processed} files, Build Output API v3, no raw provider token/OIDC or schedule.")
 
 
-def deploy_url(stdout):
-    matches = [line.strip() for line in stdout.splitlines()
-               if re.fullmatch(r"https://crescedia-demo-[a-z0-9-]+\.vercel\.app", line.strip())]
-    require(len(matches) == 1, "Deployment URL not unambiguously returned; inspect before retry.")
-    return matches[0]
+def deploy_identity(stdout):
+    # CLI 69.10.0 non-interactive success envelope contains deployment
+    # with id, HTTPS url, readyState and target. Never print raw JSON.
+    try:
+        payload = json.loads(stdout)
+    except ValueError:
+        raise ReleaseError("Deployment JSON not returned; inspect before retry.") from None
+    require(isinstance(payload, dict) and payload.get("status") == "ok"
+            and isinstance(payload.get("deployment"), dict),
+            "Unexpected CLI deployment envelope; inspect before retry.")
+    deployment = payload["deployment"]
+    identifier, url = deployment.get("id"), deployment.get("url")
+    require(isinstance(identifier, str) and re.fullmatch(r"dpl_[A-Za-z0-9]+", identifier)
+            and isinstance(url, str) and re.fullmatch(r"https://crescedia-demo-[a-z0-9-]+\.vercel\.app", url)
+            and deployment.get("readyState") == "READY" and deployment.get("target") == "production",
+            "Unexpected CLI deployment identity or state; inspect before retry.")
+    return identifier, url
 
 
-def check_deployment(data, project_id, sha):
-    require(isinstance(data, dict) and data.get("projectId") == project_id
+def check_deployment(data, project_id, team_id, sha, identifier, url):
+    # GET /v13/deployments/{idOrUrl}: authenticated owner response
+    # (not the reduced public view or /v7 list result).
+    require(isinstance(data, dict) and data.get("id") == identifier
+            and data.get("projectId") == project_id and data.get("ownerId") == team_id
             and data.get("target") == "production" and data.get("readyState") == "READY"
             and data.get("prebuilt") is True
-            and isinstance(data.get("meta"), dict) and data["meta"].get("releaseSha") == sha,
-            "Deployment project, SHA, production target or readiness mismatch.")
-    require(re.fullmatch(r"dpl_[A-Za-z0-9]+", data.get("uid", "")) is not None,
-            "Missing deployment identifier.")
-    require(re.fullmatch(r"crescedia-demo-[a-z0-9-]+\.vercel\.app", data.get("url", "")),
-            "Unexpected deployment URL.")
-    return data["uid"]
+            and isinstance(data.get("meta"), dict) and data["meta"].get("releaseSha") == sha
+            and data.get("url") == url.removeprefix("https://")
+            and data.get("aliasAssigned") is True and not data.get("aliasError")
+            and data.get("readySubstate", "PROMOTED") == "PROMOTED",
+            "Deployment ID/project/owner/SHA/prebuilt/production readiness mismatch; inspect before retry.")
+    aliases = data.get("alias", [])
+    require(isinstance(aliases, list) and all(isinstance(item, str) for item in aliases),
+            "Malformed deployment alias response.")
+    return set(aliases)
 
 
 def smoke(url):
@@ -291,13 +307,28 @@ def self_test():
     rejects(parse_dotenv,raw+"NEXT_PUBLIC_SUPABASE_URL="+DEMO_URL)
     rejects(parse_dotenv,raw.replace(DEMO_URL,"$(whoami)"))
     sha = "a"*40
-    deployment={"projectId":project,"target":"production","readyState":"READY","meta":{"releaseSha":sha},
-                "uid":"dpl_Test123","url":"crescedia-demo-test123.vercel.app","prebuilt":True}
-    assert check_deployment(deployment,project,sha)=="dpl_Test123"
-    rejects(check_deployment,{**deployment,"meta":{"releaseSha":"b"*40}},project,sha)
-    rejects(check_deployment,{**deployment,"prebuilt":False},project,sha)
-    assert deploy_url("https://crescedia-demo-example.vercel.app")=="https://crescedia-demo-example.vercel.app"
-    rejects(deploy_url,"https://example.com")
+    identifier, url = "dpl_Test123", "https://crescedia-demo-test123.vercel.app"
+    envelope={"status":"ok","deployment":{"id":identifier,"url":url,
+               "readyState":"READY","target":"production","productionUrl":"https://crescedia-demo.vercel.app"},
+              "message":"Deployment ready."}
+    assert deploy_identity(json.dumps(envelope))==(identifier,url)
+    rejects(deploy_identity,url)
+    rejects(deploy_identity,json.dumps({**envelope,"status":"error"}))
+    for key, value in (("id","other"),("url","https://example.com"),("readyState","ERROR"),("target",None)):
+        rejects(deploy_identity,json.dumps({**envelope,"deployment":{**envelope["deployment"],key:value}}))
+    deployment={"id":identifier,"projectId":project,"ownerId":team,"target":"production",
+                "readyState":"READY","readySubstate":"PROMOTED","meta":{"releaseSha":sha},
+                "url":url.removeprefix("https://"),"prebuilt":True,"aliasAssigned":True,
+                "alias":["crescedia-demo.vercel.app"]}
+    args=(project,team,sha,identifier,url)
+    assert check_deployment(deployment,*args)=={"crescedia-demo.vercel.app"}
+    for key,value in (("id","dpl_Other"),("projectId","prj_Other"),("ownerId","team_Other"),
+                      ("target",None),("readyState","ERROR"),("readySubstate","STAGED"),
+                      ("meta",{"releaseSha":"b"*40}),("prebuilt",False),("url","other.vercel.app"),
+                      ("aliasAssigned",False),("aliasError",{"code":"error"})):
+        rejects(check_deployment,{**deployment,key:value},*args)
+    # The older /v7 list shape is not proof of the exact deployed object.
+    rejects(check_deployment,{"uid":identifier,"state":"READY","url":deployment["url"]},*args)
     print("Vercel release negative tests passed: project/domain/env/public-key/target/SHA.")
 
 
@@ -354,16 +385,15 @@ def main(stage):
         build_scan([token,values.get("VERCEL_OIDC_TOKEN","")])
         stdout=run_cli(["deploy","--prebuilt","--prod","--non-interactive","--no-retry",
                         "--meta","releaseSha="+sha],"Deploy verified prebuilt demo",env)
-        url=deploy_url(stdout)
+        identifier,url=deploy_identity(stdout)
         api_team=team_id if scope=="team-temporary" else None
-        listing=api_get("/v7/deployments?"+urlencode({"projectId":project_id,"meta-releaseSha":sha,"limit":20}),token,api_team)
-        require(isinstance(listing,dict) and isinstance(listing.get("deployments"),list),"Unexpected deployment list response.")
-        matches=[item for item in listing["deployments"] if isinstance(item,dict) and item.get("url")==url.removeprefix("https://")]
-        require(len(matches)==1,"Could not identify exact CLI deployment; inspect before retry.")
-        identifier=check_deployment(matches[0],project_id,sha)
+        deployment=api_get("/v13/deployments/"+identifier,token,api_team)
+        assigned_aliases=check_deployment(deployment,project_id,team_id,sha,identifier,url)
         domains=api_get("/v9/projects/"+project_id+"/domains?limit=100",token,api_team)
         check_domains(domains,project_id)
-        aliases=["https://"+item["name"] for item in domains["domains"] if item.get("verified") is True and not item.get("gitBranch") and not item.get("customEnvironmentId")]
+        aliases=["https://"+item["name"] for item in domains["domains"] if item.get("verified") is True
+                 and not item.get("gitBranch") and not item.get("customEnvironmentId")
+                 and item["name"] in assigned_aliases]
         print("Verified deployment:",identifier,"SHA:",sha,"URL:",url)
         public_url=next((candidate for candidate in aliases+[url] if smoke(candidate)),None)
         require(public_url is not None,"Deployment exists but unauthenticated HTTPS smoke failed; do not retry blindly.")

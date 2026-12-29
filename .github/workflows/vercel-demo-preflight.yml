@@ -64,6 +64,7 @@ jobs:
           VERCEL_TOKEN: ${{ secrets.CRESCEDIA_VERCEL_TOKEN }}
           VERCEL_TEAM_ID: ${{ inputs.team_id }}
           OPERATION: ${{ inputs.operation }}
+          CREDENTIAL_SOURCE: ${{ inputs.credential_source }}
           REF_PROTECTED: ${{ github.ref_protected }}
         run: python3 scripts/preflight-vercel-demo.py
       - name: Explicit temporary repository credential (same operation)
@@ -72,6 +73,7 @@ jobs:
           VERCEL_TOKEN: ${{ secrets.VERCEL_TOKEN }}
           VERCEL_TEAM_ID: ${{ inputs.team_id }}
           OPERATION: ${{ inputs.operation }}
+          CREDENTIAL_SOURCE: ${{ inputs.credential_source }}
           REF_PROTECTED: ${{ github.ref_protected }}
         run: python3 scripts/preflight-vercel-demo.py
   require-preflight:

@@ -117,6 +117,7 @@ jobs:
         run: python3 scripts/release-vercel-demo.py --stage publish
   release-temporary:
     if: ${{ github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/main' && github.ref_protected && inputs.credential_source == 'repository-temporary' }}
+    environment: crescedia-vercel-preflight
     runs-on: ubuntu-latest
     timeout-minutes: 35
     steps:
