@@ -28,7 +28,7 @@ REQ_STATUS = {"contemplado no planejamento", "decisão pendente", "execução pe
 REQ_ID = re.compile(r"^(?:CR|PA|AC|TC|ET)-\d{2}$")
 # IDs da baseline auditada do PDF (pp. 3–6). Retirar um requisito exige revisão do enunciado.
 PDF_BASELINE = {f"{prefix}-{i:02d}" for prefix,count in (("CR",8),("PA",9),("AC",6),("TC",4),("ET",2)) for i in range(1,count+1)}
-REQUIRED_SENTINELS = {"UI-01","UI-02","UI-03","AUTH-01","TASK-01","SCHOOL-01","NOTIF-01","POINTS-01","STATE-01","TEST-01","CACHE-01","MODEL-01","GUIDE-01","CI-01"}
+REQUIRED_SENTINELS = {"UI-01","UI-02","UI-03","AUTH-01","TASK-01","SCHOOL-01","NOTIF-01","POINTS-01","STATE-01","TEST-01","CACHE-01","MODEL-01","GUIDE-01","CI-01","TIMER-01"}
 
 def digest(data: str) -> str:
     # Usar texto UTF-8 e finais de linha normalizados torna o gate portável entre Windows e Linux.
@@ -190,6 +190,10 @@ def self_test(m, texts):
         mm["sentinels"]=[r for r in mm["sentinels"] if r["id"]!="CI-01"]
     def remove_ci_gate(mm,tt):
         rule=next(r for r in mm["sentinels"] if r["id"]=="CI-01"); n=rule["file"]; tt[n]=tt[n].replace("ci-required","check-opcional"); reseal(mm,tt,n)
+    def remove_timer_sentinel(mm,tt):
+        mm["sentinels"]=[r for r in mm["sentinels"] if r["id"]!="TIMER-01"]
+    def remove_timer_policy(mm,tt):
+        rule=next(r for r in mm["sentinels"] if r["id"]=="TIMER-01"); n=rule["file"]; tt[n]=tt[n].replace("segundo plano não pausa automaticamente","segundo plano pausa automaticamente"); reseal(mm,tt,n)
     tests=[
         ("seção obrigatória ausente","ADR_SECTION",missing_section),
         ("referência ADR inexistente","ADR_REF",broken_ref),
@@ -208,7 +212,9 @@ def self_test(m, texts):
         ("regra sentinela removida do registro","SENTINEL",remove_sentinel),
         ("decisão existente marcada como pendente","PENDING",pending),
         ("sentinela CI removida do registro","SENTINEL",remove_ci_sentinel),
-        ("gate obrigatório de CI removido","SENTINEL",remove_ci_gate)
+        ("gate obrigatório de CI removido","SENTINEL",remove_ci_gate),
+        ("sentinela temporizador removida do registro","SENTINEL",remove_timer_sentinel),
+        ("política aprovada de temporizador alterada","SENTINEL",remove_timer_policy)
     ]
     failures=[]
     for label,code,mutate in tests:

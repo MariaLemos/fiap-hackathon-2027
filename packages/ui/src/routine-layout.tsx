@@ -63,8 +63,8 @@ export function RoutineIconTile({name,fill=routineTone.lavender,size=36,color=br
  return <YStack testID={testID} flexShrink={0} width={size} height={size} backgroundColor={fill} borderRadius={12} alignItems="center" justifyContent="center"><RoutineGlyph name={name} size={Math.round(size*.56)} color={color}/></YStack>;
 }
 export function RoutineSparkles(){return <XStack gap={4} alignItems="center" flexShrink={0} {...(isWeb?{'aria-hidden':true}:{accessible:false,importantForAccessibility:'no-hide-descendants' as const})}><Text color={brand.mint} fontSize={18}>✦</Text><Text color={brand.honey} fontSize={36}>✦</Text><Text color={brand.coral} fontSize={14}>✦</Text></XStack>;}
-export function RoutineAction({label,display=label,icon,onPress,disabled=false,kind='outline',selected,testID,flex=false}:{label:string;display?:string;icon?:string;onPress:()=>void;disabled?:boolean;kind?:'outline'|'soft'|'plain'|'segment';selected?:boolean;testID?:string;flex?:boolean}){
- const chosen=selected===true,fg=chosen?brand.surface:brand.primary;
+export function RoutineAction({label,display=label,icon,onPress,disabled=false,kind='outline',selected,testID,flex=false}:{label:string;display?:string;icon?:string;onPress:()=>void;disabled?:boolean;kind?:'outline'|'soft'|'plain'|'segment'|'primary';selected?:boolean;testID?:string;flex?:boolean}){
+ const chosen=selected===true||kind==='primary',fg=chosen?brand.surface:brand.primary;
  return <Button testID={testID} onPress={onPress} disabled={disabled}
   {...(isWeb?{'aria-label':label,...(selected===undefined?{}:{'aria-pressed':selected}),render:<button type="button"/>,onKeyDown:(e:KeyboardEvent<HTMLElement>)=>{if(e.key==='Enter'){e.preventDefault();if(!disabled&&!e.repeat)onPress();}}}:{accessibilityLabel:label,accessibilityRole:'button' as const,accessibilityState:{disabled,...(selected===undefined?{}:{selected})}})}
   minHeight={48} minWidth={48} height="auto" flexGrow={flex?1:0} flexBasis={flex?100:undefined} flexShrink={1} maxWidth="100%" paddingVertical={8} paddingHorizontal={12}
@@ -103,3 +103,18 @@ export function RoutineShortcutContent({name,label,wide}:{name:string;label:stri
 export function RoutineColumns({children,wide=false,testID}:{children:ReactNode;wide?:boolean;testID?:string}){return wide?<XStack gap={12} alignItems="stretch" testID={testID}>{children}</XStack>:<YStack gap={12} testID={testID}>{children}</YStack>;}
 export function RoutineWrap({children,gap=12,testID}:{children:ReactNode;gap?:number;testID?:string}){return <XStack gap={gap} flexWrap="wrap" width="100%" alignItems="stretch" testID={testID}>{children}</XStack>;}
 export function RoutineCell({children,basis=128,testID}:{children:ReactNode;basis?:number;testID?:string}){return <YStack flexGrow={1} flexShrink={1} flexBasis={basis} minWidth={0} maxWidth="100%" testID={testID}>{children}</YStack>;}
+
+/** Quiet visual clock: decorative marks, essential readable text independent of color. */
+export function RoutineClockFace({label,remainingRatio}:{label:string;remainingRatio:number}){
+ const large=useRoutineCompactScale(),wide=useRoutineWide(),size=wide?160:120,radius=size/2-12,marks=24,active=Math.ceil(Math.max(0,Math.min(1,remainingRatio))*marks);
+ return <YStack alignItems="center" gap={8} testID="guided-clock-face">
+  {!large&&label.length<=(wide?8:6)?<YStack width={size} height={size} position="relative" alignItems="center" justifyContent="center">
+   <YStack position="absolute" width={size} height={size} {...(isWeb?{'aria-hidden':true}:{accessible:false,importantForAccessibility:'no-hide-descendants' as const})}>
+    {Array.from({length:marks},(_,i)=>{const theta=i*Math.PI*2/marks;return <YStack key={i} position="absolute" width={4} height={12} borderRadius={2} left={size/2-2+radius*Math.sin(theta)} top={size/2-6-radius*Math.cos(theta)} backgroundColor={i<active?brand.primary:routineTone.line} style={{transform:[{rotate:(theta+'rad') as `${number}rad`}]}}/>;})}
+   </YStack>
+   <RoutineText size={28} bold center testID="guided-clock-value">{label}</RoutineText>
+  </YStack>:<><RoutineText size={large?22:28} bold center testID="guided-clock-value">{label}</RoutineText><YStack width="100%" backgroundColor={routineTone.line} height={10} borderRadius={5} {...(isWeb?{'aria-hidden':true}:{accessible:false,importantForAccessibility:'no-hide-descendants' as const})}><YStack backgroundColor={brand.primary} height={10} borderRadius={5} width={Math.max(0,Math.min(100,remainingRatio*100))+'%' as `${number}%`}/></YStack></>}
+ </YStack>;
+}
+
+export function GuidedProgress({done,total,current}:{done:number;total:number;current:number}){return <YStack gap={4}><XStack gap={4} width="100%" {...(isWeb?{'aria-hidden':true}:{accessible:false,importantForAccessibility:'no-hide-descendants' as const})}>{Array.from({length:total},(_,i)=><YStack key={i} flexGrow={1} flexBasis={0} minWidth={0} height={5} borderRadius={3} backgroundColor={i<done?brand.honey:i===current?brand.surface:brand.lavender} opacity={i>current?0.45:1}/>)}</XStack><RoutineText size={12} color={brand.surface}>{done} de {total} etapas feitas</RoutineText></YStack>;}

@@ -1,0 +1,123 @@
+appId: com.hackathon2027.app
+---
+- launchApp
+- extendedWaitUntil:
+    visible: "Pequenos passos, grandes conquistas"
+    timeout: 25000
+- scrollUntilVisible:
+    element:
+      text: "Área das crianças"
+    direction: DOWN
+- tapOn: "Área das crianças"
+- extendedWaitUntil:
+    visible: "Vamos começar?"
+    timeout: 20000
+- scrollUntilVisible:
+    element:
+      id: child-code
+    direction: DOWN
+- tapOn:
+    id: child-code
+- inputText: "${B08_CODE}"
+- hideKeyboard
+- scrollUntilVisible:
+    element:
+      text: "Entrar no meu perfil"
+    direction: DOWN
+- tapOn: "Entrar no meu perfil"
+- extendedWaitUntil:
+    visible: "Meu dia"
+    timeout: 25000
+- scrollUntilVisible:
+    element:
+      id: routine-open-featured
+    direction: DOWN
+    timeout: 15000
+- tapOn:
+    id: routine-open-featured
+- extendedWaitUntil:
+    visible: "Começar atividade"
+    timeout: 20000
+- tapOn:
+    id: guided-start
+- extendedWaitUntil:
+    visible: "ETAPA 1 DE 3"
+    timeout: 20000
+- assertVisible: "Em andamento"
+- scrollUntilVisible:
+    element:
+      id: guided-timer-start
+    direction: DOWN
+    timeout: 15000
+- tapOn:
+    id: guided-timer-start
+- scrollUntilVisible:
+    element:
+      id: guided-timer-pause
+    direction: DOWN
+    timeout: 15000
+- tapOn:
+    id: guided-timer-pause
+- extendedWaitUntil:
+    visible: "Pausado"
+    timeout: 10000
+- takeScreenshot: "b08-guiada-android"
+- scrollUntilVisible:
+    element:
+      id: guided-focus-enter
+    direction: UP
+    timeout: 15000
+- tapOn:
+    id: guided-focus-enter
+- extendedWaitUntil:
+    visible: "Modo foco"
+    timeout: 15000
+- assertNotVisible: "Etapas da atividade"
+- takeScreenshot: "b08-foco-android"
+- scrollUntilVisible:
+    element:
+      text: "Precisa de ajuda?"
+    direction: DOWN
+    timeout: 15000
+- assertVisible: "Peça ajuda a um responsável por perto."
+- stopApp
+- launchApp
+- openLink: "fiap-hackathon-2027://crianca/tarefas/${B08_OCCURRENCE_ID}"
+- extendedWaitUntil:
+    visible: "Leitura guiada"
+    timeout: 25000
+- scrollUntilVisible:
+    element:
+      id: guided-timer-resume
+    direction: DOWN
+    timeout: 15000
+- assertVisible:
+    id: guided-timer-resume
+- tapOn:
+    id: guided-timer-resume
+- extendedWaitUntil:
+    visible:
+      id: guided-timer-pause
+    timeout: 15000
+- scrollUntilVisible:
+    element:
+      id: guided-step-done
+    direction: DOWN
+    timeout: 15000
+- tapOn:
+    id: guided-step-done
+- scrollUntilVisible:
+    element:
+      text: "ETAPA 2 DE 3"
+    direction: UP
+    timeout: 20000
+- assertVisible: "ETAPA 2 DE 3"
+- assertVisible: "Em andamento"
+- assertNotVisible: "Concluída"
+- openLink: "fiap-hackathon-2027://crianca/tarefas/${B08_OTHER_OCCURRENCE_ID}"
+- extendedWaitUntil:
+    visible: "Não foi possível carregar"
+    timeout: 20000
+- assertNotVisible: "Rotina do irmão"
+- assertNotVisible:
+    id: guided-step-done

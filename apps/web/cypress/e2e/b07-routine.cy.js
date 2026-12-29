@@ -31,7 +31,17 @@ describe('B07 — rotina diária e semana local por criança',()=>{
   cy.contains('Manhã').should('exist');cy.contains('Tarde').should('exist');cy.contains('Noite').should('exist');
   cy.get('body').then(body=>expect(body[0].scrollWidth).to.be.at.most(320));
   cy.injectAxe();cy.checkA11y('main');cy.screenshot('b07-meu-dia-320');
-  cy.viewport(1280,900);cy.screenshot('b07-meu-dia-1280');
+  cy.viewport(1280,900);
+  cy.document().then(doc=>doc.fonts.ready);
+  cy.get('[data-testid="routine-day-top"]').should('have.length',1);
+  cy.get('[data-testid="routine-hero"]').should('have.length',1);
+  cy.get('button[aria-label="Sair do meu perfil"]').should('have.length',1);
+  cy.get('[data-testid="routine-periods"] [data-testid^="routine-period-"]').filter('[data-testid="routine-period-morning"],[data-testid="routine-period-afternoon"],[data-testid="routine-period-evening"]').should(cards=>{
+   expect(cards).to.have.length(3);const rects=Array.from(cards,card=>card.getBoundingClientRect());
+   expect(Math.abs(rects[0].top-rects[1].top)).to.be.at.most(2);expect(Math.abs(rects[0].top-rects[2].top)).to.be.at.most(2);
+   expect(rects[0].left).to.be.lessThan(rects[1].left);expect(rects[1].left).to.be.lessThan(rects[2].left);
+  });
+  cy.screenshot('b07-meu-dia-1280');
   cy.visit('/adulto/semana');cy.location('pathname',{timeout:20000}).should('eq','/crianca');
   cy.contains('Você só pode acessar seu perfil.').should('exist');cy.contains('Rotina do irmão').should('not.exist');
  });

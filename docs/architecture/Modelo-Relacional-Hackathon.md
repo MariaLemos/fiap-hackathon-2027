@@ -243,7 +243,7 @@ TaskOccurrenceStep — etapa materializada.
 | done_at | timestamptz? | conclusão |
 | done_by | uuid? | FK profiles, ator real |
 
-done_at e done_by preenchidos juntos ou ambos nulos. Temporizador e modo foco não introduzem estado da tarefa nem autorizam pontuação. Definir pausa, retomada, segundo plano/recarregamento e retorno antes de implementar (ADR-008/015), sem presumir sincronização do relógio entre dispositivos. Duração nullable na definição não elimina o temporizador requerido: contrato de início deve obter duração efetiva, por valor configurado ou fallback/seleção a definir.
+done_at e done_by preenchidos juntos ou ambos nulos. Temporizador e modo foco não introduzem estado da tarefa nem autorizam pontuação. TIMER-01 aprovado em 29/12/2026, conforme ADR-008/015: estado de relógio persistido localmente por identidade, ocorrência e etapa opcional, sem tabela, sincronização entre dispositivos ou escrita no banco por tick. Pausa manual; execução continua em segundo plano e recarga do mesmo dispositivo recupera o estado. Duração nullable não elimina o recurso: usar duração da etapa ou da tarefa sem etapas conforme aplicável, senão seleção explícita e editável com sugestão inicial de 10 minutos. A implementação e os testes continuam pendentes.
 
 ### `task_approvals`
 TaskApproval — histórico append-only de decisões.
@@ -865,13 +865,13 @@ Ordem por dependência:
 
 **34 tabelas não equivalem a 34 telas nem a 34 serviços.** Priorizar fluxos verticais completos e migrations versionadas; não ampliar infra gratuitamente para o prazo de 29/01/2027. A ordem pode ser ajustada ao cronograma após confirmar o essencial do MVP.
 
-**Propostas de detalhes ainda não implementados/validados:** fuso e mudança de fuso, horizonte de 30 dias, frequência/mecanismo agendado e recuperação de lacunas/versionamento; schema dos snapshots, conflitos de programação e estados concretos; retenção/remoção e formato/TTL/limites de pareamento; catálogo/limiares de conquistas e temas; entrega de experiência e eventual estorno; vigência de grades, cancelamento/edição de evento e repetição de pedido recusado; mecanismo persistido de idempotência da sugestão direta/pedido correspondente; semântica/persistência do temporizador; política de lote; schemas privados, grants, constraints/triggers, índices e assinaturas RPC finais.
+**Propostas de detalhes ainda não implementados/validados:** fuso e mudança de fuso, horizonte de 30 dias, frequência/mecanismo agendado e recuperação de lacunas/versionamento; schema dos snapshots, conflitos de programação e estados concretos; retenção/remoção e formato/TTL/limites de pareamento; catálogo/limiares de conquistas e temas; entrega de experiência e eventual estorno; vigência de grades, cancelamento/edição de evento e repetição de pedido recusado; mecanismo persistido de idempotência da sugestão direta/pedido correspondente; política de lote; schemas privados, grants, constraints/triggers, índices e assinaturas RPC finais.
 
 Nenhuma migration, seed, função SQL, configuração Supabase ou política RLS foi executada. As garantias são critérios verificáveis para a implementação, não resultados já obtidos. Diagramas representam relações de domínio principais; referências adicionais de auditoria estão no dicionário.
 
 ## 11. Registro de revisão de coerência — 26/12/2026
 
-Categoria/visual com fallback, bootstrap restrito, escopo e proteção de notificações revogadas, deduplicação de sugestões, autoria e critérios de teste são explicitados após auditoria dos 19 ADRs. Continuam 34 tabelas; family_id em notifications é proposta de esquema, não migration executada. Mecanismo físico de deduplicação e temporizador permanecem pendências declaradas. Nenhuma escolha de stack foi alterada.
+Categoria/visual com fallback, bootstrap restrito, escopo e proteção de notificações revogadas, deduplicação de sugestões, autoria e critérios de teste são explicitados após auditoria dos 19 ADRs. Continuam 34 tabelas; family_id em notifications é proposta de esquema, não migration executada. Mecanismo físico de deduplicação permanece pendência declarada. Semântica/persistência local do temporizador aprovada em TIMER-01, implementação e validação pendentes. Nenhuma escolha de stack foi alterada.
 
 ## 12. Rastreabilidade
 
