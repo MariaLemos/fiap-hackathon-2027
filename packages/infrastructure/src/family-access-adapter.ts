@@ -114,6 +114,7 @@ export function createFamilyAccessPort(url: string | undefined, publicKey: strin
   let clearing = false;
   let pendingIdentityChange = false;
   let lastIdentity: string | null = null;
+  let identityInitialized = false;
   let lastGuardianScope: string | null = null;
   const guardianScope=(value: AccessContext)=>value.kind==='guardian'?value.profile.id+':'+value.families.map(f=>f.id).sort().join(','):null;
   let transition: Promise<unknown> = Promise.resolve();
@@ -128,13 +129,19 @@ export function createFamilyAccessPort(url: string | undefined, publicKey: strin
   const identityChanged = () => { pendingIdentityChange=true; flushIdentityChange(); };
   const { data: subscription } = client.auth.onAuthStateChange((event, session) => {
     const identity=session?.user.id ?? null;
-    if (event === 'INITIAL_SESSION') { lastIdentity=identity; return; }
+    if (event === 'INITIAL_SESSION') { lastIdentity=identity; identityInitialized=true; return; }
     if (event === 'SIGNED_OUT') {
       lastIdentity=null;
+      identityInitialized=true;
       if (!transitioning && !clearing) { ++generation; identityChanged(); }
     } else if (event === 'SIGNED_IN' && identity && identity!==lastIdentity) {
+      // SDK 2.121.0 emits the recovered SIGNED_IN before INITIAL_SESSION.
+      // The first observed persisted identity is a baseline, not a switch.
+      // Explicit mutations still notify via change()/identityChanged().
+      const knownIdentity=identityInitialized;
       lastIdentity=identity;
-      if (!transitioning && !clearing && !retainedRevoked) { ++generation; identityChanged(); }
+      identityInitialized=true;
+      if (knownIdentity && !transitioning && !clearing && !retainedRevoked) { ++generation; identityChanged(); }
     }
     // Explicit transitions notify only once after completion. Same-user refresh never clears forms/cache.
   });
@@ -195,6 +202,9 @@ export function createFamilyAccessPort(url: string | undefined, publicKey: strin
     const { data,error }=await client.auth.getSession();
     if (error || storageFailed) return failure();
     if (snapshot!==generation) return failure('invalid_state');
+    // If getSession resolves before the SDK initial callback, its identity
+    // also establishes the baseline; subsequent changes must still retire access.
+    if(!identityInitialized){lastIdentity=data.session?.user.id??null;identityInitialized=true;}
     if (!data.session) return success<AccessContext>({kind:'signed-out'});
     const result=await rpc('access_context',{},context);
     if (result.ok && result.data.kind==='revoked') {
