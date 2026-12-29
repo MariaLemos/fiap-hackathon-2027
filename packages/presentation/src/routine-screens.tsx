@@ -110,38 +110,42 @@ function WeekHeader({refresh,busy=false,children}:{refresh?:()=>void;busy?:boole
   <RoutineRow>{!wide&&<RoutineFlex/>}<RoutineAction kind="plain" label="Voltar para família" icon="left" onPress={()=>nav.replace(routes.family)}/><RoutineFlex/></RoutineRow>
  </RoutineFrame>;
 }
-function ChildWeekPanel({family,childId,profileId,selector}:{family:FamilySummary;childId:string;profileId:string;selector:ReactNode}){
- const wide=useRoutineWide(),{epoch,routineRead}=useFamilyAccess(),[weekStart,setWeekStart]=useState<string>();
- const query=useQuery({queryKey:['routine-week',epoch,profileId,family.id,childId,weekStart??'current'],queryFn:async()=>{
-  if(!routineRead)throw new Error('unavailable');
-  const r=await routineRead.getChildWeek({familyId:family.id,childId,weekStart});if(!r.ok)throw new Error(r.error);return r.data;
+function WeeklyScope({families,profileId}:{families:readonly FamilySummary[];profileId:string}){
+ const wide=useRoutineWide(),{epoch,routineRead}=useFamilyAccess();
+ const [selection,setSelection]=useState<{familyId?:string;childId?:string;weekStart?:string}>({});
+ const family=families.find(f=>f.id===selection.familyId)??(families.length===1?families[0]:undefined);
+ const selectedChildId=selection.familyId===family?.id?selection.childId:undefined;
+ const child=family?.children.find(c=>c.id===selectedChildId)??(family?.children.length===1?family.children[0]:undefined);
+ const weekStart=family&&child&&selection.familyId===family.id&&selection.childId===child.id?selection.weekStart:undefined;
+ const selectWeek=(next?:string)=>{if(family&&child)setSelection({familyId:family.id,childId:child.id,weekStart:next});};
+ const query=useQuery({queryKey:['routine-week',epoch,profileId,family?.id,child?.id,weekStart??'current'],enabled:Boolean(family&&child),queryFn:async()=>{
+  if(!routineRead||!family||!child)throw new Error('unavailable');
+  const r=await routineRead.getChildWeek({familyId:family.id,childId:child.id,weekStart});if(!r.ok)throw new Error(r.error);return r.data;
  },gcTime:0,refetchInterval:weekStart===undefined?60000:false,refetchIntervalInBackground:false});
- const week=query.isError?undefined:query.data,range=week?weekRange(week.weekStart,week.weekEnd):undefined;
- const refresh=()=>{void query.refetch();};
+ const week=!family||!child||query.isError?undefined:query.data,range=week?weekRange(week.weekStart,week.weekEnd):undefined;
+ const refresh=()=>{if(family&&child)void query.refetch();};
  const dateControl=<RoutineBox><RoutineRow gap={4}>
-  <RoutineAction kind="plain" label="Semana anterior" display="" icon="left" disabled={!week||query.isFetching} onPress={()=>{if(week)setWeekStart(addLocalDays(week.weekStart,-7));}} testID="routine-week-prev"/>
+  <RoutineAction kind="plain" label="Semana anterior" display="" icon="left" disabled={!week||query.isFetching} onPress={()=>{if(week)selectWeek(addLocalDays(week.weekStart,-7));}} testID="routine-week-prev"/>
   <RoutineFlex testID="routine-week-range"><RoutineText bold center size={14}>{range?.range??'—'}</RoutineText>{range&&<RoutineText bold center size={14}>{range.year}</RoutineText>}</RoutineFlex>
-  <RoutineAction kind="plain" label="Próxima semana" display="" icon="right" disabled={!week||query.isFetching} onPress={()=>{if(week)setWeekStart(addLocalDays(week.weekStart,7));}} testID="routine-week-next"/>
+  <RoutineAction kind="plain" label="Próxima semana" display="" icon="right" disabled={!week||query.isFetching} onPress={()=>{if(week)selectWeek(addLocalDays(week.weekStart,7));}} testID="routine-week-next"/>
  </RoutineRow></RoutineBox>;
- const currentAction=<RoutineAction kind="soft" label="Semana atual" disabled={query.isFetching} onPress={()=>{if(weekStart)setWeekStart(undefined);else refresh();}}/>;
+ const currentAction=<RoutineAction kind="soft" label="Semana atual" disabled={query.isFetching} onPress={()=>{if(weekStart)selectWeek(undefined);else refresh();}}/>;
  const navControls=wide?<RoutineColumns wide><RoutineFlex basis={220}>{dateControl}</RoutineFlex>{currentAction}</RoutineColumns>:<RoutineStack>{dateControl}{currentAction}</RoutineStack>;
- return <WeekHeader refresh={refresh} busy={query.isFetching}>{selector}
-  {wide?<RoutineRow wrap><RoutineFlex basis={280}><RoutineText size={22} bold heading>Semana de {family.children.find(c=>c.id===childId)?.displayName}</RoutineText></RoutineFlex><RoutineFlex basis={400}>{navControls}</RoutineFlex></RoutineRow>:<><RoutineText size={20} bold heading>Semana de {family.children.find(c=>c.id===childId)?.displayName}</RoutineText>{navControls}</>}
-  {query.isError?<Feedback state="error" retry={refresh}/>:week?<WeekContent week={week}/>:<Feedback state="loading"/>}
+ // Keep selectors mounted (and focusable) while only the selected query changes.
+ // A new verified identity/epoch resets this whole scope at the route entry.
+ return <WeekHeader refresh={family&&child?refresh:undefined} busy={query.isFetching}>
+  {families.length>1&&<RoutineSegment>{families.map(f=><RoutineAction key={f.id} kind="segment" flex label={f.name} selected={family?.id===f.id} onPress={()=>{if(family?.id!==f.id)setSelection({familyId:f.id});}}/>)}</RoutineSegment>}
+  {family?<><RoutineText size={14} bold color={brand.muted}>Criança</RoutineText>
+   {family.children.length===0?<AccessNotice kind="info">Cadastre uma criança para acompanhar a rotina.</AccessNotice>:<RoutineSegment>{family.children.map(c=><RoutineAction key={c.id} kind="segment" flex label={c.displayName} selected={child?.id===c.id} onPress={()=>{if(child?.id!==c.id)setSelection({familyId:family.id,childId:c.id});}}/>)}</RoutineSegment>}
+  </>:<RoutineText>Escolha a família.</RoutineText>}
+  {family&&child?<>{wide?<RoutineRow wrap><RoutineFlex basis={280}><RoutineText size={22} bold heading>Semana de {child.displayName}</RoutineText></RoutineFlex><RoutineFlex basis={400}>{navControls}</RoutineFlex></RoutineRow>:<><RoutineText size={20} bold heading>Semana de {child.displayName}</RoutineText>{navControls}</>}
+   {query.isError?<Feedback state="error" retry={refresh}/>:week?<WeekContent key={family.id+':'+child.id+':'+(weekStart??'current')} week={week}/>:<Feedback state="loading"/>}
+  </>:family&&family.children.length>1?<RoutineText color={brand.muted}>Escolha a criança para acompanhar a semana.</RoutineText>:null}
  </WeekHeader>;
 }
-function FamilyWeek({family,profileId,familySelector}:{family:FamilySummary;profileId:string;familySelector:ReactNode}){
- const [selected,setSelected]=useState<string>();
- const child=family.children.find(c=>c.id===selected)??(family.children.length===1?family.children[0]:undefined);
- const selector=<>{familySelector}<RoutineText size={14} bold color={brand.muted}>Criança</RoutineText>
-  {family.children.length===0?<AccessNotice kind="info">Cadastre uma criança para acompanhar a rotina.</AccessNotice>:<RoutineSegment>{family.children.map(c=><RoutineAction key={c.id} kind="segment" flex label={c.displayName} selected={child?.id===c.id} onPress={()=>setSelected(c.id)}/>)}</RoutineSegment>}</>;
- return child?<ChildWeekPanel key={child.id} family={family} childId={child.id} profileId={profileId} selector={selector}/>:<WeekHeader>{selector}{family.children.length>1&&<RoutineText color={brand.muted}>Escolha a criança para acompanhar a semana.</RoutineText>}</WeekHeader>;
-}
 export function WeeklyRoutineScreen(){
- const {state,epoch}=useFamilyAccess(),[selected,setSelected]=useState<string>();
+ const {state,epoch}=useFamilyAccess();
  if(state.status!=='ready'||state.context.kind!=='guardian')return null;
  const {families,profile}=state.context;
- const family=families.find(f=>f.id===selected)??(families.length===1?families[0]:undefined);
- const selector=families.length>1?<RoutineSegment>{families.map(f=><RoutineAction key={f.id} kind="segment" flex label={f.name} selected={family?.id===f.id} onPress={()=>setSelected(f.id)}/>)}</RoutineSegment>:null;
- return family?<FamilyWeek key={epoch+':'+profile.id+':'+family.id} family={family} profileId={profile.id} familySelector={selector}/>:<WeekHeader>{selector}<RoutineText>Escolha a família.</RoutineText></WeekHeader>;
+ return <WeeklyScope key={epoch+':'+profile.id} families={families} profileId={profile.id}/>;
 }

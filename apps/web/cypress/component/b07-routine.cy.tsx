@@ -3,7 +3,7 @@ import React from 'react';
 import { mount } from 'cypress/react';
 import 'cypress-axe';
 import { UIProvider, ScreenFrame, BrandText, RoutineAction } from '@hackathon/ui';
-import { DayContent, WeekContent } from '@hackathon/presentation';
+import { DayContent, WeekContent, FamilyAccessProvider, NavigationProvider, AccessRouteBoundary, WeeklyRoutineScreen } from '@hackathon/presentation';
 type ChildDay=React.ComponentProps<typeof DayContent>['day'];
 type ChildWeek=React.ComponentProps<typeof WeekContent>['week'];
 type OccurrenceSummary=ChildDay['occurrences'][number];
@@ -87,5 +87,41 @@ describe('B07 componentes universais com estados sintéticos explícitos',()=>{
   cy.get('[data-testid="routine-calendar-2026-12-30"]').contains('Uma atividade de leitura com título bastante longo para testar a quebra de linha').should('exist');
   cy.get('[data-testid="routine-calendar-2027-01-02"]').contains('Atividade no sábado').should('exist');
   cy.viewport(1280,900);checkOrder();cy.injectAxe();cy.checkA11y('main');
+ });
+});
+
+describe('B07 seleção semanal mantém foco de teclado durante mudanças de escopo',()=>{
+ it('Enter seleciona família inicial, troca criança e família sem remontar o controle focado',()=>{
+  cy.viewport(320,640);
+  const id=(n:number)=>'00000000-0000-4000-8000-00000000000'+n;
+  const familyA={id:id(1),name:'Família A',timezone:'America/Sao_Paulo',children:[{id:id(2),displayName:'Criança A',avatarKey:null},{id:id(3),displayName:'Criança B',avatarKey:null}]};
+  const familyB={id:id(4),name:'Família B',timezone:'America/Sao_Paulo',children:[{id:id(5),displayName:'Criança C',avatarKey:null},{id:id(6),displayName:'Criança D',avatarKey:null}]};
+  type BasePort=NonNullable<React.ComponentProps<typeof FamilyAccessProvider>['port']>;
+  const unavailable=async()=>({ok:false,error:'unavailable'} as const);
+  const basePort:BasePort={subscribeIdentityChange:()=>()=>{},getContext:async()=>({ok:true,data:{kind:'guardian',profile:{id:id(7),displayName:'Responsável'},families:[familyA,familyB]}}),
+   signUpGuardian:unavailable,loginGuardian:unavailable,signOut:unavailable,createFamily:unavailable,createChild:unavailable,generatePairingCode:unavailable,pairChildDevice:unavailable,listChildDevices:unavailable,revokeProfileAccess:unavailable,revokePairingCode:unavailable};
+  const readWeek=cy.stub().callsFake(async(input:{familyId:string;childId:string;weekStart?:string})=>({ok:true,data:{...week,occurrences:[{...first,title:'Rotina de '+input.childId} ]}})).as('readWeek');
+  const port={...basePort,getMyDay:unavailable,getChildWeek:readWeek};
+  const nav:React.ComponentProps<typeof NavigationProvider>['navigation']={logo:<BrandText>Fixture CresceDia</BrandText>,push:()=>{},replace:()=>{},back:()=>{},Link:({children})=><>{children}</>};
+  mount(<UIProvider><main><NavigationProvider navigation={nav}><FamilyAccessProvider port={port} deviceLabel="Fixture"><AccessRouteBoundary route="guardian"><WeeklyRoutineScreen/></AccessRouteBoundary></FamilyAccessProvider></NavigationProvider></main></UIProvider>);
+  const select=(label:string)=>{
+   const selector='button[aria-label="'+label+'"]';
+   cy.get(selector).focus().should('be.focused');
+   cy.press(Cypress.Keyboard.Keys.ENTER);
+   cy.get(selector).should('have.attr','aria-pressed','true').should('be.focused');
+  };
+  select('Família A');
+  cy.get('button[aria-label="Criança A"]').should('exist');
+  cy.get('@readWeek').should('not.have.been.called');
+  select('Criança A');
+  cy.contains('Rotina de '+id(2)).should('exist');cy.get('button[aria-label="Criança A"]').should('be.focused');
+  select('Criança B');
+  cy.contains('Rotina de '+id(3)).should('exist');cy.contains('Rotina de '+id(2)).should('not.exist');cy.get('button[aria-label="Criança B"]').should('be.focused');
+  select('Família B');
+  cy.get('button[aria-label="Criança C"]').should('exist');cy.get('button[aria-label="Família B"]').should('be.focused');
+  cy.contains('Rotina de '+id(3)).should('not.exist');
+  select('Criança C');
+  cy.contains('Rotina de '+id(5)).should('exist');cy.get('button[aria-label="Criança C"]').should('be.focused');
+  cy.get('@readWeek').should('have.been.calledWith',{familyId:id(4),childId:id(5),weekStart:undefined});
  });
 });

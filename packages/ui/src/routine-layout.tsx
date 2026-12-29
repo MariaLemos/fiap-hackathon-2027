@@ -4,12 +4,13 @@ import { useWindowDimensions } from 'react-native';
 import { brand } from './brand';
 
 export const routineTone={line:'#DDD7EA',mint:'#E8F6F0',honey:'#FFF3D8',lavender:'#F4F0FF',violet:'#5040B0'} as const;
+type RoutineColor=typeof brand[keyof typeof brand]|typeof routineTone[keyof typeof routineTone]|'transparent';
 export function useRoutineWide(){const {width,fontScale}=useWindowDimensions();return width>=768&&(fontScale??1)<=1.3;}
 export function useRoutineCompactScale(){const {fontScale}=useWindowDimensions();return (fontScale??1)>1.3;}
-export function RoutineText({children,size=16,bold=false,color=brand.ink,heading=false,testID,center=false}:{children:ReactNode;size?:number;bold?:boolean;color?:string;heading?:boolean;testID?:string;center?:boolean}){
+export function RoutineText({children,size=16,bold=false,color=brand.ink,heading=false,testID,center=false}:{children:ReactNode;size?:number;bold?:boolean;color?:RoutineColor;heading?:boolean;testID?:string;center?:boolean}){
  return <Text testID={testID} accessibilityRole={heading?'header':undefined} fontFamily="brand" fontSize={size} lineHeight={1.4} fontWeight={bold?'700':'400'} color={color} flexShrink={1} maxWidth="100%" textAlign={center?'center':'left'}>{children}</Text>;
 }
-export function RoutineBox({children,testID,fill=brand.surface,outlined=true,padding=12,stretch=false}:{children:ReactNode;testID?:string;fill?:string;outlined?:boolean;padding?:number;stretch?:boolean}){
+export function RoutineBox({children,testID,fill=brand.surface,outlined=true,padding=12,stretch=false}:{children:ReactNode;testID?:string;fill?:RoutineColor;outlined?:boolean;padding?:number;stretch?:boolean}){
  return <YStack testID={testID} flexGrow={stretch?1:undefined} minWidth={0} backgroundColor={fill} borderRadius={16} padding={padding} gap={8} borderWidth={outlined?1:0} borderColor={routineTone.line}>{children}</YStack>;
 }
 export function RoutineStack({children,gap=12,testID}:{children:ReactNode;gap?:number;testID?:string}){return <YStack minWidth={0} gap={gap} testID={testID}>{children}</YStack>;}
@@ -48,7 +49,7 @@ const paths:Record<string,readonly (readonly Point[])[]>={
 };
 const circles:Record<string,readonly [number,number,number][] >={morning:[[12,12,5]],sports:[[12,12,10]],clock:[[12,12,10]]};
 function segments(name:string):Line[]{return (paths[name]??paths.star).flatMap(path=>path.slice(1).map((p,i)=>[path[i],p] as const));}
-export function RoutineGlyph({name,size=24,color=brand.ink,testID}:{name:string;size?:number;color?:string;testID?:string}){
+export function RoutineGlyph({name,size=24,color=brand.ink,testID}:{name:string;size?:number;color?:RoutineColor;testID?:string}){
  const scale=size/24,stroke=1.8*scale;
  return <YStack testID={testID} position="relative" width={size} height={size} flexShrink={0} {...(isWeb?{'aria-hidden':true}:{accessible:false,importantForAccessibility:'no-hide-descendants' as const})}>
   {segments(name).map(([[x1,y1],[x2,y2]],i)=>{
@@ -58,13 +59,13 @@ export function RoutineGlyph({name,size=24,color=brand.ink,testID}:{name:string;
   {(circles[name]??[]).map(([cx,cy,r],i)=><YStack key={'c'+i} position="absolute" left={(cx-r)*scale} top={(cy-r)*scale} width={2*r*scale} height={2*r*scale} borderWidth={stroke} borderColor={color} borderRadius={r*scale}/>)}
  </YStack>;
 }
-export function RoutineIconTile({name,fill=routineTone.lavender,size=36,color=brand.ink,testID}:{name:string;fill?:string;size?:number;color?:string;testID?:string}){
+export function RoutineIconTile({name,fill=routineTone.lavender,size=36,color=brand.ink,testID}:{name:string;fill?:RoutineColor;size?:number;color?:RoutineColor;testID?:string}){
  return <YStack testID={testID} flexShrink={0} width={size} height={size} backgroundColor={fill} borderRadius={12} alignItems="center" justifyContent="center"><RoutineGlyph name={name} size={Math.round(size*.56)} color={color}/></YStack>;
 }
 export function RoutineSparkles(){return <XStack gap={4} alignItems="center" flexShrink={0} {...(isWeb?{'aria-hidden':true}:{accessible:false,importantForAccessibility:'no-hide-descendants' as const})}><Text color={brand.mint} fontSize={18}>✦</Text><Text color={brand.honey} fontSize={36}>✦</Text><Text color={brand.coral} fontSize={14}>✦</Text></XStack>;}
 export function RoutineAction({label,display=label,icon,onPress,disabled=false,kind='outline',selected,testID,flex=false}:{label:string;display?:string;icon?:string;onPress:()=>void;disabled?:boolean;kind?:'outline'|'soft'|'plain'|'segment';selected?:boolean;testID?:string;flex?:boolean}){
  const chosen=selected===true,fg=chosen?brand.surface:brand.primary;
- return <Button unstyled testID={testID} onPress={onPress} disabled={disabled}
+ return <Button testID={testID} onPress={onPress} disabled={disabled}
   {...(isWeb?{'aria-label':label,...(selected===undefined?{}:{'aria-pressed':selected}),render:<button type="button"/>,onKeyDown:(e:KeyboardEvent<HTMLElement>)=>{if(e.key==='Enter'){e.preventDefault();if(!disabled&&!e.repeat)onPress();}}}:{accessibilityLabel:label,accessibilityRole:'button' as const,accessibilityState:{disabled,...(selected===undefined?{}:{selected})}})}
   minHeight={48} minWidth={48} height="auto" flexGrow={flex?1:0} flexBasis={flex?100:undefined} flexShrink={1} maxWidth="100%" paddingVertical={8} paddingHorizontal={12}
   borderRadius={12} backgroundColor={chosen?brand.primary:kind==='soft'||kind==='segment'?routineTone.lavender:kind==='plain'?'transparent':brand.surface}
