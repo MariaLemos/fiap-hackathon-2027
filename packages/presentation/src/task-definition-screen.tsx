@@ -42,9 +42,14 @@ type FormValues=z.infer<typeof schema>;
 export type TaskEditorMemory={epoch:number;profileId:string;familyId:string;taskId:string|null;values:FormValues};
 function copyValues(v:FormValues):FormValues {return {...v,weekdays:[...v.weekdays],childIds:[...v.childIds],steps:v.steps.map(s=>({...s}))};}
 function todayInFamily(timezone:string) {
- const parts=new Intl.DateTimeFormat('en-CA',{timeZone:timezone,year:'numeric',month:'2-digit',day:'2-digit'}).formatToParts(new Date());
- const get=(key:string)=>parts.find(p=>p.type===key)?.value??'';
- return get('year')+'-'+get('month')+'-'+get('day');
+ // PostgreSQL accepts timezone names independently of the device ICU database.
+ // Never substitute the device's own date if this family timezone cannot be formatted.
+ try{
+  const parts=new Intl.DateTimeFormat('en-CA',{timeZone:timezone,year:'numeric',month:'2-digit',day:'2-digit'}).formatToParts(new Date());
+  const get=(key:string)=>parts.find(p=>p.type===key)?.value??'';
+  const date=get('year')+'-'+get('month')+'-'+get('day');
+  return validLocalDate(date)?date:'';
+ }catch{return '';}
 }
 function valuesFor(task:TaskDefinition|undefined,family:FamilySummary):FormValues {
  return {title:task?.title??'',description:task?.description??'',category:task?.category??'routine',iconKey:task?.iconKey??'star',
@@ -112,7 +117,7 @@ function TaskEditor({family,task,memory,onSaved,onCancel}:{family:FamilySummary;
  <AccessChoiceGrid label="Crianças atribuídas" error={form.formState.errors.childIds?.message} compact={false}>{family.children.map((c,i)=><AccessAction key={c.id} focusRef={i===0?rememberFocus(firstChild):undefined} selected={v.childIds.includes(c.id)} secondary={!v.childIds.includes(c.id)} disabled={pending} onPress={()=>form.setValue('childIds',v.childIds.includes(c.id)?v.childIds.filter(id=>id!==c.id):[...v.childIds,c.id],{shouldValidate:true})}>{v.childIds.includes(c.id)?'Selecionado: ':''}{c.displayName}</AccessAction>)}</AccessChoiceGrid>
  </Surface>
  <Choice label="Recorrência" values={taskRecurrences} selected={v.recurrence} labels={recurrenceLabels} pending={pending} onChange={x=>form.setValue('recurrence',x)}/>
- <Surface>{field('startsOn','Data inicial','AAAA-MM-DD no fuso da família.')}
+ <Surface>{field('startsOn','Data inicial','AAAA-MM-DD no fuso da família. Se não for preenchida automaticamente, informe a data manualmente.')}
  {v.recurrence!=='once'&&field('endsOn','Data final (opcional)','AAAA-MM-DD')}
  {v.recurrence==='weekly'&&<><BrandText>Dias da semana</BrandText><AccessChoiceGrid label="Dias da semana" error={form.formState.errors.weekdays?.message}>{weekdayLabels.map((label,i)=><AccessAction key={label} focusRef={i===0?rememberFocus(firstDay):undefined} selected={v.weekdays.includes(i+1)} secondary={!v.weekdays.includes(i+1)} disabled={pending} onPress={()=>form.setValue('weekdays',v.weekdays.includes(i+1)?v.weekdays.filter(d=>d!==i+1):[...v.weekdays,i+1],{shouldValidate:true})}>{v.weekdays.includes(i+1)?'Selecionado: ':''}{label}</AccessAction>)}</AccessChoiceGrid></>}
  </Surface>

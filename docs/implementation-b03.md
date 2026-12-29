@@ -1,5 +1,7 @@
 # B03 — Interface e navegação universal
 
+**Estado vigente (29/12/2026):** B03 integrado via PR #3 e consolidado com consumidores do backend no PR #4, com regressão local Web/Android validada no mesmo SHA de PR #12 (`48435aa0`, [Foundation 52573191001](https://github.com/MariaLemos/fiap-hackathon-2027/actions/runs/52573191001/attempts/2)). Acessibilidade integral, leitor de tela em dispositivo real, preferências individuais e QA de release permanecem em B17/B19. As observações abaixo preservam a sequência histórica de correções.
+
 Direção CresceDia B00 (pacote final SHA-256 e7ca19682114620a82916941171ccf85f857446395721f3e3df67b5363e1a901): ativos aprovados, Manrope 400/700 (OFL), cores semânticas iniciais. B03 não implementa autenticação, dados, pontuação ou preferências persistentes. B17/B18 expandirão temas e acessibilidade.
 
 - Entradas Next e Expo finas, usando Link/router oficiais e contrato de rotas compartilhado.
@@ -7,7 +9,7 @@ Direção CresceDia B00 (pacote final SHA-256 e7ca19682114620a82916941171ccf85f8
 - Seleção de área é visual, não autorização. A atividade demo-1 é exemplo sem gravação de dados.
 - A rota /foundation preserva o smoke técnico B01. O smoke nativo cobre fluxo B03 e B01.
 - Testes CT/RNTL/E2E: recuperação de erro, carregamento/vazio, links, teclado, detalhe por ID, retorno explícito e axe; Android Maestro real. Evidência de screenshots da aplicação executada.
-- Gate ainda pendente até CI verde e inspeção das capturas. Validação manual com leitor de tela e aparelho físico fica para B19; não afirmar conformidade integral nesta etapa.
+- Estado inicial (histórico): gate então pendente até CI verde e inspeção das capturas. Validação manual com leitor de tela e aparelho físico fica para B19; não afirmar conformidade integral nesta etapa.
 
 ## Diagnóstico inicial — dcb64c12
 
