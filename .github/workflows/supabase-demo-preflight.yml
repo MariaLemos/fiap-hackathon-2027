@@ -27,6 +27,7 @@ concurrency:
 jobs:
   preflight:
     if: github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/main' && github.ref_protected
+    environment: crescedia-supabase-preflight
     runs-on: ubuntu-latest
     timeout-minutes: 15
     steps:
@@ -49,7 +50,7 @@ jobs:
           version: '3.8.0'
       - name: Verify isolated project and optional migration plan (no apply)
         env:
-          SUPABASE_ACCESS_TOKEN: ${{ secrets.SUPABASE_ACCESS_TOKEN }}
+          SUPABASE_ACCESS_TOKEN: ${{ secrets.CRESCEDIA_SUPABASE_ACCESS_TOKEN }}
           MODE: ${{ inputs.mode }}
           REF_PROTECTED: ${{ github.ref_protected }}
         run: python3 scripts/preflight-supabase-demo.py --mode "$MODE"

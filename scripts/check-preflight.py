@@ -69,12 +69,19 @@ def task_id_supported(selector, source):
     return bool(match and ("field(" + chr(96) + "steps.${i}." + match[1] + chr(96)) in source)
 
 
-def check_demo_workflow(workflow, job_name, secret_name, script_name):
+def check_demo_workflow(workflow, job_name, secret_name, script_name, environment_name):
     if set(workflow["on"]) != {"workflow_dispatch"}:
         raise ValueError("Demo operation must be manual-only")
     if workflow["permissions"] != {"contents": "read", "actions": "read"}:
         raise ValueError("Demo workflow needs minimal read-only GitHub permissions")
+    # Every job and step must propagate failures. In particular, the exact-SHA
+    # trust gate must never be bypassed by continue-on-error or conditional runs.
+    for candidate in workflow["jobs"].values():
+        if "continue-on-error" in candidate or any("continue-on-error" in step for step in candidate.get("steps", [])):
+            raise ValueError("Demo workflow must not suppress failures")
     job = workflow["jobs"][job_name]
+    if job.get("environment") != environment_name:
+        raise ValueError("Provider token job must use the exact main-only deployment environment")
     guard = job.get("if", "")
     guard = guard.removeprefix("${{").removesuffix("}}").strip()
     if guard != "github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/main' && github.ref_protected":
@@ -86,10 +93,18 @@ def check_demo_workflow(workflow, job_name, secret_name, script_name):
     }:
         raise ValueError("Demo checkout must be pinned to the workflow SHA without persistent credentials")
     gate = [i for i, step in enumerate(steps) if "python3 scripts/verify-demo-foundation.py" in step.get("run", "")]
-    secret_ref = "${{ secrets." + secret_name + " }}"
+    secret_ref = "${{ secrets.CRESCEDIA_" + secret_name + " }}"
+    legacy_ref = "${{ secrets." + secret_name + " }}"
+    if legacy_ref in str(workflow):
+        raise ValueError("Repository-wide provider secret reference is forbidden")
+    if str(workflow).count(secret_ref) != 1:
+        raise ValueError("Provider secret must appear only once in the designated environment job")
     exposed = [i for i, step in enumerate(steps) if secret_ref in str(step)]
     if len(gate) != 1 or len(exposed) != 1 or exposed[0] <= gate[0]:
         raise ValueError("Provider token must be scoped to one step after the exact-SHA gate")
+    if "if" in steps[gate[0]] or "if" in steps[exposed[0]]:
+        raise ValueError("Trust gate and provider step must use normal success-only execution")
+
     if secret_ref != steps[exposed[0]].get("env", {}).get(secret_name) or script_name not in steps[exposed[0]].get("run", ""):
         raise ValueError("Provider token must be passed through the designated script environment")
     if secret_ref in str(workflow.get("env", {})) or secret_ref in str(job.get("env", {})):
@@ -128,11 +143,25 @@ def check_sources():
         raise ValueError("Required workflow entrypoint removed")
     if any(workflow["permissions"] != {"contents": "read"} for workflow in (foundation, android)):
         raise ValueError("CI permissions must be read-only")
-    for workflow_name, job, secret, script in (
-        ("vercel-demo-preflight.yml", "verify", "VERCEL_TOKEN", "scripts/preflight-vercel-demo.py"),
-        ("supabase-demo-preflight.yml", "preflight", "SUPABASE_ACCESS_TOKEN", "scripts/preflight-supabase-demo.py"),
+    for workflow in (foundation, android):
+        for job in workflow["jobs"].values():
+            if "continue-on-error" in job or any("continue-on-error" in step for step in job.get("steps", [])):
+                raise ValueError("Foundation and Android mandatory jobs must propagate failures")
+    for workflow_name, job, secret, script, environment in (
+        ("vercel-demo-preflight.yml", "verify", "VERCEL_TOKEN", "scripts/preflight-vercel-demo.py", "crescedia-vercel-preflight"),
+        ("supabase-demo-preflight.yml", "preflight", "SUPABASE_ACCESS_TOKEN", "scripts/preflight-supabase-demo.py", "crescedia-supabase-preflight"),
     ):
-        check_demo_workflow(workflow_docs[workflow_name], job, secret, script)
+        check_demo_workflow(workflow_docs[workflow_name], job, secret, script, environment)
+
+    for workflow_name, workflow in workflow_docs.items():
+        for name, allowed in (
+            ("VERCEL_TOKEN", "vercel-demo-preflight.yml"),
+            ("SUPABASE_ACCESS_TOKEN", "supabase-demo-preflight.yml"),
+        ):
+            if "${{ secrets." + name + " }}" in str(workflow) or (
+                workflow_name != allowed and "${{ secrets.CRESCEDIA_" + name + " }}" in str(workflow)
+            ):
+                raise ValueError("Provider secret reference outside the dedicated environment workflow")
     for script in ("verify-demo-foundation.py", "preflight-vercel-demo.py", "preflight-supabase-demo.py"):
         subprocess.run([sys.executable, str(ROOT / "scripts" / script), "--self-test"],
                        cwd=ROOT, check=True, env={}, timeout=20)
@@ -178,7 +207,7 @@ def self_test():
     assert task_id_supported("task-title", "field('title', 'Title')")
     from copy import deepcopy
     demo = documents((ROOT / ".github/workflows/vercel-demo-preflight.yml").read_text())[0]
-    args = ("verify", "VERCEL_TOKEN", "scripts/preflight-vercel-demo.py")
+    args = ("verify", "VERCEL_TOKEN", "scripts/preflight-vercel-demo.py", "crescedia-vercel-preflight")
     check_demo_workflow(demo, *args)
     unsafe = deepcopy(demo); unsafe["on"]["pull_request"] = {}
     rejects(lambda value: check_demo_workflow(value, *args), unsafe)
@@ -188,6 +217,33 @@ def self_test():
     rejects(lambda value: check_demo_workflow(value, *args), unsafe)
     unsafe = deepcopy(demo); unsafe["jobs"].pop("require-preflight")
     rejects(lambda value: check_demo_workflow(value, *args), unsafe)
+    # Negative tests apply to both providers, including aggregate jobs.
+    for filename, job_name, secret_name, script_name, environment in (
+        ("vercel-demo-preflight.yml", "verify", "VERCEL_TOKEN", "scripts/preflight-vercel-demo.py", "crescedia-vercel-preflight"),
+        ("supabase-demo-preflight.yml", "preflight", "SUPABASE_ACCESS_TOKEN", "scripts/preflight-supabase-demo.py", "crescedia-supabase-preflight"),
+    ):
+        base = documents((ROOT / ".github/workflows" / filename).read_text())[0]
+        args = (job_name, secret_name, script_name, environment)
+        check_demo_workflow(base, *args)
+        def reject_demo(value):
+            rejects(lambda value: check_demo_workflow(value, *args), value)
+        unsafe = deepcopy(base); unsafe["jobs"][job_name].pop("environment")
+        reject_demo(unsafe)
+        unsafe = deepcopy(base); unsafe["jobs"][job_name]["environment"] = "default"
+        reject_demo(unsafe)
+        unsafe = deepcopy(base); unsafe["jobs"][job_name]["continue-on-error"] = "true"
+        reject_demo(unsafe)
+        unsafe = deepcopy(base); unsafe["jobs"]["require-preflight"]["continue-on-error"] = "true"
+        reject_demo(unsafe)
+        for step_index, step in enumerate(base["jobs"][job_name]["steps"]):
+            if "verify-demo-foundation.py" in step.get("run", "") or script_name in step.get("run", "") and secret_name in step.get("env", {}):
+                unsafe = deepcopy(base); unsafe["jobs"][job_name]["steps"][step_index]["continue-on-error"] = "true"
+                reject_demo(unsafe)
+                unsafe = deepcopy(base); unsafe["jobs"][job_name]["steps"][step_index]["if"] = "always()"
+                reject_demo(unsafe)
+                if secret_name in step.get("env", {}):
+                    unsafe = deepcopy(base); unsafe["jobs"][job_name]["steps"][step_index]["env"][secret_name] = "${{ secrets." + secret_name + " }}"
+                    reject_demo(unsafe)
     print("Preflight self-tests passed (SQL delimiter, duplicate YAML, invalid flow, ID/env contracts).")
 
 

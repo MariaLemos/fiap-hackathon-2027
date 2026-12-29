@@ -32,6 +32,7 @@ jobs:
   verify:
     name: Verify approved SHA and Vercel scope
     if: ${{ github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/main' && github.ref_protected }}
+    environment: crescedia-vercel-preflight
     runs-on: ubuntu-latest
     timeout-minutes: 5
     steps:
@@ -50,7 +51,7 @@ jobs:
         run: python3 scripts/preflight-vercel-demo.py --self-test
       - name: Verify Vercel scope or bootstrap the empty demo project
         env:
-          VERCEL_TOKEN: ${{ secrets.VERCEL_TOKEN }}
+          VERCEL_TOKEN: ${{ secrets.CRESCEDIA_VERCEL_TOKEN }}
           VERCEL_TEAM_ID: ${{ inputs.team_id }}
           OPERATION: ${{ inputs.operation }}
           REF_PROTECTED: ${{ github.ref_protected }}
