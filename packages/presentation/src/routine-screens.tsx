@@ -1,102 +1,147 @@
 'use client';
-import { useState } from 'react';
+import { useState,type ReactNode } from 'react';
 import { useQuery } from '@tanstack/react-query';
 import { addLocalDays,highlightedOccurrence,occurrencePeriod,orderedOccurrences,weeklyCounts,taskPeriods,type ChildDay,type OccurrenceSummary,type FamilySummary,type ChildWeek } from '@hackathon/core';
-import { AccessAction,AccessNotice,BrandText,Feedback,AccessChoiceGrid,ScreenFrame,Surface,RoutineIcon,RoutineCount,RoutineCountGrid } from '@hackathon/ui';
+import { AccessAction,AccessNotice,Feedback,brand,routineTone,useRoutineWide,useRoutineCompactScale,RoutineText,RoutineBox,RoutineStack,RoutineRow,RoutineFlex,RoutineFrame,RoutineAction,RoutineIconTile,RoutineStatus,RoutineHero,RoutinePeriodHeader,RoutineCountCard,RoutineCountRow,RoutineSegment,RoutineShortcutContent,RoutineColumns,RoutineWrap,RoutineCell } from '@hackathon/ui';
 import { useFamilyAccess } from './family-access-provider';
 import { routes,useAppNavigation } from './navigation';
 const periods={morning:'Manhã',afternoon:'Tarde',evening:'Noite'};
 const status={pending:'Pendente',in_progress:'Em andamento',awaiting_approval:'Aguardando confirmação',completed:'Concluída',returned:'Nova tentativa',cancelled:'Cancelada'};
-const icons={star:'★',book:'📚',tooth:'🪥',home:'⌂',sports:'⚽',sleep:'☾',meal:'🍽'};
 const categories={routine:'Rotina',school:'Escola',wellbeing:'Bem-estar',home:'Casa',other:'Outras'};
-const dateLabel=(date:string)=>date.split('-').reverse().join('/');
-function TaskCard({task,today,highlight=false}:{task:OccurrenceSummary;today:string;highlight?:boolean}){
- const late=task.scheduledDate<today&&(task.status==='pending'||task.status==='returned'||task.status==='in_progress');
- return <Surface tone={highlight?'reward':'neutral'}>
-  <RoutineIcon glyph={icons[task.iconKey]}/>
-  <BrandText title={highlight}>{task.title}</BrandText>
-  <BrandText>{categories[task.category]} · {task.scheduledTime??periods[occurrencePeriod(task)]}</BrandText>
-  <BrandText>{status[task.status]}{late?' · Atrasada':''}</BrandText>
- </Surface>;
+const months=['jan','fev','mar','abr','mai','jun','jul','ago','set','out','nov','dez'];
+function dateParts(date:string){const [year,month,day]=date.split('-');return {year,month:months[Number(month)-1],day:Number(day)};}
+export function routineDateLabel(date:string){const p=dateParts(date);return p.day+' '+p.month+' '+p.year;}
+function weekRange(start:string,end:string){
+ const a=dateParts(start),b=dateParts(end);
+ return {range:a.day+' '+a.month+' – '+b.day+' '+b.month,year:a.year===b.year?a.year:a.year+' – '+b.year};
 }
-export function MyDayRoutine({profileId,familyId}:{profileId:string;familyId:string}){
- const {routineRead,epoch}=useFamilyAccess();
+function TaskMeta({task,today,hero=false}:{task:OccurrenceSummary;today:string;hero?:boolean}){
+ const late=task.scheduledDate<today&&(task.status==='pending'||task.status==='returned'||task.status==='in_progress');
+ return <RoutineStack gap={4}>
+  <RoutineText size={hero?20:16} bold color={hero?brand.surface:brand.ink}>{task.title}</RoutineText>
+  <RoutineText size={14} color={hero?brand.surface:brand.muted}>{categories[task.category]} · {task.scheduledTime??periods[occurrencePeriod(task)]}</RoutineText>
+  <RoutineStatus label={status[task.status]+(late?' · Atrasada':'')} kind={task.status} hero={hero}/>
+ </RoutineStack>;
+}
+function TaskCard({task,today}:{task:OccurrenceSummary;today:string}){
+ return <RoutineRow gap={8}><RoutineIconTile name={task.iconKey} size={34} color={brand.primary}/><RoutineFlex><TaskMeta task={task} today={today}/></RoutineFlex></RoutineRow>;
+}
+function Shortcuts({wide}:{wide:boolean}){
+ const {Link}=useAppNavigation();
+ const compactScale=useRoutineCompactScale();
+ const agenda=<Link to={routes.agenda} label="Ver agenda" tone="agenda"><RoutineShortcutContent name="calendar" label="Ver agenda" wide={wide}/></Link>;
+ const rewards=<Link to={routes.rewards} label="Ver recompensas" tone="rewards"><RoutineShortcutContent name="gift" label="Ver recompensas" wide={wide}/></Link>;
+ return <RoutineStack gap={8}>
+  {!wide&&<RoutineText size={20} bold heading>Atalhos</RoutineText>}
+  {wide||compactScale?<RoutineStack testID="routine-shortcuts">{agenda}{rewards}</RoutineStack>:
+   <RoutineColumns wide testID="routine-shortcuts"><RoutineFlex basis={128}>{agenda}</RoutineFlex><RoutineFlex basis={128}>{rewards}</RoutineFlex></RoutineColumns>}
+ </RoutineStack>;
+}
+export function MyDayRoutine({profileId,familyId,displayName}:{profileId:string;familyId:string;displayName:string}){
+ const {routineRead,epoch,signOut,deniedChildRoute,setDeniedChildRoute}=useFamilyAccess(),nav=useAppNavigation(),wide=useRoutineWide();
  const query=useQuery({queryKey:['routine-day',epoch,profileId,familyId],queryFn:async()=>{
   if(!routineRead)throw new Error('unavailable');
   const r=await routineRead.getMyDay();if(!r.ok)throw new Error(r.error);return r.data;
  },gcTime:0,refetchInterval:60000,refetchIntervalInBackground:false});
- if(query.isError)return <Surface><BrandText title>Seu próximo passo</BrandText><Feedback state="error" retry={()=>{void query.refetch();}}/></Surface>;
- if(!query.data)return <Surface><BrandText title>Seu próximo passo</BrandText><Feedback state="loading"/></Surface>;
- return <DayContent day={query.data} refresh={()=>{void query.refetch();}} busy={query.isFetching}/>;
+ const refresh=()=>{void query.refetch();},day=query.isError?undefined:query.data;
+ return <RoutineFrame logo={nav.compactLogo??nav.logo} action={<RoutineAction label="Atualizar Meu dia" display="Atualizar" icon="refresh" disabled={query.isFetching} onPress={refresh} testID="routine-day-refresh"/>}>
+  <RoutineStack gap={4}><RoutineText heading size={wide?32:28} bold>Meu dia</RoutineText><RoutineRow gap={6} wrap><RoutineText color={brand.muted}>Olá, {displayName}!</RoutineText>{day&&<RoutineText color={brand.muted}>· {routineDateLabel(day.localDate)}</RoutineText>}</RoutineRow></RoutineStack>
+  {deniedChildRoute&&<><AccessNotice kind="info">Você só pode acessar seu perfil.</AccessNotice><AccessAction secondary onPress={()=>setDeniedChildRoute(false)}>Entendi</AccessAction></>}
+  {query.isError?<RoutineBox><RoutineText size={18} bold heading>Seu próximo passo</RoutineText><Feedback state="error" retry={refresh}/></RoutineBox>:day?<DayContent day={day} refresh={refresh} busy={query.isFetching} showRefresh={false} shortcuts={<Shortcuts wide={wide}/>}/>:<RoutineBox><RoutineText size={18} bold heading>Seu próximo passo</RoutineText><Feedback state="loading"/></RoutineBox>}
+  {!day&&<Shortcuts wide={false}/>}
+  <RoutineRow><RoutineFlex/><RoutineAction kind="plain" label="Sair do meu perfil" icon="exit" onPress={()=>{void signOut();}}/><RoutineFlex grow={wide?0:1}/></RoutineRow>
+ </RoutineFrame>;
 }
-export function DayContent({day,refresh,busy=false}:{day:ChildDay;refresh:()=>void;busy?:boolean}){
- const ordered=orderedOccurrences(day.occurrences), featured=highlightedOccurrence(ordered);
+export function DayContent({day,refresh,busy=false,showRefresh=true,shortcuts}:{day:ChildDay;refresh:()=>void;busy?:boolean;showRefresh?:boolean;shortcuts?:ReactNode}){
+ const wide=useRoutineWide(),ordered=orderedOccurrences(day.occurrences),featured=highlightedOccurrence(ordered);
+ const hero=<RoutineHero wide={wide}>{featured?<><RoutineIconTile name={featured.iconKey} size={52} fill={brand.honey}/><RoutineFlex><TaskMeta task={featured} today={day.localDate} hero/></RoutineFlex></>:<RoutineFlex><RoutineText color={brand.surface}>{ordered.length?'Nenhuma atividade para iniciar agora.':'Nenhuma atividade programada para hoje.'}</RoutineText></RoutineFlex>}</RoutineHero>;
  return <>
-  <BrandText>{dateLabel(day.localDate)}</BrandText>
-  <Surface tone="reward"><BrandText title>Seu próximo passo</BrandText>
-   {featured?<TaskCard task={featured} today={day.localDate} highlight/>:
-    <BrandText>{ordered.length?'Nenhuma atividade para iniciar agora.':'Nenhuma atividade programada para hoje.'}</BrandText>}
-  </Surface>
-  <AccessAction secondary disabled={busy} onPress={refresh}>Atualizar Meu dia</AccessAction>
-  {taskPeriods.map(period=><Surface key={period} tone="support"><BrandText title>{periods[period]}</BrandText>
-   {ordered.filter(o=>occurrencePeriod(o)===period).length===0?<BrandText>Nenhuma atividade neste período.</BrandText>:
-   ordered.filter(o=>occurrencePeriod(o)===period).map(o=>o.id===featured?.id?
-    <BrandText key={o.id}>{o.title} · Em destaque acima</BrandText>:<TaskCard key={o.id} task={o} today={day.localDate}/>)}
-  </Surface>)}
+  {showRefresh&&<RoutineAction label="Atualizar Meu dia" icon="refresh" disabled={busy} onPress={refresh} testID="routine-day-refresh"/>}
+  {wide&&shortcuts?<RoutineColumns wide testID="routine-day-top"><RoutineFlex grow={2}>{hero}</RoutineFlex><RoutineFlex>{shortcuts}</RoutineFlex></RoutineColumns>:hero}
+  <RoutineText size={22} bold heading>Sua rotina</RoutineText>
+  <RoutineColumns wide={wide} testID="routine-periods">
+   {taskPeriods.map(period=>{const card=<RoutineBox stretch={wide} testID={'routine-period-'+period}><RoutinePeriodHeader name={period} label={periods[period]}/>
+     {ordered.filter(o=>occurrencePeriod(o)===period).length===0?<RoutineText size={14} color={brand.muted}>Nenhuma atividade neste período.</RoutineText>:
+      ordered.filter(o=>occurrencePeriod(o)===period).map(o=>o.id===featured?.id?
+       <RoutineStack key={o.id} gap={2} testID="routine-featured-reference"><RoutineText bold>{o.title}</RoutineText><RoutineText size={14} color={brand.muted}>Em destaque acima</RoutineText></RoutineStack>:<TaskCard key={o.id} task={o} today={day.localDate}/>)}
+    </RoutineBox>;return wide?<RoutineFlex key={period}>{card}</RoutineFlex>:<RoutineStack key={period}>{card}</RoutineStack>;})}
+  </RoutineColumns>
+  {!wide&&shortcuts}
  </>;
+}
+type CalendarDay={label:string;date:string;tasks:OccurrenceSummary[]};
+function CalendarCard({day,today}:{day:CalendarDay;today:string}){
+ return <RoutineBox testID={'routine-calendar-'+day.date} stretch>
+  <RoutineStack gap={2}><RoutineText size={16} bold heading>{day.label}</RoutineText><RoutineText size={13} color={brand.muted}>{routineDateLabel(day.date)}</RoutineText></RoutineStack>
+  {day.tasks.length?day.tasks.map(task=><TaskCard key={task.id} task={task} today={today}/>):<RoutineText size={13} color={brand.muted}>Sem atividades</RoutineText>}
+ </RoutineBox>;
+}
+/** Group adjacent empty days only; the chronological DOM order never changes. */
+function Calendar({week,items}:{week:ChildWeek;items:OccurrenceSummary[]}){
+ const wide=useRoutineWide(),largeFont=useRoutineCompactScale();
+ const days=['Segunda','Terça','Quarta','Quinta','Sexta','Sábado','Domingo'].map((label,i)=>{const date=addLocalDays(week.weekStart,i);return {label,date,tasks:items.filter(o=>o.scheduledDate===date)};});
+ const groups:{active?:CalendarDay;empty:CalendarDay[]}[]=[];
+ for(const day of days){if(day.tasks.length)groups.push({active:day,empty:[]});else{if(!groups.length)groups.push({empty:[]});groups[groups.length-1].empty.push(day);}}
+ const emptyCards=(empty:CalendarDay[],side=false)=><RoutineWrap gap={8}>{empty.map(day=><RoutineCell key={day.date} basis={largeFont?280:wide?side?180:220:128}><CalendarCard day={day} today={week.localDate}/></RoutineCell>)}</RoutineWrap>;
+ return <RoutineStack testID="routine-calendar" gap={12}>{groups.map(g=>{
+  const key=g.active?.date??g.empty[0].date;
+  return g.active&&wide&&g.empty.length>=2?<RoutineColumns key={key} wide><RoutineFlex><CalendarCard day={g.active} today={week.localDate}/></RoutineFlex><RoutineFlex>{emptyCards(g.empty,true)}</RoutineFlex></RoutineColumns>:
+   <RoutineStack key={key} gap={8}>{g.active&&<CalendarCard day={g.active} today={week.localDate}/>}{g.empty.length>0&&emptyCards(g.empty)}</RoutineStack>;
+ })}</RoutineStack>;
 }
 export function WeekContent({week}:{week:ChildWeek}){
- const counts=weeklyCounts(week.occurrences),items=orderedOccurrences(week.occurrences);
+ const wide=useRoutineWide(),counts=weeklyCounts(week.occurrences),items=orderedOccurrences(week.occurrences);
  return <>
-  <BrandText title>{dateLabel(week.weekStart)} a {dateLabel(week.weekEnd)}</BrandText>
-  <RoutineCountGrid>
-   <RoutineCount testID="routine-count-completed" value={counts.completed} label="Concluídas" tone="support"/>
-   <RoutineCount testID="routine-count-pending" value={counts.pending} label="Pendentes"/>
-   <RoutineCount testID="routine-count-awaiting" value={counts.awaiting} label="Aguardando confirmação" tone="reward"/>
-  </RoutineCountGrid>
+  <RoutineCountRow>
+   <RoutineCountCard testID="routine-count-completed" value={counts.completed} label="Concluídas" tone="support" wide={wide}/>
+   <RoutineCountCard testID="routine-count-pending" value={counts.pending} label="Pendentes" wide={wide}/>
+   <RoutineCountCard testID="routine-count-awaiting" value={counts.awaiting} label="Aguardando confirmação" tone="reward" wide={wide}/>
+  </RoutineCountRow>
+  <RoutineText size={22} bold heading>Atividades da semana</RoutineText>
   {items.length===0?<AccessNotice kind="info">Nenhuma atividade nesta semana.</AccessNotice>:null}
-  {['Segunda','Terça','Quarta','Quinta','Sexta','Sábado','Domingo'].map((label,i)=>{
-   const date=addLocalDays(week.weekStart,i), tasks=items.filter(o=>o.scheduledDate===date);
-   return <Surface key={date}><BrandText title>{label}, {dateLabel(date)}</BrandText>
-    {tasks.length?tasks.map(o=><TaskCard key={o.id} task={o} today={week.localDate}/>):<BrandText>Nenhuma atividade.</BrandText>}
-   </Surface>;
-  })}
+  <Calendar week={week} items={items}/>
  </>;
 }
-function ChildWeekPanel({family,childId,profileId}:{family:FamilySummary;childId:string;profileId:string}){
- const {epoch,routineRead}=useFamilyAccess(),[weekStart,setWeekStart]=useState<string>();
+function WeekHeader({refresh,busy=false,children}:{refresh?:()=>void;busy?:boolean;children:ReactNode}){
+ const nav=useAppNavigation(),wide=useRoutineWide();
+ return <RoutineFrame logo={nav.compactLogo??nav.logo} action={<RoutineAction label="Atualizar painel semanal" display="Atualizar" icon="refresh" disabled={busy||!refresh} onPress={()=>refresh?.()} testID="routine-week-refresh"/>}>
+  <RoutineStack gap={4}><RoutineText heading size={wide?32:28} bold>Painel semanal</RoutineText><RoutineText color={brand.muted}>Acompanhe a rotina da família</RoutineText></RoutineStack>
+  {children}
+  <RoutineRow>{!wide&&<RoutineFlex/>}<RoutineAction kind="plain" label="Voltar para família" icon="left" onPress={()=>nav.replace(routes.family)}/><RoutineFlex/></RoutineRow>
+ </RoutineFrame>;
+}
+function ChildWeekPanel({family,childId,profileId,selector}:{family:FamilySummary;childId:string;profileId:string;selector:ReactNode}){
+ const wide=useRoutineWide(),{epoch,routineRead}=useFamilyAccess(),[weekStart,setWeekStart]=useState<string>();
  const query=useQuery({queryKey:['routine-week',epoch,profileId,family.id,childId,weekStart??'current'],queryFn:async()=>{
   if(!routineRead)throw new Error('unavailable');
   const r=await routineRead.getChildWeek({familyId:family.id,childId,weekStart});if(!r.ok)throw new Error(r.error);return r.data;
  },gcTime:0,refetchInterval:weekStart===undefined?60000:false,refetchIntervalInBackground:false});
- const week=query.isError?undefined:query.data;
- return <>
-  <BrandText title>Semana de {family.children.find(c=>c.id===childId)?.displayName}</BrandText>
-  <AccessChoiceGrid label="Navegação semanal"><AccessAction secondary disabled={!week||query.isFetching} onPress={()=>{if(week)setWeekStart(addLocalDays(week.weekStart,-7));}}>Semana anterior</AccessAction>
-  <AccessAction secondary disabled={query.isFetching} onPress={()=>{if(weekStart)setWeekStart(undefined);else void query.refetch();}}>Semana atual</AccessAction>
-  <AccessAction secondary disabled={!week||query.isFetching} onPress={()=>{if(week)setWeekStart(addLocalDays(week.weekStart,7));}}>Próxima semana</AccessAction></AccessChoiceGrid>
-  <AccessAction secondary disabled={query.isFetching} onPress={()=>{void query.refetch();}}>Atualizar painel semanal</AccessAction>
-  {query.isError?<Feedback state="error" retry={()=>{void query.refetch();}}/>:week?<WeekContent week={week}/>:<Feedback state="loading"/>}
- </>;
+ const week=query.isError?undefined:query.data,range=week?weekRange(week.weekStart,week.weekEnd):undefined;
+ const refresh=()=>{void query.refetch();};
+ const dateControl=<RoutineBox><RoutineRow gap={4}>
+  <RoutineAction kind="plain" label="Semana anterior" display="" icon="left" disabled={!week||query.isFetching} onPress={()=>{if(week)setWeekStart(addLocalDays(week.weekStart,-7));}} testID="routine-week-prev"/>
+  <RoutineFlex testID="routine-week-range"><RoutineText bold center size={14}>{range?.range??'—'}</RoutineText>{range&&<RoutineText bold center size={14}>{range.year}</RoutineText>}</RoutineFlex>
+  <RoutineAction kind="plain" label="Próxima semana" display="" icon="right" disabled={!week||query.isFetching} onPress={()=>{if(week)setWeekStart(addLocalDays(week.weekStart,7));}} testID="routine-week-next"/>
+ </RoutineRow></RoutineBox>;
+ const currentAction=<RoutineAction kind="soft" label="Semana atual" disabled={query.isFetching} onPress={()=>{if(weekStart)setWeekStart(undefined);else refresh();}}/>;
+ const navControls=wide?<RoutineColumns wide><RoutineFlex basis={220}>{dateControl}</RoutineFlex>{currentAction}</RoutineColumns>:<RoutineStack>{dateControl}{currentAction}</RoutineStack>;
+ return <WeekHeader refresh={refresh} busy={query.isFetching}>{selector}
+  {wide?<RoutineRow wrap><RoutineFlex basis={280}><RoutineText size={22} bold heading>Semana de {family.children.find(c=>c.id===childId)?.displayName}</RoutineText></RoutineFlex><RoutineFlex basis={400}>{navControls}</RoutineFlex></RoutineRow>:<><RoutineText size={20} bold heading>Semana de {family.children.find(c=>c.id===childId)?.displayName}</RoutineText>{navControls}</>}
+  {query.isError?<Feedback state="error" retry={refresh}/>:week?<WeekContent week={week}/>:<Feedback state="loading"/>}
+ </WeekHeader>;
 }
-function FamilyWeek({family,profileId}:{family:FamilySummary;profileId:string}){
+function FamilyWeek({family,profileId,familySelector}:{family:FamilySummary;profileId:string;familySelector:ReactNode}){
  const [selected,setSelected]=useState<string>();
  const child=family.children.find(c=>c.id===selected)??(family.children.length===1?family.children[0]:undefined);
- return <><BrandText>Escolha a criança para acompanhar a semana.</BrandText>
-  {family.children.length===0?<AccessNotice kind="info">Cadastre uma criança para acompanhar a rotina.</AccessNotice>:family.children.map(c=>
-   <AccessAction key={c.id} selected={child?.id===c.id} secondary={child?.id!==c.id} onPress={()=>setSelected(c.id)}>{c.displayName}</AccessAction>)}
-  {child&&<ChildWeekPanel key={child.id} family={family} childId={child.id} profileId={profileId}/>}
- </>;
+ const selector=<>{familySelector}<RoutineText size={14} bold color={brand.muted}>Criança</RoutineText>
+  {family.children.length===0?<AccessNotice kind="info">Cadastre uma criança para acompanhar a rotina.</AccessNotice>:<RoutineSegment>{family.children.map(c=><RoutineAction key={c.id} kind="segment" flex label={c.displayName} selected={child?.id===c.id} onPress={()=>setSelected(c.id)}/>)}</RoutineSegment>}</>;
+ return child?<ChildWeekPanel key={child.id} family={family} childId={child.id} profileId={profileId} selector={selector}/>:<WeekHeader>{selector}{family.children.length>1&&<RoutineText color={brand.muted}>Escolha a criança para acompanhar a semana.</RoutineText>}</WeekHeader>;
 }
 export function WeeklyRoutineScreen(){
- const {state,epoch}=useFamilyAccess(),nav=useAppNavigation(),[selected,setSelected]=useState<string>();
+ const {state,epoch}=useFamilyAccess(),[selected,setSelected]=useState<string>();
  if(state.status!=='ready'||state.context.kind!=='guardian')return null;
  const {families,profile}=state.context;
  const family=families.find(f=>f.id===selected)??(families.length===1?families[0]:undefined);
- return <ScreenFrame logo={nav.logo}>
-  <BrandText title>Painel semanal</BrandText>
-  {families.length>1&&families.map(f=><AccessAction key={f.id} selected={family?.id===f.id} secondary={family?.id!==f.id} onPress={()=>setSelected(f.id)}>{f.name}</AccessAction>)}
-  {family?<FamilyWeek key={epoch+':'+profile.id+':'+family.id} family={family} profileId={profile.id}/>:<BrandText>Escolha a família.</BrandText>}
-  <AccessAction secondary onPress={()=>nav.replace(routes.family)}>Voltar para família</AccessAction>
- </ScreenFrame>;
+ const selector=families.length>1?<RoutineSegment>{families.map(f=><RoutineAction key={f.id} kind="segment" flex label={f.name} selected={family?.id===f.id} onPress={()=>setSelected(f.id)}/>)}</RoutineSegment>:null;
+ return family?<FamilyWeek key={epoch+':'+profile.id+':'+family.id} family={family} profileId={profile.id} familySelector={selector}/>:<WeekHeader>{selector}<RoutineText>Escolha a família.</RoutineText></WeekHeader>;
 }

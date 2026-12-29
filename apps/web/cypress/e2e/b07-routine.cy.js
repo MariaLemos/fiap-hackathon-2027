@@ -16,7 +16,7 @@ describe('B07 — rotina diária e semana local por criança',()=>{
   cy.viewport(320,640);button(childB).click();button(childB).should('have.attr','aria-pressed','true');
   cy.contains('Rotina do irmão').should('exist');cy.contains('Leitura da manhã').should('not.exist');cy.get('[data-testid="routine-count-pending"]').within(()=>{cy.contains(/^1$/).should('exist');cy.contains(/^Pendentes$/).should('exist');});
   cy.get('body').then(body=>expect(body[0].scrollWidth).to.be.at.most(320));
-  button('Semana anterior').click();cy.contains('Nenhuma atividade nesta semana.').should('exist');
+  cy.get('button[aria-label="Semana anterior"]').click();cy.contains('Nenhuma atividade nesta semana.').should('exist');
   button('Semana atual').click();cy.contains('Rotina do irmão').should('exist');
   cy.checkA11y('main');cy.screenshot('b07-semana-320');
   button('Voltar para família').click();button('Sair da conta').click();
@@ -26,7 +26,7 @@ describe('B07 — rotina diária e semana local por criança',()=>{
   });
   cy.location('pathname',{timeout:20000}).should('eq','/crianca');
   cy.contains('Olá, '+childA+'!').should('be.visible');
-  cy.contains('Seu próximo passo').should('exist');cy.contains('Leitura da manhã · Em destaque acima').should('exist');
+  cy.contains('Seu próximo passo').should('exist');cy.get('[data-testid="routine-hero"]').within(()=>cy.contains('Leitura da manhã').should('exist'));cy.get('[data-testid="routine-featured-reference"]').within(()=>{cy.contains(/^Leitura da manhã$/).should('exist');cy.contains(/^Em destaque acima$/).should('exist');});
   cy.contains('Organizar mochila').should('exist');cy.contains('Rotina do irmão').should('not.exist');
   cy.contains('Manhã').should('exist');cy.contains('Tarde').should('exist');cy.contains('Noite').should('exist');
   cy.get('body').then(body=>expect(body[0].scrollWidth).to.be.at.most(320));

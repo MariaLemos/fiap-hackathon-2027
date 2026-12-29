@@ -1,5 +1,5 @@
 'use client';
-import { AccessAction, AccessNotice, BrandText, BrandButton, Surface, Feedback, Grid, GridItem, ScreenFrame } from '@hackathon/ui';
+import { BrandText, BrandButton, Surface, Feedback, Grid, GridItem, ScreenFrame } from '@hackathon/ui';
 import type { PropsWithChildren } from 'react';
 import { routes, useAppNavigation, validTaskId, type AppRoute } from './navigation';
 import { useFamilyAccess } from './family-access-provider';
@@ -31,18 +31,9 @@ export function HomeScreen() {
 }
 export function AdultScreen() { return <FamilyAccessScreen />; }
 export function ChildScreen() {
-  const { state, signOut, deniedChildRoute, setDeniedChildRoute } = useFamilyAccess();
-  if (state.status !== 'ready' || state.context.kind !== 'child') return null;
-  return <Shell>
-    <BrandText title>Meu dia</BrandText>
-    <BrandText>Olá, {state.context.profile.displayName}!</BrandText>
-    {deniedChildRoute && <><AccessNotice kind="info">Você só pode acessar seu perfil.</AccessNotice>
-      <AccessAction secondary onPress={() => setDeniedChildRoute(false)}>Entendi</AccessAction></>}
-    <MyDayRoutine key={state.context.profile.id+':'+state.context.family.id} profileId={state.context.profile.id} familyId={state.context.family.id}/>
-    <Grid><GridItem><Surface tone="support"><BrandText title>Agenda</BrandText><NavLink to={routes.agenda} label="Ver agenda" /></Surface></GridItem>
-      <GridItem><Surface tone="attention"><BrandText title>Recompensas</BrandText><NavLink to={routes.rewards} label="Ver recompensas" /></Surface></GridItem></Grid>
-    <AccessAction secondary onPress={() => { void signOut(); }}>Sair do meu perfil</AccessAction>
-  </Shell>;
+ const {state}=useFamilyAccess();
+ if(state.status!=='ready'||state.context.kind!=='child')return null;
+ return <MyDayRoutine key={state.context.profile.id+':'+state.context.family.id} profileId={state.context.profile.id} familyId={state.context.family.id} displayName={state.context.profile.displayName}/>;
 }
 export function TaskDetailsScreen({ id }: { id: unknown }) {
   const navigation = useAppNavigation();

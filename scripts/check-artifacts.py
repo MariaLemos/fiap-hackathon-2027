@@ -44,7 +44,7 @@ LABELS = {"Hackathon 2027", "Aguardando interação.", "Testar interação",
           "Agenda escolar", "Voltar à área principal", "Voltar ao início",
           "Configurações", "Gerenciar responsáveis", "Enviar convite",
           "Painel semanal", "Pendentes", "Manhã", "Tarde", "Noite", "Seu próximo passo",
-          "Semana anterior", "Semana atual", "Nenhuma atividade nesta semana.", "Voltar para família",
+          "Semana anterior", "Semana atual", "Nenhuma atividade nesta semana.", "Voltar para família", "Em destaque acima",
           "Salvar tarefa", "Confirmar arquivamento", "Nada por aqui ainda", "Voltar para Meu dia",
           "Recebi um convite", "Aceitar convite", "Confirmar aceite",
           "Gerenciar tarefas", "Nova tarefa", "Salvar", "Salvar alterações",
@@ -364,6 +364,8 @@ def sanitize(source, destination, kind):
 
 
 def self_test():
+    assert safe_label("Em destaque acima") == "Em destaque acima"
+    assert safe_label("Em destaque acima: user@example.com") is None
     values = ["fixture@example.com", "FixturePassword-Example!", "01234567", "f"*64]
     def chunk(kind, value):
         return struct.pack(">I", len(value)) + kind + value + struct.pack(">I", zlib.crc32(kind+value))
