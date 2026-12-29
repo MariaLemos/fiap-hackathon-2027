@@ -11,14 +11,14 @@ const initial={id:occurrenceId,title:'Leitura guiada',description:null,category:
 const nav={logo:<Text>CresceDia</Text>,push:jest.fn(),replace:jest.fn(),back:jest.fn(),Link:({label})=><Text>{label}</Text>};
 const wrap=(port,timerStore,active=true,content=<TaskDetailsScreen id={occurrenceId}/>)=><UIProvider><NavigationProvider navigation={nav}><FamilyAccessProvider port={port} deviceLabel="Fixture" active={active} timerStore={timerStore}><AccessRouteBoundary route="child">{content}</AccessRouteBoundary></FamilyAccessProvider></NavigationProvider></UIProvider>;
 function fixture(){
- let task=initial;
+ let task=initial,context=child;
  const getMyTask=jest.fn(async()=>({ok:true,data:task}));
  const startMyTask=jest.fn(async()=>{task={...task,status:'in_progress'};return {ok:true,data:task};});
  const completeMyTaskStep=jest.fn(async input=>{task={...task,steps:task.steps.map(s=>s.id===input.stepId?{...s,done:true}:s)};return {ok:true,data:task};});
  const getMyDay=jest.fn(async()=>({ok:true,data:{localDate:'2026-12-29',timezone:'America/Sao_Paulo',occurrences:[{id:occurrenceId,title:task.title,category:task.category,iconKey:task.iconKey,status:task.status,scheduledDate:'2026-12-29',dayPeriod:'morning',scheduledTime:null}]}}));
- const port={subscribeIdentityChange:()=>()=>{},getContext:async()=>({ok:true,data:child}),getMyTask,startMyTask,completeMyTaskStep,getMyDay};
+ const port={subscribeIdentityChange:()=>()=>{},getContext:async()=>({ok:true,data:context}),getMyTask,startMyTask,completeMyTaskStep,getMyDay};
  const values=new Map(),writes=jest.fn(async(k,v)=>{values.set(k,v);}),timerStore=createTimerStore({getItem:async k=>values.get(k)??null,setItem:writes,removeItem:async k=>{values.delete(k);}},'fixture');
- return {port,timerStore,writes,get task(){return task;},remoteStatus:status=>{task={...task,status};}};
+ return {port,timerStore,writes,values,remoteContext:next=>{context=next;},get task(){return task;},remoteStatus:status=>{task={...task,status};}};
 }
 const press=async label=>{const button=await screen.findByRole('button',{name:label});await waitFor(()=>expect(button).toBeEnabled());await fireEvent.press(button);};
 test('Meu dia abre ocorrência real e detalhe inválido não consulta servidor',async()=>{
@@ -58,7 +58,7 @@ test('etapas reais, relógio independente, foco, fallback explícito e última e
   expect(screen.queryByRole('button',{name:'Marcar etapa como feita'})).toBeNull();expect(f.task.status).toBe('in_progress');
  }finally{jest.useRealTimers();}
 });
-test('revogação/encerramento remoto não conserva controle de foco nem relógio ativo',async()=>{
+test('encerramento remoto não conserva controle de foco nem relógio ativo',async()=>{
  jest.useFakeTimers();
  try{
   const f=fixture();await render(wrap(f.port,f.timerStore));await press('Começar atividade');await press('Iniciar relógio');expect(await screen.findByRole('button',{name:'Pausar relógio'})).toBeTruthy();await press('Entrar no foco');
@@ -68,5 +68,30 @@ test('revogação/encerramento remoto não conserva controle de foco nem relógi
   expect(screen.queryByText('Modo foco')).toBeNull();expect(screen.queryByTestId('guided-clock')).toBeNull();
   expect(f.port.completeMyTaskStep).not.toHaveBeenCalled();
   await waitFor(async()=>expect(await f.timerStore.read({profileId:child.profile.id,familyId:child.family.id,occurrenceId,stepId:id(4)})).toBeNull());
+ }finally{jest.useRealTimers();}
+});
+
+test('revogação real do contexto retira a execução e apaga índice e relógio persistidos',async()=>{
+ nav.replace.mockClear();jest.useFakeTimers();
+ try{
+  const f=fixture();await render(wrap(f.port,f.timerStore));await press('Começar atividade');await press('Iniciar relógio');await press('Pausar relógio');await press('Entrar no foco');
+  expect(await screen.findByText('Modo foco')).toBeTruthy();expect(f.values.size).toBeGreaterThan(0);
+  f.remoteContext({kind:'revoked'});await act(async()=>{jest.advanceTimersByTime(6000);});
+  await waitFor(()=>expect(nav.replace).toHaveBeenCalledWith('/parear'));
+  await waitFor(()=>expect(f.values.size).toBe(0));expect(screen.queryByText('Modo foco')).toBeNull();expect(screen.queryByTestId('guided-clock')).toBeNull();expect(screen.queryByRole('button',{name:'Marcar etapa como feita'})).toBeNull();
+  expect(f.port.completeMyTaskStep).not.toHaveBeenCalled();
+ }finally{jest.useRealTimers();}
+});
+test('troca verificada para outra criança limpa relógios antigos mesmo sem abrir nova atividade',async()=>{
+ jest.useFakeTimers();
+ try{
+  const f=fixture();const rendered=await render(wrap(f.port,f.timerStore));await press('Começar atividade');await press('Iniciar relógio');await press('Pausar relógio');
+  expect(await screen.findByText('Pausado')).toBeTruthy();expect(f.values.size).toBeGreaterThan(0);
+  await rendered.rerender(wrap(f.port,f.timerStore,true,<ChildScreen/>));
+  expect(await screen.findByText('Olá, Criança B08!')).toBeTruthy();
+  f.remoteContext({...child,profile:{...child.profile,id:id(6),displayName:'Outro perfil B08'}});
+  await act(async()=>{jest.advanceTimersByTime(6000);});
+  expect(await screen.findByText('Olá, Outro perfil B08!')).toBeTruthy();
+  await waitFor(()=>expect(f.values.size).toBe(0));expect(screen.queryByTestId('guided-clock')).toBeNull();expect(f.port.completeMyTaskStep).not.toHaveBeenCalled();
  }finally{jest.useRealTimers();}
 });

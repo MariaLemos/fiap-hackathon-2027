@@ -6,6 +6,7 @@ export interface TimerStore{
  read(scope:TimerScope):Promise<TimerState|null>;
  save(value:TimerState):Promise<void>;
  clear():Promise<void>;
+ retainOwner(scope:Pick<TimerScope,'profileId'|'familyId'>):Promise<void>;
  clearOccurrence(scope:Omit<TimerScope,'stepId'>):Promise<void>;
  clearStep(scope:TimerScope):Promise<void>;
  clearCompletedSteps(scope:Omit<TimerScope,'stepId'>,stepIds:readonly string[]):Promise<void>;
@@ -115,6 +116,7 @@ export function createTimerStore(storage:TimerStorage,key:string):TimerStore{
    await storage.setItem(key+'.t.'+k,JSON.stringify(value));
   }),
   clear:()=>serial(clearAll),
+  retainOwner:scope=>serial(async()=>{const current=await owner();if(current&&!sameOwner(current,scope))await clearAll();}),
   clearOccurrence:scope=>serial(()=>remove(scope,k=>k.startsWith(scope.occurrenceId+'.'))),
   clearStep:scope=>serial(()=>remove(scope,k=>k===recordKey(scope))),
   clearCompletedSteps:(scope,stepIds)=>serial(()=>{const keys=new Set(stepIds.filter(id).map(stepId=>scope.occurrenceId+'.'+stepId));return remove(scope,k=>keys.has(k));}),

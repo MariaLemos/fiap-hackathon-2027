@@ -122,6 +122,13 @@ export function GuidedProgress({done,total,current}:{done:number;total:number;cu
 /** Align the icon with the first text line, not the whole instruction/status block. */
 export function GuidedStepRow({icon,children,first,last,testID}:{icon:ReactNode;children:ReactNode;first:boolean;last:boolean;testID:string}){
  return <XStack testID={testID} minWidth={0} alignItems="flex-start" gap={12} paddingTop={first?4:12} paddingBottom={last?4:12} borderTopWidth={first?0:1} borderColor={routineTone.line}>
-  <YStack paddingTop={3} flexShrink={0}>{icon}</YStack><RoutineFlex>{children}</RoutineFlex>
+  <YStack paddingTop={3} flexShrink={0}>{icon}</YStack><YStack flexGrow={1} flexBasis={0} flexShrink={1} minWidth={0} gap={2}>{children}</YStack>
+ </XStack>;
+}
+
+/** Optically align the task icon to the title's first line, not the status badge. */
+export function GuidedTaskHeading({icon,children,wide}:{icon:ReactNode;children:ReactNode;wide:boolean}){
+ return <XStack minWidth={0} alignItems="flex-start" gap={12}>
+  <YStack paddingTop={wide?6:4} flexShrink={0}>{icon}</YStack><RoutineFlex>{children}</RoutineFlex>
  </XStack>;
 }

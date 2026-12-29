@@ -22,13 +22,13 @@ IDS = {"guardian-email", "guardian-password", "child-code", "invite-email", "acc
        "task-durationMinutes", "task-points", "task-scheduledTime", "task-steps-0-instruction",
        "task-steps-0-durationMinutes", "task-save-edit-shortcut",
        "routine-open-featured", "guided-start", "guided-timer-start", "guided-timer-pause",
-       "guided-timer-resume", "guided-focus-enter", "guided-focus-exit", "guided-step-done"}
+       "guided-timer-resume", "guided-focus-enter", "guided-focus-exit", "guided-step-done", "guided-clock-value"}
 COMMANDS = {"defineVariablesCommand", "applyConfigurationCommand", "launchAppCommand",
             "assertConditionCommand", "tapOnElement", "inputTextCommand", "hideKeyboardCommand", "hideKeyboard",
             "scrollUntilVisibleCommand", "scrollUntilVisible", "extendedWaitUntilCommand", "extendedWaitUntil", "takeScreenshotCommand",
             "openLinkCommand", "stopAppCommand", "swipeCommand", "eraseTextCommand",
             "waitForAnimationToEndCommand", "waitForAnimationToEnd", "scrollCommand", "scroll", "runFlowCommand", "backPressCommand",
-            "pressKeyCommand"}
+            "pressKeyCommand", "copyTextFromCommand", "copyTextFrom", "evalScriptCommand", "evalScript", "assertTrueCommand", "assertTrue"}
 STATUSES = {"COMPLETED", "FAILED", "SKIPPED", "PENDING", "RUNNING", "WARNED", "CANCELLED", "ERROR", "SUCCESS"}
 REASONS = {"adb-device-offline": r"device offline",
            "android-transport-unavailable": r"DeviceServerDiedException|StatusRuntimeException: UNAVAILABLE",
@@ -437,6 +437,11 @@ def self_test():
         b08_trace = json.loads((safe/"b08-guided.commands.json").read_bytes())
         assert b08_trace[0]["selectorLabels"] == ["ETAPA 2 DE 3"]
         assert b08_trace[0]["status"] == "COMPLETED"
+        # Record only static command types and selectors for clock equality, never JS or copied content.
+        clock_trace = trace([{"command":{"copyTextFromCommand":{"selector":{"idRegex":"guided-clock-value"},"value":"FixturePassword-Example!"}},"metadata":{"status":"COMPLETED"}}, {"command":{"evalScriptCommand":{"script":"FixturePassword-Example!"}},"metadata":{"status":"COMPLETED","output":"FixturePassword-Example!"}}, {"command":{"assertTrueCommand":{"condition":"FixturePassword-Example!"}},"metadata":{"status":"COMPLETED"}}])
+        assert clock_trace[0]["command"] == "copyTextFromCommand" and clock_trace[0]["selectorIds"] == ["guided-clock-value"]
+        assert clock_trace[1]["command"] == "evalScriptCommand" and clock_trace[2]["command"] == "assertTrueCommand"
+        assert "FixturePassword-Example!" not in json.dumps(clock_trace)
         web = base/"web"; web.mkdir()
         for name in ("b04-familia-1280.png","b05-aceite-erro-320.png","b05-coordenacao-1280.png","failed (failed).png","b07-semana-320.png","b07-meu-dia-1280.png","b07-login.png","b08-guiada-320.png","b08-foco-1280.png"):
             (web/name).write_bytes(image)

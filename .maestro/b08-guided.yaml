@@ -61,6 +61,15 @@ appId: com.hackathon2027.app
 - extendedWaitUntil:
     visible: "Pausado"
     timeout: 10000
+- scrollUntilVisible:
+    element:
+      id: guided-clock-value
+    direction: UP
+    timeout: 15000
+- copyTextFrom:
+    id: guided-clock-value
+- evalScript: ${output.pausedClock = maestro.copiedText}
+- assertTrue: ${/^(00:[0-5][0-9]|01:00)$/.test(output.pausedClock) && output.pausedClock !== "00:00"}
 - takeScreenshot: "b08-guiada-android"
 - scrollUntilVisible:
     element:
@@ -82,10 +91,29 @@ appId: com.hackathon2027.app
 - assertVisible: "Peça ajuda a um responsável por perto."
 - stopApp
 - launchApp
-- openLink: "fiap-hackathon-2027://crianca/tarefas/${B08_OCCURRENCE_ID}"
+# Start from the verified child's real home navigation after app restart.
 - extendedWaitUntil:
-    visible: "Leitura guiada"
+    visible: "Meu dia"
     timeout: 25000
+- scrollUntilVisible:
+    element:
+      id: routine-open-featured
+    direction: DOWN
+    timeout: 15000
+- tapOn:
+    id: routine-open-featured
+- extendedWaitUntil:
+    visible: "ETAPA 1 DE 3"
+    timeout: 20000
+- assertVisible: "Em andamento"
+- scrollUntilVisible:
+    element:
+      id: guided-clock-value
+    direction: DOWN
+    timeout: 15000
+- copyTextFrom:
+    id: guided-clock-value
+- assertTrue: ${output.pausedClock === maestro.copiedText}
 - scrollUntilVisible:
     element:
       id: guided-timer-resume

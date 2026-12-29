@@ -114,7 +114,12 @@ function AccessScopeProvider({ children, port: rawPort, deviceLabel, active, tim
     : query.isError ? { status: 'error', error: query.error instanceof AccessFailure ? query.error.code : 'unavailable' }
     : query.data ? { status: 'ready', context: query.data } : { status: 'checking' };
   const verifiedKind=state.status==='ready'?state.context.kind:undefined;
-  useEffect(()=>{if(verifiedKind&&verifiedKind!=='child')void timerStore?.clear().catch(()=>{});},[verifiedKind,timerStore]);
+  const verifiedChild=state.status==='ready'&&state.context.kind==='child'?state.context:undefined;
+  const verifiedProfileId=verifiedChild?.profile.id,verifiedFamilyId=verifiedChild?.family.id;
+  useEffect(()=>{
+    if(verifiedKind==='child'&&verifiedProfileId&&verifiedFamilyId)void timerStore?.retainOwner({profileId:verifiedProfileId,familyId:verifiedFamilyId}).catch(()=>{});
+    else if(verifiedKind&&verifiedKind!=='child')void timerStore?.clear().catch(()=>{});
+  },[verifiedKind,verifiedProfileId,verifiedFamilyId,timerStore]);
   useEffect(() => {
     const draft = taskEditorMemory.current;
     if (!draft) return;

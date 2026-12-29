@@ -27,10 +27,16 @@ describe('B08 componentes de execução com fixture explícita',()=>{
     const card=list[0].getBoundingClientRect(),heading=rect('guided-step-list-heading');
     if(width===320)expect(card.width,'compact card').to.be.at.most(320);else expect(card.width,'desktop card').to.be.greaterThan(320);
     expect(heading.top-card.top,'card top padding').to.be.at.least(16);
+    const document=list[0].ownerDocument;
+    const outer=(id:string)=>{const node=document.querySelector('[data-testid="'+id+'"]');if(!node)throw Error('Missing '+id);return node.getBoundingClientRect();};
+    const mainTitle=outer('guided-main-title'),mainIcon=outer('guided-main-icon'),toolbar=outer('guided-mode-toolbar'),active=outer('guided-active-step');
+    expect(mainIcon.top-mainTitle.top,'main icon aligned to first title line').to.be.within(width===320?3:5,width===320?5:7);
+    expect(mainTitle.left-mainIcon.right,'main title/icon spacing').to.be.at.least(10);
+    expect(active.top-toolbar.bottom,'compact toolbar/card spacing').to.be.within(9,11);
     for(let n=1;n<=3;n++){
      const row=rect('guided-step-row-'+n),icon=rect('guided-step-icon-'+n),title=rect('guided-step-title-'+n),status=rect('guided-step-status-'+n);
      expect(icon.top-title.top,'icon top aligned to first text line').to.be.within(1,5);
-     expect(status.top-title.bottom,'title/status gap').to.be.at.least(3);
+     expect(status.top-title.bottom,'compact title/status gap').to.be.within(1,3);
      expect(status.right,'status within card').to.be.at.most(card.right-12);
      if(n<3){const next=rect('guided-step-row-'+(n+1)),nextTitle=rect('guided-step-title-'+(n+1));expect(row.bottom-Math.max(icon.bottom,status.bottom),'space before divider').to.be.at.least(11);expect(next.top-row.bottom,'adjacent rows').to.be.within(-1,1);expect(nextTitle.top-next.top,'space after divider').to.be.at.least(12);}
     }
@@ -48,5 +54,19 @@ describe('B08 componentes de execução com fixture explícita',()=>{
    const a=step[0].getBoundingClientRect(),b=step[0].ownerDocument.querySelector('[data-testid="guided-clock"]')?.getBoundingClientRect();
    expect(b).to.exist;if(!b)throw Error('Relógio ausente');expect(Math.abs(a.top-b.top)).to.be.at.most(2);expect(b.left).to.be.greaterThan(a.left);
   });cy.checkA11y('main');
+ });
+ it('transfere o foco na própria transição de teclado, sem refazer a tela',()=>{
+  function Stateful(){
+   const [focused,setFocused]=React.useState(false);
+   return <UIProvider><main><GuidedTaskView task={task} logo={<BrandText>Fixture CresceDia</BrandText>} focused={focused} busy={false} onStart={()=>{}} onStep={()=>{}} onFocus={()=>setFocused(v=>!v)} onBack={()=>{}}/></main></UIProvider>;
+  }
+  cy.viewport(320,640);mount(<Stateful/>);
+  cy.get('[data-testid="guided-focus-enter"]').focus().should('be.focused');
+  cy.press(Cypress.Keyboard.Keys.ENTER);
+  cy.contains('Modo foco').should('exist');
+  cy.get('[data-testid="guided-focus-exit"]').should('be.focused');
+  cy.press(Cypress.Keyboard.Keys.ENTER);
+  cy.get('[data-testid="guided-focus-enter"]').should('be.focused');
+  cy.get('[data-testid="guided-step-list"]').should('exist');
  });
 });
