@@ -4,7 +4,9 @@ import { mount } from 'cypress/react';
 import 'cypress-axe';
 import { UIProvider, ScreenFrame, BrandText } from '@hackathon/ui';
 import { DayContent, WeekContent } from '@hackathon/presentation';
-import type { ChildDay,ChildWeek,OccurrenceSummary } from '@hackathon/core';
+type ChildDay=React.ComponentProps<typeof DayContent>['day'];
+type ChildWeek=React.ComponentProps<typeof WeekContent>['week'];
+type OccurrenceSummary=ChildDay['occurrences'][number];
 const first:OccurrenceSummary={id:'00000000-0000-4000-8000-000000000001',title:'Leitura de exemplo',scheduledDate:'2026-12-28',scheduledTime:'08:00',dayPeriod:null,category:'school',iconKey:'book',status:'pending'};
 const day:ChildDay={localDate:'2026-12-28',timezone:'America/Sao_Paulo',occurrences:[
  first,{...first,id:'00000000-0000-4000-8000-000000000002',title:'Exemplo aguardando',scheduledTime:null,dayPeriod:'afternoon',status:'awaiting_approval'},
