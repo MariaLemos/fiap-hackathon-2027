@@ -57,3 +57,26 @@ test('serialized paged storage preserves separate clocks, rehydrates same device
  expect(await store.read({...scope,profileId:id(99)})).toBeNull();expect(values.size).toBe(0);
  await store.save(clock.startTimer(scope,1,1000));await store.clear();expect(await store.read(scope)).toBeNull();expect(values.size).toBe(0);
 });
+
+test('mixed-case UUID inputs canonicalize at use case and adapter; canonical result remains bound to the same occurrence and step',async()=>{
+ const occurrenceId='abcdefab-1234-4abc-8def-abcdefabcdef',stepId='abcdefcd-4321-4abc-8def-abcdefabcdee';
+ const mixedOccurrence='ABCDEFab-1234-4AbC-8dEF-ABCDEFabcdef',mixedStep='ABCDEFcd-4321-4AbC-8dEF-ABCDEFabcdee';
+ let response={...dto,id:occurrenceId,steps:[{...dto.steps[0],id:stepId,done:true}]};
+ const call=jest.fn(async(name,args,decode)=>decode(response)?{ok:true,data:response}:{ok:false,error:'unavailable'});
+ const adapter=createGuidedRpcPort(call),port=core.createGuidedTaskUseCases(adapter);
+ for(const entry of [port,adapter]){
+  expect((await entry.getMyTask({occurrenceId:mixedOccurrence})).ok).toBe(true);
+  expect(call.mock.calls.at(-1).slice(0,2)).toEqual(['get_my_task',{p_occurrence_id:occurrenceId}]);
+  expect((await entry.startMyTask({occurrenceId:mixedOccurrence})).ok).toBe(true);
+  expect(call.mock.calls.at(-1).slice(0,2)).toEqual(['start_my_task',{p_occurrence_id:occurrenceId}]);
+  expect((await entry.completeMyTaskStep({occurrenceId:mixedOccurrence,stepId:mixedStep})).ok).toBe(true);
+  expect(call.mock.calls.at(-1).slice(0,2)).toEqual(['complete_my_task_step',{p_occurrence_id:occurrenceId,p_step_id:stepId}]);
+  const before=call.mock.calls.length;
+  expect(await entry.getMyTask({occurrenceId:' '+mixedOccurrence})).toEqual({ok:false,error:'validation_error'});
+  expect(await entry.getMyTask({occurrenceId:mixedOccurrence+'\n'})).toEqual({ok:false,error:'validation_error'});
+  expect(await entry.completeMyTaskStep({occurrenceId:mixedOccurrence,stepId:'not-a-uuid'})).toEqual({ok:false,error:'validation_error'});
+  expect(call.mock.calls).toHaveLength(before);
+ }
+ response={...response,id:dto.id};expect((await port.getMyTask({occurrenceId:mixedOccurrence})).ok).toBe(false);
+ expect(core.validGuidedTask({...dto,steps:[{...dto.steps[0],id:stepId},{...dto.steps[1],id:mixedStep}]})).toBe(false);
+});

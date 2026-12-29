@@ -1,8 +1,8 @@
 'use client';
 import { useEffect,useRef,useState,type ReactNode } from 'react';
 import { useQuery,useQueryClient } from '@tanstack/react-query';
-import { currentGuidedStep,validOccurrenceId,type GuidedTask,type AccessError } from '@hackathon/core';
-import { AccessNotice,Feedback,brand,routineTone,useRoutineWide,RoutineText,RoutineBox,RoutineStack,RoutineRow,RoutineFlex,RoutineFrame,RoutineAction,RoutineIconTile,RoutineStatus,RoutineColumns,GuidedProgress } from '@hackathon/ui';
+import { currentGuidedStep,canonicalOccurrenceId,type GuidedTask,type AccessError } from '@hackathon/core';
+import { AccessNotice,Feedback,brand,routineTone,useRoutineWide,RoutineText,RoutineBox,RoutineStack,RoutineRow,RoutineFlex,RoutineFrame,RoutineAction,RoutineIconTile,RoutineStatus,RoutineColumns,GuidedProgress,GuidedStepRow } from '@hackathon/ui';
 import { useFamilyAccess } from './family-access-provider';
 import { useAppNavigation,routes } from './navigation';
 import { accessErrorMessage } from './family-access-views';
@@ -11,11 +11,11 @@ const statusLabels={pending:'Pendente',in_progress:'Em andamento',awaiting_appro
 const help=<RoutineBox fill={routineTone.mint} outlined={false}><RoutineText bold>Precisa de ajuda?</RoutineText><RoutineText size={14} color={brand.muted}>Peça ajuda a um responsável por perto.</RoutineText></RoutineBox>;
 function StepList({task}:{task:GuidedTask}){
  const current=currentGuidedStep(task);
- return task.steps.length>0?<RoutineBox testID="guided-step-list"><RoutineText size={20} bold heading>Etapas da atividade</RoutineText>
-  {task.steps.map(step=><RoutineRow key={step.id} gap={10}>
-   <RoutineIconTile name={step.done?'check':step.id===current?.id?task.iconKey:'star'} fill={step.done?routineTone.mint:step.id===current?.id?routineTone.lavender:routineTone.honey} color={brand.primary}/>
-   <RoutineFlex><RoutineText bold>{step.position}. {step.instruction}</RoutineText><RoutineText size={14} color={brand.muted}>{step.done?'Feita':step.id===current?.id?'Etapa atual':'A seguir'}</RoutineText></RoutineFlex>
-  </RoutineRow>)}
+ return task.steps.length>0?<RoutineBox padding={16} testID="guided-step-list"><RoutineText size={20} bold heading testID="guided-step-list-heading">Etapas da atividade</RoutineText>
+  <RoutineStack gap={0}>{task.steps.map((step,index)=><GuidedStepRow key={step.id} testID={'guided-step-row-'+step.position} first={index===0} last={index===task.steps.length-1}
+   icon={<RoutineIconTile testID={'guided-step-icon-'+step.position} name={step.done?'check':step.id===current?.id?task.iconKey:'star'} fill={step.done?routineTone.mint:step.id===current?.id?routineTone.lavender:routineTone.honey} color={brand.primary}/>}>
+   <RoutineText bold testID={'guided-step-title-'+step.position}>{step.position}. {step.instruction}</RoutineText><RoutineText size={14} color={brand.muted} testID={'guided-step-status-'+step.position}>{step.done?'Feita':step.id===current?.id?'Etapa atual':'A seguir'}</RoutineText>
+  </GuidedStepRow>)}</RoutineStack>
  </RoutineBox>:null;
 }
 export function GuidedTaskView({task,logo,focused,busy,error,clock,onStart,onStep,onFocus,onBack}:{task:GuidedTask;logo:ReactNode;focused:boolean;busy:boolean;error?:AccessError;clock?:ReactNode;onStart:()=>void;onStep:(id:string)=>void;onFocus:()=>void;onBack:()=>void}){
@@ -94,6 +94,7 @@ function GuidedTaskRoute({occurrenceId,profileId,familyId}:{occurrenceId:string;
 export function GuidedTaskScreen({id}:{id:unknown}){
  const {state,epoch}=useFamilyAccess(),nav=useAppNavigation();
  if(state.status!=='ready'||state.context.kind!=='child')return null;
- if(!validOccurrenceId(id))return <RoutineFrame logo={nav.compactLogo??nav.logo}><RoutineText heading size={24} bold>Detalhes da atividade</RoutineText><RoutineText>Identificador inválido.</RoutineText><Feedback state="error"/><RoutineAction kind="soft" label="Voltar para Meu dia" onPress={()=>nav.replace(routes.child)}/></RoutineFrame>;
- return <GuidedTaskRoute key={epoch+':'+state.context.profile.id+':'+id} occurrenceId={id} profileId={state.context.profile.id} familyId={state.context.family.id}/>;
+ const occurrenceId=canonicalOccurrenceId(id);
+ if(!occurrenceId)return <RoutineFrame logo={nav.compactLogo??nav.logo}><RoutineText heading size={24} bold>Detalhes da atividade</RoutineText><RoutineText>Identificador inválido.</RoutineText><Feedback state="error"/><RoutineAction kind="soft" label="Voltar para Meu dia" onPress={()=>nav.replace(routes.child)}/></RoutineFrame>;
+ return <GuidedTaskRoute key={epoch+':'+state.context.profile.id+':'+occurrenceId} occurrenceId={occurrenceId} profileId={state.context.profile.id} familyId={state.context.family.id}/>;
 }

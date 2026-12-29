@@ -118,3 +118,10 @@ export function RoutineClockFace({label,remainingRatio}:{label:string;remainingR
 }
 
 export function GuidedProgress({done,total,current}:{done:number;total:number;current:number}){return <YStack gap={4}><XStack gap={4} width="100%" {...(isWeb?{'aria-hidden':true}:{accessible:false,importantForAccessibility:'no-hide-descendants' as const})}>{Array.from({length:total},(_,i)=><YStack key={i} flexGrow={1} flexBasis={0} minWidth={0} height={5} borderRadius={3} backgroundColor={i<done?brand.honey:i===current?brand.surface:brand.lavender} opacity={i>current?0.45:1}/>)}</XStack><RoutineText size={12} color={brand.surface}>{done} de {total} etapas feitas</RoutineText></YStack>;}
+
+/** Align the icon with the first text line, not the whole instruction/status block. */
+export function GuidedStepRow({icon,children,first,last,testID}:{icon:ReactNode;children:ReactNode;first:boolean;last:boolean;testID:string}){
+ return <XStack testID={testID} minWidth={0} alignItems="flex-start" gap={12} paddingTop={first?4:12} paddingBottom={last?4:12} borderTopWidth={first?0:1} borderColor={routineTone.line}>
+  <YStack paddingTop={3} flexShrink={0}>{icon}</YStack><RoutineFlex>{children}</RoutineFlex>
+ </XStack>;
+}
