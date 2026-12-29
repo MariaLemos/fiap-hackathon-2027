@@ -3,3 +3,5 @@ export { createFamilyAccessUseCases } from './application/family-access-use-case
 
 export type * from './application/guardian-invite';
 export * from './application/task-definition';
+
+export * from './application/routine-read';

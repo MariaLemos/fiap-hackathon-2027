@@ -140,7 +140,7 @@ function FamilyTaskList({family,profileId}:{family:FamilySummary;profileId:strin
  const archiveMutation=useMutation({mutationFn:async(taskId:string)=>taskDefinitions?taskDefinitions.archiveTaskDefinition({familyId:family.id,taskId}):({ok:false,error:'unavailable'} as const),gcTime:0});
  const refreshMutation=useMutation({mutationFn:async()=>taskDefinitions?taskDefinitions.refreshTaskOccurrences({familyId:family.id}):({ok:false,error:'unavailable'} as const),gcTime:0});
  const [refreshed,setRefreshed]=useState(false);
- const invalidate=()=>{void client.invalidateQueries({queryKey:key});};
+ const invalidate=()=>{void client.invalidateQueries({queryKey:key});void client.invalidateQueries({queryKey:['routine-week',epoch]});void client.invalidateQueries({queryKey:['routine-day',epoch]});};
  const openEditor=(task?:TaskDefinition)=>{const m:TaskEditorMemory={epoch,profileId,familyId:family.id,taskId:task?.id??null,values:valuesFor(task,family)};taskEditorMemory.current=m;setRecoveringTask(null);setEditing(m);};
  const closeEditor=(m:TaskEditorMemory)=>{if(taskEditorMemory.current===m)taskEditorMemory.current=undefined;setRecoveringTask(null);setEditing(old=>old===m?undefined:old);};
  if(editing!==undefined){

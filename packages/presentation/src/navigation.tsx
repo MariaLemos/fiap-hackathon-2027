@@ -1,11 +1,11 @@
 'use client';
 import { createContext, useContext, type ComponentType, type PropsWithChildren, type ReactNode } from 'react';
 
-export type AppRoute = '/adulto/tarefas' | '/convite' | '/adulto/responsaveis' | '/entrar' | '/cadastro' | '/adulto/familia' | '/parear' | `/adulto/pareamento/${string}` | '/' | '/adulto' | '/crianca' | '/crianca/agenda' | '/crianca/recompensas' | '/adulto/configuracoes' | `/crianca/tarefas/${string}`;
+export type AppRoute = '/adulto/semana' | '/adulto/tarefas' | '/convite' | '/adulto/responsaveis' | '/entrar' | '/cadastro' | '/adulto/familia' | '/parear' | `/adulto/pareamento/${string}` | '/' | '/adulto' | '/crianca' | '/crianca/agenda' | '/crianca/recompensas' | '/adulto/configuracoes' | `/crianca/tarefas/${string}`;
 export const validTaskId = (id: unknown): id is string => typeof id === 'string' && /^[a-zA-Z0-9_-]{1,64}$/.test(id);
 export const routes = {
   home: '/' as const, adult: '/adulto' as const, child: '/crianca' as const,
-  tasks: '/adulto/tarefas' as const,
+  tasks: '/adulto/tarefas' as const, week: '/adulto/semana' as const,
   invite: '/convite' as const, guardianCoordination: '/adulto/responsaveis' as const,
   login: '/entrar' as const, signup: '/cadastro' as const, family: '/adulto/familia' as const, pair: '/parear' as const,
   pairing: (childId: string): AppRoute => {

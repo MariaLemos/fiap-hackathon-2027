@@ -17,6 +17,8 @@ const config=load('packages/infrastructure/src/supabase-config.ts');
 const {createFamilyAccessUseCases}=load('packages/core/src/application/family-access-use-cases.ts');
 const taskCore=load('packages/core/src/application/task-definition.ts');
 const taskRpc=load('packages/infrastructure/src/task-definition-adapter.ts',{'@hackathon/core':taskCore});
+const routineCore=load('packages/core/src/application/routine-read.ts',{'./task-definition':taskCore});
+const routineRpc=load('packages/infrastructure/src/routine-read-adapter.ts',{'@hackathon/core':routineCore});
 const childId='00000000-0000-4000-8000-000000000001';
 const familyId='00000000-0000-4000-8000-000000000002';
 function adapter({session=null,reply={ok:true,data:{kind:'unpaired-child'}},storage,signoutError=null}={}) {
@@ -35,7 +37,7 @@ function adapter({session=null,reply={ok:true,data:{kind:'unpaired-child'}},stor
   const functions={invoke:jest.fn(async()=>({data:{ok:false,error:'unavailable'},error:null}))};
   const createClient=jest.fn(()=>({auth,rpc,functions}));
   const {createFamilyAccessPort}=load('packages/infrastructure/src/family-access-adapter.ts',{
-    '@supabase/supabase-js':{createClient},'./supabase-config':config,'./task-definition-adapter':taskRpc
+    '@supabase/supabase-js':{createClient},'./supabase-config':config,'./task-definition-adapter':taskRpc,'./routine-read-adapter':routineRpc
   });
   return {port:createFamilyAccessPort('http://127.0.0.1:54321','sb_publishable_synthetic',storage),createFamilyAccessPort, createClient,auth,calls,rpc,functions};
 }

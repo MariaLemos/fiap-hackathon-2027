@@ -85,9 +85,9 @@ export function FamilyCreationView({ logo, name, guardianName, timezone, pending
 }
 
 export type ChildCardView = Pick<ChildSummary, 'id' | 'displayName'>;
-export function FamilyOverviewView({ logo, familyName, guardianName, children, childName, pending = false, errorCode, onSubmit, onOpenPairing, onSignOut, onChooseFamily, onSettings }: Frame & FormAction & {
+export function FamilyOverviewView({ logo, familyName, guardianName, children, childName, pending = false, errorCode, onSubmit, onOpenPairing, onSignOut, onChooseFamily, onSettings, onWeek }: Frame & FormAction & {
   familyName: string; guardianName: string; children: readonly ChildCardView[]; childName: FieldControl;
-  onOpenPairing: (childId: string) => void; onSignOut: () => void; onChooseFamily?: () => void; onSettings?: () => void;
+  onOpenPairing: (childId: string) => void; onSignOut: () => void; onChooseFamily?: () => void; onSettings?: () => void; onWeek?:()=>void;
 }) {
   return <FrameLayout logo={logo}>
     <BrandText title>{familyName}</BrandText>
@@ -100,6 +100,7 @@ export function FamilyOverviewView({ logo, familyName, guardianName, children, c
           <AccessAction secondary disabled={pending} onPress={() => onOpenPairing(child.id)}>Acesso de {child.displayName}</AccessAction>
         </Surface></GridItem>)}</Grid>}
     </Surface>
+    {onWeek&&<AccessAction secondary disabled={pending} onPress={onWeek}>Painel semanal</AccessAction>}
     <Surface>
       <BrandText title>Adicionar criança</BrandText>
       <AccessField label="Nome da criança" testID="child-name" field={childName} disabled={pending} onSubmit={onSubmit} hint="Não é necessário informar e-mail ou senha da criança." />

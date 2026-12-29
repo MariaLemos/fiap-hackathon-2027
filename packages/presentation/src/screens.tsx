@@ -3,6 +3,7 @@ import { AccessAction, AccessNotice, BrandText, BrandButton, Surface, Feedback, 
 import type { PropsWithChildren } from 'react';
 import { routes, useAppNavigation, validTaskId, type AppRoute } from './navigation';
 import { useFamilyAccess } from './family-access-provider';
+import { MyDayRoutine } from './routine-screens';
 import { FamilyAccessScreen } from './family-access-screens';
 function NavLink({ to, label }: { to: AppRoute; label: string }) {
   const { Link } = useAppNavigation();
@@ -37,7 +38,7 @@ export function ChildScreen() {
     <BrandText>Olá, {state.context.profile.displayName}!</BrandText>
     {deniedChildRoute && <><AccessNotice kind="info">Você só pode acessar seu perfil.</AccessNotice>
       <AccessAction secondary onPress={() => setDeniedChildRoute(false)}>Entendi</AccessAction></>}
-    <Surface tone="reward"><BrandText title>Seu próximo passo</BrandText><Feedback state="empty" /></Surface>
+    <MyDayRoutine key={state.context.profile.id+':'+state.context.family.id} profileId={state.context.profile.id} familyId={state.context.family.id}/>
     <Grid><GridItem><Surface tone="support"><BrandText title>Agenda</BrandText><NavLink to={routes.agenda} label="Ver agenda" /></Surface></GridItem>
       <GridItem><Surface tone="attention"><BrandText title>Recompensas</BrandText><NavLink to={routes.rewards} label="Ver recompensas" /></Surface></GridItem></Grid>
     <AccessAction secondary onPress={() => { void signOut(); }}>Sair do meu perfil</AccessAction>

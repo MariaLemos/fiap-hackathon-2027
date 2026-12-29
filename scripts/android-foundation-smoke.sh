@@ -11,7 +11,7 @@ run_maestro_private() {
   shift
   local flow="${!#}" rc=0
   case "$flow" in
-    .maestro/foundation.yaml|.maestro/b04-revoked.yaml|.maestro/b06-task-definition.yaml|.maestro/b05-issue.yaml|.maestro/b05-accept.yaml) ;;
+    .maestro/foundation.yaml|.maestro/b04-revoked.yaml|.maestro/b06-task-definition.yaml|.maestro/b05-issue.yaml|.maestro/b05-accept.yaml|.maestro/b07-routine.yaml) ;;
     *) echo "Unexpected Maestro flow; refused." >&2; return 2 ;;
   esac
   mkdir -p "$log_dir"
@@ -33,16 +33,18 @@ if [[ "${1:-}" == "--self-test" ]]; then
     printf '%s\n' 'synthetic-secret-stderr-01234567' >&2
     return "${TEST_EXIT:-0}"
   }
-  selftest_flow=.maestro/foundation.yaml
-  for expected in 0 37; do
-    TEST_EXIT="$expected"
-    actual=0
-    summary="$(run_maestro_private "$tmp/$expected" maestro test "$selftest_flow" 2>&1)" || actual=$?
-    [[ "$actual" == "$expected" ]]
-    [[ "$summary" == *"exit $expected"* ]]
-    [[ "$summary" != *"synthetic-secret"* ]]
-    grep -q 'synthetic-secret-stdout-' "$tmp/$expected/maestro-console.log"
-    grep -q 'synthetic-secret-stderr-' "$tmp/$expected/maestro-console.log"
+  for selftest_flow in .maestro/foundation.yaml .maestro/b07-routine.yaml; do
+    for expected in 0 37; do
+      TEST_EXIT="$expected"
+      actual=0
+      selftest_dir="$tmp/${selftest_flow##*/}-$expected"
+      summary="$(run_maestro_private "$selftest_dir" maestro test "$selftest_flow" 2>&1)" || actual=$?
+      [[ "$actual" == "$expected" ]]
+      [[ "$summary" == *"exit $expected"* ]]
+      [[ "$summary" != *"synthetic-secret"* ]]
+      grep -q 'synthetic-secret-stdout-' "$selftest_dir/maestro-console.log"
+      grep -q 'synthetic-secret-stderr-' "$selftest_dir/maestro-console.log"
+    done
   done
   echo "Maestro private-console success/failure self-tests passed."
   exit 0
@@ -140,3 +142,22 @@ b05_token="$(python3 -c 'import json,sys;print(json.dumps(dict(action="capture",
 wait_for_android
 run_maestro_private "$results/b05-accept" maestro test --format junit --output "$results/b05-accept/report.xml" --test-output-dir "$results/b05-accept" --debug-output "$results/b05-accept" \
   -e "B05_EMAIL=$b05_email" -e "B04_PASSWORD=$fixture_password" -e "B05_TOKEN=$b05_token" .maestro/b05-accept.yaml
+
+# B07 is a separate real family, preserving B06's already-verified archived
+# task and the original B05 membership. Prepare through existing Auth/Mailpit
+# fixture and seed occurrences through the guardian-authorized task RPC only.
+b07_email="b04-ui-b07-android-$(date +%s)-${GITHUB_RUN_ATTEMPT:-1}@example.com"
+b07_prepare="$(fixture_email="$b07_email" fixture_request prepare)"
+printf '%s' "$b07_prepare" | python3 -c 'import json,sys; result=json.load(sys.stdin); assert result["ok"] is True'
+python3 -c 'import json,sys; print(json.dumps(dict(email=sys.argv[1],password=sys.argv[2],childA=sys.argv[3],childB="Criança Android B")))' "$b07_email" "$fixture_password" "$fixture_child" \
+  | python3 supabase/b07-ui-fixtures.py \
+  | python3 -c 'import json,sys; assert json.load(sys.stdin)=={"ok":True}'
+b07_code="$(fixture_email="$b07_email" fixture_request issue | python3 -c 'import json,sys; result=json.load(sys.stdin); assert result["ok"] is True; print(result["code"])')"
+# This is an independent identity, not a retry or reset within the B04/B06
+# or B05 assertions. Reset before the driver attaches and check real readiness.
+clear_result="$(timeout 30 adb shell pm clear "$app_id" | tr -d '\r')"
+[[ "$clear_result" == "Success" ]]
+mkdir -p "$results/b07"
+wait_for_android
+run_maestro_private "$results/b07" maestro test --format junit --output "$results/b07/report.xml" --test-output-dir "$results/b07" --debug-output "$results/b07" \
+  -e "B04_EMAIL=$b07_email" -e "B04_PASSWORD=$fixture_password" -e "B07_CODE=$b07_code" .maestro/b07-routine.yaml

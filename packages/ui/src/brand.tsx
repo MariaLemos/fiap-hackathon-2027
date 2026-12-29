@@ -1,5 +1,5 @@
 import type { PropsWithChildren, ReactNode } from 'react';
-import { Button, Text, XStack, YStack, ScrollView } from 'tamagui';
+import { Button, Text, XStack, YStack, ScrollView, isWeb } from 'tamagui';
 
 export const brand = {
   ink: '#252343', paper: '#FBF9FF', surface: '#FFFFFF', primary: '#5040B0',
@@ -44,4 +44,18 @@ export function Grid({ children }: PropsWithChildren) {
 }
 export function GridItem({ children }: PropsWithChildren) {
   return <YStack flexGrow={1} flexBasis={280} minWidth={0} maxWidth="100%">{children}</YStack>;
+}
+
+/** Decorative pictogram; title/category convey its meaning separately. */
+export function RoutineIcon({glyph}:{glyph:string}){
+ return <Text {...(isWeb?{'aria-hidden':true}:{accessible:false,importantForAccessibility:'no' as const})} fontSize={42} lineHeight={1.2} color={brand.ink}>{glyph}</Text>;
+}
+
+export function RoutineCountGrid({children}:PropsWithChildren){
+ return <XStack gap={8} flexWrap="wrap" width="100%">{children}</XStack>;
+}
+export function RoutineCount({value,label,testID,tone='neutral'}:{value:number;label:string;testID:string;tone?:'neutral'|'support'|'reward'}){
+ return <YStack testID={testID} flexGrow={1} flexBasis={84} minWidth={0} backgroundColor={tone==='support'?brand.mint:tone==='reward'?brand.honey:brand.surface} borderRadius={16} padding={10} gap={4} borderWidth={1} borderColor={brand.border}>
+  <BrandText title>{value}</BrandText><Text fontFamily="brand" fontSize={14} lineHeight={1.5} color={brand.ink}>{label}</Text>
+ </YStack>;
 }

@@ -1,0 +1,151 @@
+appId: com.hackathon2027.app
+---
+- launchApp
+- extendedWaitUntil:
+    visible: "Pequenos passos, grandes conquistas"
+    timeout: 25000
+- scrollUntilVisible:
+    element:
+      text: "Área das crianças"
+    direction: DOWN
+- tapOn: "Área das crianças"
+- extendedWaitUntil:
+    visible: "Vamos começar?"
+    timeout: 20000
+- scrollUntilVisible:
+    element:
+      id: child-code
+    direction: DOWN
+- tapOn:
+    id: child-code
+- inputText: "${B07_CODE}"
+- hideKeyboard
+- scrollUntilVisible:
+    element:
+      text: "Entrar no meu perfil"
+    direction: DOWN
+- tapOn: "Entrar no meu perfil"
+- extendedWaitUntil:
+    visible: "Meu dia"
+    timeout: 25000
+- assertVisible: "Olá, Criança Android A!"
+- scrollUntilVisible:
+    element:
+      text: "Leitura da manhã"
+    direction: DOWN
+- assertVisible: "Leitura da manhã"
+- takeScreenshot: "b07-meu-dia-android"
+- scrollUntilVisible:
+    element:
+      text: "Manhã"
+    direction: DOWN
+- scrollUntilVisible:
+    element:
+      text: "Leitura da manhã · Em destaque acima"
+    direction: DOWN
+- assertVisible: "Leitura da manhã · Em destaque acima"
+- scrollUntilVisible:
+    element:
+      text: "Organizar mochila"
+    direction: DOWN
+- assertVisible: "Organizar mochila"
+- assertNotVisible: "Rotina do irmão"
+- scrollUntilVisible:
+    element:
+      text: "Noite"
+    direction: DOWN
+- openLink: "fiap-hackathon-2027://adulto/semana"
+- extendedWaitUntil:
+    visible: "Você só pode acessar seu perfil."
+    timeout: 20000
+- tapOn: "Entendi"
+- scrollUntilVisible:
+    element:
+      text: "Sair do meu perfil"
+    direction: DOWN
+    timeout: 20000
+- tapOn: "Sair do meu perfil"
+- extendedWaitUntil:
+    visible: "Vamos começar?"
+    timeout: 20000
+- scrollUntilVisible:
+    element:
+      text: "Voltar ao início"
+    direction: DOWN
+- tapOn: "Voltar ao início"
+- scrollUntilVisible:
+    element:
+      text: "Área dos responsáveis"
+    direction: DOWN
+- tapOn: "Área dos responsáveis"
+- extendedWaitUntil:
+    visible: "Bem-vindo de volta"
+    timeout: 20000
+- scrollUntilVisible:
+    element:
+      id: guardian-email
+    direction: DOWN
+- tapOn:
+    id: guardian-email
+- inputText: "${B04_EMAIL}"
+- hideKeyboard
+- scrollUntilVisible:
+    element:
+      id: guardian-password
+    direction: DOWN
+- tapOn:
+    id: guardian-password
+- inputText: "${B04_PASSWORD}"
+- hideKeyboard
+- scrollUntilVisible:
+    element:
+      text: "Entrar"
+    direction: DOWN
+- tapOn: "Entrar"
+- extendedWaitUntil:
+    visible: "Família Android"
+    timeout: 25000
+- scrollUntilVisible:
+    element:
+      text: "Painel semanal"
+    direction: DOWN
+- tapOn: "Painel semanal"
+- extendedWaitUntil:
+    visible: "Painel semanal"
+    timeout: 20000
+- tapOn: "Criança Android A"
+- extendedWaitUntil:
+    visible: "Semana de Criança Android A"
+    timeout: 20000
+- scrollUntilVisible:
+    element:
+      text: "Pendentes"
+    direction: DOWN
+- assertVisible: "Pendentes"
+- takeScreenshot: "b07-semana-android"
+- scrollUntilVisible:
+    element:
+      text: "Leitura da manhã"
+    direction: DOWN
+    timeout: 20000
+- assertVisible: "Leitura da manhã"
+- scrollUntilVisible:
+    element:
+      text: "Organizar mochila"
+    direction: DOWN
+- scrollUntilVisible:
+    element:
+      text: "Criança Android B"
+    direction: UP
+    timeout: 20000
+- tapOn: "Criança Android B"
+- extendedWaitUntil:
+    visible: "Semana de Criança Android B"
+    timeout: 20000
+- scrollUntilVisible:
+    element:
+      text: "Rotina do irmão"
+    direction: DOWN
+    timeout: 20000
+- assertVisible: "Rotina do irmão"
+- assertNotVisible: "Leitura da manhã"

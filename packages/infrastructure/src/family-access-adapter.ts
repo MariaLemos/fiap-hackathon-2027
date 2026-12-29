@@ -1,11 +1,12 @@
 import { createClient } from '@supabase/supabase-js';
-import type { TaskDefinitionPort, AccessContext, AccessError, ChildSummary, DeviceSummary, FamilyAccessPort, FamilySummary, GuardianSummary, PairingCode, Result, GuardianInvitePort, GuardianInvitation, GuardianCoordination } from '@hackathon/core';
+import type { RoutineReadPort, TaskDefinitionPort, AccessContext, AccessError, ChildSummary, DeviceSummary, FamilyAccessPort, FamilySummary, GuardianSummary, PairingCode, Result, GuardianInvitePort, GuardianInvitation, GuardianCoordination } from '@hackathon/core';
 import { resolveSupabaseConfig } from './supabase-config';
+import { createRoutineRpcPort, type RoutineRpcArguments } from './routine-read-adapter';
 import { createTaskRpcPort, type TaskRpcArguments } from './task-definition-adapter';
 
 // Declare the precise RPC surface consumed by this adapter. Returns remain unknown
 // until the runtime DTO decoder confirms the wire envelope.
-type AccessRpcArguments = TaskRpcArguments & {
+type AccessRpcArguments = TaskRpcArguments & RoutineRpcArguments & {
   access_context: Record<string, never>;
   list_guardian_invites: {p_family_id:string};
   revoke_guardian_invitation: {p_family_id:string;p_invitation_id:string};
@@ -70,13 +71,13 @@ function decode<T>(value: unknown, valid: (o: unknown) => o is T): Result<T> {
   return failure();
 }
 
-function unavailablePort(): FamilyAccessPort & GuardianInvitePort & TaskDefinitionPort {
+function unavailablePort(): FamilyAccessPort & GuardianInvitePort & TaskDefinitionPort & RoutineReadPort {
   const unavailable = async () => failure<never>();
   return { signUpGuardian: unavailable, loginGuardian: unavailable, signOut: unavailable, getContext: unavailable,
     createFamily: unavailable, createChild: unavailable, generatePairingCode: unavailable, pairChildDevice: unavailable,
     listChildDevices: unavailable, revokeProfileAccess: unavailable, revokePairingCode: unavailable,
     listGuardianInvites: unavailable, issueGuardianInvite: unavailable, resendGuardianInvite: unavailable, revokeGuardianInvite: unavailable,
-    revokeGuardianMembership: unavailable, acceptGuardianInvite: unavailable, subscribeIdentityChange: () => () => undefined, ...createTaskRpcPort(unavailable) };
+    revokeGuardianMembership: unavailable, acceptGuardianInvite: unavailable, subscribeIdentityChange: () => () => undefined, ...createTaskRpcPort(unavailable),...createRoutineRpcPort(unavailable) };
 }
 
 /** Create exactly one instance per platform/session composition. Storage is explicitly injected.
@@ -85,7 +86,7 @@ function unavailablePort(): FamilyAccessPort & GuardianInvitePort & TaskDefiniti
  * storageKey names both storage and BroadcastChannel. Native uses the stable key.
  */
 export function createFamilyAccessPort(url: string | undefined, publicKey: string | undefined,
-  storage?: AuthSessionStorage, sessionScope?: string): FamilyAccessPort & GuardianInvitePort & TaskDefinitionPort {
+  storage?: AuthSessionStorage, sessionScope?: string): FamilyAccessPort & GuardianInvitePort & TaskDefinitionPort & RoutineReadPort {
   const config = resolveSupabaseConfig(url, publicKey);
   if (!config.ok || (sessionScope !== undefined && !id(sessionScope))) return unavailablePort();
   const endpoint = new URL(config.config.url);
@@ -227,6 +228,7 @@ export function createFamilyAccessPort(url: string | undefined, publicKey: strin
     // TaskRpcArguments is an exact subset of the combined SDK RPC map; the
     // indexed access through an intersection is not inferred by TypeScript.
     ...createTaskRpcPort((name,args,valid) => read(()=>rpc(name,args as AccessRpcArguments[typeof name],valid))),
+    ...createRoutineRpcPort((name,args,valid)=>read(()=>rpc(name,args as AccessRpcArguments[typeof name],valid))),
     listGuardianInvites: input=>id(input.familyId)?read(()=>rpc('list_guardian_invites',{p_family_id:input.familyId},coordination)):Promise.resolve(failure('validation_error')),
     issueGuardianInvite: input=>id(input.familyId)&&text(input.email)&&input.email.trim().length<=254?read(()=>sendInvite({action:'issue',familyId:input.familyId,email:input.email.trim()})):Promise.resolve(failure('validation_error')),
     resendGuardianInvite: input=>id(input.familyId)&&id(input.invitationId)?read(()=>sendInvite({action:'resend',familyId:input.familyId,invitationId:input.invitationId})):Promise.resolve(failure('validation_error')),
