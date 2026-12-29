@@ -27,10 +27,9 @@ export function validOccurrenceSummary(o:unknown):o is OccurrenceSummary{
  oneOf(o.category,taskCategories)&&oneOf(o.iconKey,taskIcons)&&oneOf(o.status,occurrenceStatuses)&&
  ((o.scheduledTime===null&&oneOf(o.dayPeriod,taskPeriods))||(time(o.scheduledTime)&&o.dayPeriod===null));
 }
-const timezone=(o:unknown):o is string=>{
- if(typeof o!=='string'||o.length>100)return false;
- try{new Intl.DateTimeFormat('en',{timeZone:o});return true;}catch{return false;}
-};
+// Server validates against PostgreSQL timezone names and supplies local dates.
+// Device ICU may not know the same names; this decoder checks only the wire shape.
+const timezone=(o:unknown):o is string=>typeof o==='string'&&o.length>0&&o.length<=64&&!/[\s\u0000-\u001f\u007f-\u009f]/u.test(o);
 function validEnvelope(o:unknown):o is ChildDay{
  return object(o)&&validLocalDate(o.localDate)&&timezone(o.timezone)&&Array.isArray(o.occurrences)&&o.occurrences.every(validOccurrenceSummary)&&
  new Set(o.occurrences.map(v=>v.id)).size===o.occurrences.length;

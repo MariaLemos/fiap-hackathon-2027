@@ -1,9 +1,9 @@
 const fs=require('node:fs'),path=require('node:path'),vm=require('node:vm');
 const ts=require('node:module').createRequire(path.join(__dirname,'../apps/web/package.json'))('typescript');
-function load(relative,imports={}){
+function load(relative,imports={},intl=Intl){
  const source=fs.readFileSync(path.join(__dirname,'..',relative),'utf8');
  const js=ts.transpileModule(source,{compilerOptions:{module:ts.ModuleKind.CommonJS,target:ts.ScriptTarget.ES2022}});
- const exports={};vm.runInNewContext(js.outputText,{exports,require:n=>{if(!(n in imports))throw Error(n);return imports[n];},Date,Set,Intl});
+ const exports={};vm.runInNewContext(js.outputText,{exports,require:n=>{if(!(n in imports))throw Error(n);return imports[n];},Date,Set,Intl:intl});
  return exports;
 }
 const core=load('packages/core/src/application/routine-read.ts',{'./task-definition':load('packages/core/src/application/task-definition.ts')});
@@ -40,4 +40,17 @@ test('read-only adapter sends no child identity to my day; rejects non-Monday be
  expect(call).not.toHaveBeenCalled();
  expect((await port.getMyDay()).ok).toBe(true);expect(call.mock.calls[0][0]).toBe('get_my_day');expect(call.mock.calls[0][1]).toEqual({});
  expect((await port.getChildWeek({familyId,childId})).ok).toBe(true);expect(call.mock.calls[1][1]).toEqual({p_family_id:familyId,p_child_id:childId,p_week_start:null});
+});
+
+test('server timezone is opaque metadata, independent of device ICU availability',()=>{
+ const unsupported={DateTimeFormat:jest.fn(()=>{throw new RangeError('unsupported timezone');})};
+ const isolated=load('packages/core/src/application/routine-read.ts',{'./task-definition':load('packages/core/src/application/task-definition.ts')},unsupported);
+ expect(isolated.validChildDay({...day,timezone:'Factory'})).toBe(true);
+ expect(isolated.validChildWeek({...week,timezone:'Factory'})).toBe(true);
+ expect(unsupported.DateTimeFormat).not.toHaveBeenCalled();
+ for(const timezone of [null,42,'',' ','UTC ','UTC\n','America/\tSao_Paulo','UTC\u0000','UTC\u007f','UTC\u0085','a'.repeat(65)]){
+  expect(isolated.validChildDay({...day,timezone})).toBe(false);
+  expect(isolated.validChildWeek({...week,timezone})).toBe(false);
+ }
+ expect(isolated.validChildWeek({...week,timezone:'Factory',weekEnd:'2027-01-04'})).toBe(false);
 });

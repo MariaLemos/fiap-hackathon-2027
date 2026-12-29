@@ -27,11 +27,33 @@ describe('B07 componentes universais com estados sintéticos explícitos',()=>{
  it('contagens e sete datas locais sem penalização por cancelamento',()=>{
   cy.viewport(320,640);
   mount(<UIProvider><main><ScreenFrame logo={<BrandText>Fixture CresceDia</BrandText>}><WeekContent week={week}/></ScreenFrame></main></UIProvider>);
+  // Match the Next app body reset, which is not loaded by the CT fixture.
+  cy.get("body").invoke("css","margin","0");
   cy.get('[data-testid="routine-count-completed"]').within(()=>{cy.contains(/^1$/).should('exist');cy.contains(/^Concluídas$/).should('exist');});
   cy.get('[data-testid="routine-count-pending"]').within(()=>{cy.contains(/^1$/).should('exist');cy.contains(/^Pendentes$/).should('exist');});
   cy.get('[data-testid="routine-count-awaiting"]').within(()=>{cy.contains(/^1$/).should('exist');cy.contains(/^Aguardando confirmação$/).should('exist');});
+  // Measure rendered boxes, not just CSS: the compact row must fit two readable
+  // cards, and the third card must wrap across the whole available width.
+  cy.get('[data-testid^="routine-count-"]').should(cards=>{
+   expect(cards).to.have.length(3);
+   const [a,b,c]=Array.from(cards,card=>card.getBoundingClientRect());
+   for(const card of Array.from(cards)){
+    expect(card.getBoundingClientRect().width).to.be.at.least(128);
+    expect(card.scrollWidth).to.be.at.most(card.clientWidth+1);
+   }
+   expect(Math.abs(a.top-b.top)).to.be.at.most(1);
+   expect(c.top).to.be.at.least(Math.max(a.bottom,b.bottom)-1);
+   expect(Math.abs(c.left-a.left)).to.be.at.most(1);
+   expect(Math.abs(c.right-b.right)).to.be.at.most(1);
+  });
   cy.contains('Segunda, 28/12/2026').should('exist');cy.contains('Domingo, 03/01/2027').should('exist');cy.contains('Exemplo cancelado').should('not.exist');
   cy.get('body').then(body=>expect(body[0].scrollWidth).to.be.at.most(320));
   cy.injectAxe();cy.checkA11y('main');
+  cy.viewport(1280,900);
+  cy.get('[data-testid^="routine-count-"]').should(cards=>{
+   const [a,b,c]=Array.from(cards,card=>card.getBoundingClientRect());
+   expect(Math.abs(a.top-b.top)).to.be.at.most(1);
+   expect(Math.abs(a.top-c.top)).to.be.at.most(1);
+  });
  });
 });
