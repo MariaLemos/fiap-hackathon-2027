@@ -6,7 +6,54 @@ from pathlib import Path
 
 FORMAT = "CMS AuthEnvelopedData AES-256-GCM RSA-3072 OAEP-SHA256/MGF1-SHA256"
 URL = "https://zoaxysnhxpksiwcyrpco.supabase.co"
-VERIFIER = runpy.run_path(str(Path(__file__).with_name("verify-android-demo-private.py")))
+VERIFIER = None
+ZIP_CODES = frozenset(("ZIP_ENCRYPTED", "ZIP_UNSUPPORTED", "ZIP_DECOMPRESSION", "ZIP_CRC", "ZIP_INVALID"))
+
+
+class RecipientFailure(ValueError):
+    pass
+
+
+class PrivateParser(argparse.ArgumentParser):
+    def error(self, message):
+        raise RecipientFailure("INPUT_INVALID")
+
+
+def load_verifier():
+    # Trusted sibling source may be missing or unreadable. Keep initialization
+    # in the guarded CLI and never leak installation paths or traceback text.
+    try:
+        verifier = runpy.run_path(str(Path(__file__).with_name("verify-android-demo-private.py")))
+        failure = verifier.get("VerificationFailure")
+        if not isinstance(failure, type) or not issubclass(failure, ValueError):
+            raise RecipientFailure("VERIFIER_UNAVAILABLE")
+        for name in ("open_apk_zip", "verify_archive_integrity", "verify_signature", "verify_manifest", "verify_zip"):
+            if not callable(verifier.get(name)):
+                raise RecipientFailure("VERIFIER_UNAVAILABLE")
+        return verifier
+    except (OSError, ImportError, SyntaxError, RuntimeError, ValueError):
+        raise RecipientFailure("VERIFIER_UNAVAILABLE") from None
+
+
+def safe_diagnostic(exc):
+    if isinstance(exc, RecipientFailure):
+        code = str(exc)
+        if code in ("VERIFIER_UNAVAILABLE", "INPUT_INVALID"):
+            return code
+    if isinstance(exc, zipfile.BadZipFile):
+        return "ZIP_INVALID"
+    if VERIFIER is not None and isinstance(exc, VERIFIER["VerificationFailure"]):
+        code = str(exc)
+        if code in ZIP_CODES:
+            return code
+    return None
+
+
+def report_failure(exc):
+    code = safe_diagnostic(exc)
+    detail = " code=" + code + ";" if code is not None else ""
+    print("Private decryption or verification failed;" + detail + " do not transfer output.", file=sys.stderr)
+
 def require(ok, msg):
     if not ok:
         raise ValueError(msg)
@@ -185,13 +232,31 @@ def self_test():
         require(str(exc)=="ZIP_ENCRYPTED" and sentinel not in str(exc),"Unexpected recipient diagnostic")
     else:
         raise AssertionError("Encrypted APK fixture accepted")
+    require(safe_diagnostic(VERIFIER["VerificationFailure"]("ZIP_ENCRYPTED"))=="ZIP_ENCRYPTED","ZIP diagnostic dropped")
+    require(safe_diagnostic(VERIFIER["VerificationFailure"]("synthetic-private-data")) is None,"Untrusted category leaked")
+    require(safe_diagnostic(ValueError("ZIP_ENCRYPTED")) is None,"Untrusted exception accepted as category")
+    require(safe_diagnostic(RecipientFailure("synthetic-private-data")) is None,"Untrusted recipient detail leaked")
+    with tempfile.TemporaryDirectory(prefix="synthetic-private-path-") as tmp:
+        lonely = Path(tmp) / "synthetic-private-recipient.py"
+        shutil.copyfile(__file__, lonely)
+        child = subprocess.run([sys.executable, str(lonely), "--self-test"], capture_output=True, text=True)
+        require(child.returncode==1 and child.stdout=="" and child.stderr==
+                "Private decryption or verification failed; code=VERIFIER_UNAVAILABLE; do not transfer output.\n",
+                "Missing verifier CLI diagnostic leaked")
+        child = subprocess.run([sys.executable, __file__, "--synthetic-private-argument"], capture_output=True, text=True)
+        require(child.returncode==1 and child.stdout=="" and child.stderr==
+                "Private decryption or verification failed; code=INPUT_INVALID; do not transfer output.\n",
+                "Invalid argument CLI diagnostic leaked")
+    print("Recipient CLI: missing verifier and invalid argument rejected without paths or argument text.")
     print("APK structure: one synthetic fixture accepted; five negative fixtures rejected. No real APK or signature verification claimed.")
 
 def main():
+    global VERIFIER
+    VERIFIER = load_verifier()
     if sys.argv[1:]==["--self-test"]:
         self_test()
         return
-    p=argparse.ArgumentParser()
+    p=PrivateParser()
     p.add_argument("--cms",required=True,type=Path)
     p.add_argument("--receipt",required=True,type=Path)
     p.add_argument("--cert",required=True,type=Path)
@@ -207,9 +272,10 @@ def main():
     require(re.fullmatch("[a-f0-9]{40}",a.sha) and re.fullmatch("[1-9][0-9]*",a.foundation_run_id), "Invalid expected build identity")
     require(not a.out.exists() and a.out.parent.is_dir(), "Use a new private output directory")
     require(all(x.is_file() and os.access(x,os.X_OK) for x in (a.apksigner,a.apkanalyzer)),"Independent APK tools unavailable")
-    require(subprocess.check_output(["git","-C",str(a.source_root),"rev-parse","HEAD"],text=True).strip()==a.sha,"Font source checkout differs from approved SHA")
+    require(subprocess.check_output(["git","-C",str(a.source_root),"rev-parse","HEAD"],text=True,stderr=subprocess.DEVNULL).strip()==a.sha,"Font source checkout differs from approved SHA")
     require(a.receipt.stat().st_size < 65536, "Oversized receipt")
     r=json.loads(a.receipt.read_text(encoding="utf-8"))
+    require(isinstance(r, dict), "Invalid receipt object")
     require(r.get("format")==FORMAT and r.get("sha")==a.sha and r.get("abi")==a.abi and r.get("foundationRunId")==a.foundation_run_id, "Receipt identity mismatch")
     require(r.get("ciphertextBytes")==a.cms.stat().st_size and r.get("ciphertextSha256")==digest(a.cms), "Ciphertext digest or size mismatch")
     require(0<a.cms.stat().st_size < 520*1024*1024, "Invalid ciphertext size")
@@ -233,6 +299,7 @@ def main():
                 with t.extractfile(n) as src, dest.open("xb") as dst:
                     shutil.copyfileobj(src,dst)
         e=json.loads(evidence.read_text(encoding="utf-8"))
+        require(isinstance(e, dict), "Invalid evidence object")
         evidence_valid(e,a.sha,a.abi,apk)
         independently_verify_apk(apk,e,a)
         a.out.mkdir(mode=0o700)
@@ -242,6 +309,11 @@ def main():
 if __name__=="__main__":
     try:
         main()
-    except (ValueError, TypeError, KeyError, OSError, tarfile.TarError, zipfile.BadZipFile, ET.ParseError, subprocess.CalledProcessError):
-        print("Private decryption or verification failed; do not transfer output.",file=sys.stderr)
+    except (ValueError, TypeError, KeyError, OSError, tarfile.TarError, zipfile.BadZipFile, ET.ParseError, subprocess.CalledProcessError, EOFError, OverflowError, RecursionError) as exc:
+        report_failure(exc)
+        sys.exit(1)
+    except Exception:
+        # At the CLI boundary only: unexpected internal errors must still fail
+        # loudly and closed, but no raw traceback/paths from private artifacts.
+        print("Private decryption or verification failed; code=INTERNAL_ERROR; do not transfer output.",file=sys.stderr)
         sys.exit(1)
