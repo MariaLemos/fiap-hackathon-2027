@@ -6,6 +6,7 @@ from pathlib import Path
 
 FORMAT = "CMS AuthEnvelopedData AES-256-GCM RSA-3072 OAEP-SHA256/MGF1-SHA256"
 URL = "https://zoaxysnhxpksiwcyrpco.supabase.co"
+VERIFIER = runpy.run_path(str(Path(__file__).with_name("verify-android-demo-private.py")))
 def require(ok, msg):
     if not ok:
         raise ValueError(msg)
@@ -97,20 +98,20 @@ def verify_cms(data):
     require(ciphertext[2]>ciphertext[1],"Empty ciphertext")
 
 def basic_apk(z, abi):
+    VERIFIER["verify_archive_integrity"](z)
     names=z.namelist()
     require(len(names)==len(set(names)),"Duplicate APK entry")
     require({"AndroidManifest.xml","classes.dex","assets/index.android.bundle"}<=set(names),"APK is missing required files")
     require(z.read("AndroidManifest.xml")[:4]==bytes.fromhex("03000800"),"Not binary Android manifest")
     actual={n.split("/")[1] for n in names if n.startswith("lib/") and n.endswith(".so") and len(n.split("/"))==3}
     require(actual=={abi},"Actual native ABI differs")
-    require(z.testzip() is None,"APK ZIP CRC failure")
 
 def independently_verify_apk(apk,e,a):
-    with zipfile.ZipFile(apk) as z:
+    with VERIFIER["open_apk_zip"](apk) as z:
         basic_apk(z,a.abi)
     sig=subprocess.check_output([str(a.apksigner),"verify","--verbose","--print-certs",str(apk)],stderr=subprocess.DEVNULL,text=True)
     manifest=subprocess.check_output([str(a.apkanalyzer),"manifest","print",str(apk)],stderr=subprocess.DEVNULL,text=True)
-    verifier=runpy.run_path(str(Path(__file__).with_name("verify-android-demo-private.py")))
+    verifier=VERIFIER
     signature=verifier["verify_signature"](sig,checked_by_apksigner=True)
     require(signature==e.get("certificateSha256"),"Actual APK signer differs from evidence")
     parsed=verifier["verify_manifest"](manifest)
@@ -118,7 +119,7 @@ def independently_verify_apk(apk,e,a):
     public_key=os.environ.get("EXPO_PUBLIC_SUPABASE_PUBLISHABLE_KEY","")
     require(re.fullmatch(r"sb_publishable_[A-Za-z0-9_-]+",public_key) is not None,"Expected public key unavailable")
     fonts=a.source_root/"packages/ui/assets/fonts"
-    with zipfile.ZipFile(apk) as z:
+    with VERIFIER["open_apk_zip"](apk) as z:
         actual=verifier["verify_zip"](z,lambda f:(fonts/f).read_bytes(),[a.abi],public_key.encode("ascii"))
     require(all(actual[k]==e.get(k) for k in actual),"Actual APK contents differ from evidence")
     require(e.get("package")==parsed["package"],"Actual APK package mismatch")
@@ -168,7 +169,23 @@ def self_test():
         with zipfile.ZipFile(io.BytesIO(b"not an apk")) as z: basic_apk(z,"arm64-v8a")
     except zipfile.BadZipFile: pass
     else: raise AssertionError("Non-ZIP accepted")
-    print("APK structure: one synthetic fixture accepted; four negative fixtures rejected. No real APK or signature verification claimed.")
+    sentinel = "synthetic-private-archive-entry"
+    with archive({**entries, sentinel:b"synthetic"}) as z:
+        raw = bytearray(z.fp.getvalue())
+        entry = z.getinfo(sentinel)
+        central = raw.index(b"PK\x01\x02", entry.header_offset)
+        while raw[central+46:central+46+len(sentinel)] != sentinel.encode():
+            central = raw.index(b"PK\x01\x02", central+4)
+        raw[entry.header_offset+6] |= 1
+        raw[central+8] |= 1
+    try:
+        with VERIFIER["open_apk_zip"](io.BytesIO(raw)) as z:
+            basic_apk(z,"arm64-v8a")
+    except ValueError as exc:
+        require(str(exc)=="ZIP_ENCRYPTED" and sentinel not in str(exc),"Unexpected recipient diagnostic")
+    else:
+        raise AssertionError("Encrypted APK fixture accepted")
+    print("APK structure: one synthetic fixture accepted; five negative fixtures rejected. No real APK or signature verification claimed.")
 
 def main():
     if sys.argv[1:]==["--self-test"]:

@@ -8,6 +8,10 @@ import os
 from pathlib import Path
 import re
 import sys
+import struct
+import subprocess
+import tempfile
+import zlib
 import xml.etree.ElementTree as ET
 import zipfile
 
@@ -53,6 +57,7 @@ def diagnostic_code(exc):
         "INPUT_SHA",
         "INPUT_DEMO_PUBLIC_KEY",
         "MANIFEST_TARGET_SDK", "ZIP_CRC", "FONT_MISSING",
+        "ZIP_ENCRYPTED", "ZIP_UNSUPPORTED", "ZIP_DECOMPRESSION",
         "FONT_SOURCE_UNAVAILABLE", "BUNDLE_URL", "BUNDLE_PUBLIC_KEY",
     }
     if isinstance(exc, VerificationFailure) and str(exc) in allowed:
@@ -66,6 +71,31 @@ def diagnostic_code(exc):
     if isinstance(exc, OSError):
         return "LOCAL_IO"
     return "VERIFIER_INVALID_INPUT"
+
+
+def open_apk_zip(source):
+    # zipfile can raise format-dependent exceptions before an archive exists.
+    try:
+        return zipfile.ZipFile(source)
+    except (NotImplementedError, struct.error):
+        raise VerificationFailure("ZIP_UNSUPPORTED") from None
+
+
+def verify_archive_integrity(z):
+    # APKs contain STORED and DEFLATED entries, never password-encrypted members.
+    # Reject unsupported data before testzip opens any member.
+    for entry in z.infolist():
+        require(not (entry.flag_bits & (1 | 64)), "ZIP_ENCRYPTED")
+        require(not (entry.flag_bits & 32), "ZIP_UNSUPPORTED")
+        require(entry.compress_type in (zipfile.ZIP_STORED, zipfile.ZIP_DEFLATED), "ZIP_UNSUPPORTED")
+    try:
+        bad_entry = z.testzip()
+    except (zlib.error, EOFError, struct.error):
+        raise VerificationFailure("ZIP_DECOMPRESSION") from None
+    except (NotImplementedError, RuntimeError):
+        # Scope limited to zipfile's traversal, not the verification code.
+        raise VerificationFailure("ZIP_UNSUPPORTED") from None
+    require(bad_entry is None, "ZIP_CRC")
 
 
 def verify_manifest(data):
@@ -173,6 +203,54 @@ def self_test():
     require(diagnostic_code(VerificationFailure("sensitive-input")) == "VERIFIER_INVALID_INPUT", "Untrusted diagnostic leaked")
     require(diagnostic_code(KeyError("sensitive-input")) == "ZIP_ENTRY_MISSING", "Untrusted filename leaked")
     require(diagnostic_code(OSError("sensitive-input")) == "LOCAL_IO", "Untrusted IO text leaked")
+    # Use the program's actual CLI path for format errors, including untrusted
+    # names and paths; no test fixture is an installed or executable APK.
+    sentinel = "synthetic-private-archive-entry"
+    mem = io.BytesIO()
+    with zipfile.ZipFile(mem, "w") as z:
+        z.writestr(sentinel, b"synthetic-content")
+    base = mem.getvalue()
+    central = base.index(b"PK\x01\x02")
+    data_start = 30 + len(sentinel)
+    def mutate(offsets):
+        out = bytearray(base)
+        for offset, value in offsets:
+            out[offset] = value
+        return bytes(out)
+    cases = [
+        (base, None),
+        (mutate([(6, 1), (central + 8, 1)]), "ZIP_ENCRYPTED"),
+        (mutate([(6, 64), (central + 8, 64)]), "ZIP_ENCRYPTED"),
+        (mutate([(6, 32), (central + 8, 32)]), "ZIP_UNSUPPORTED"),
+        (mutate([(8, 99), (central + 10, 99)]), "ZIP_UNSUPPORTED"),
+        (mutate([(central + 6, 255)]), "ZIP_UNSUPPORTED"),
+        (mutate([(data_start, 0)]), "ZIP_CRC"),
+        (b"not-a-zip", "ZIP_INVALID"),
+    ]
+    compressed = io.BytesIO()
+    with zipfile.ZipFile(compressed, "w", compression=zipfile.ZIP_DEFLATED) as z:
+        z.writestr(sentinel, b"A" * 100)
+    bad_deflate = bytearray(compressed.getvalue())
+    bad_deflate[data_start] = 7  # invalid DEFLATE block type 3
+    cases.append((bytes(bad_deflate), "ZIP_DECOMPRESSION"))
+    with tempfile.TemporaryDirectory(prefix="synthetic-private-path-") as tmp:
+        tmp = Path(tmp)
+        mf, sig, pkg, out = (tmp / n for n in ("manifest", "signature", "synthetic-private.apk", "output"))
+        mf.write_text(manifest)
+        sig.write_text(signature)
+        for raw, expected in cases:
+            pkg.write_bytes(raw)
+            if expected is None:
+                with open_apk_zip(pkg) as z:
+                    verify_archive_integrity(z)
+                continue
+            result = subprocess.run([sys.executable, __file__, "--apk", str(pkg), "--manifest", str(mf),
+                "--signature", str(sig), "--root", str(tmp), "--sha", "a"*40, "--abis", "arm64-v8a",
+                "--output", str(out)], env={"EXPO_PUBLIC_SUPABASE_PUBLISHABLE_KEY":"sb_publishable_synthetic"},
+                text=True, capture_output=True)
+            require(result.returncode == 1 and result.stdout == "" and result.stderr == "APK verification failed; code=" + expected + "\n", "CLI ZIP diagnostic mismatch")
+            require(not out.exists(), "Rejected input emitted evidence")
+    print("ZIP format guards: 1 positive and 8 CLI negatives passed without filename/path leakage.")
     print(f"Offline verifier: 3 positive groups, {len(negatives)} negative fixtures passed; no real APK was tested.")
 
 
@@ -192,8 +270,8 @@ def main():
     apk = Path(a.apk)
     fonts = Path(a.root, "packages/ui/assets/fonts")
     evidence = verify_manifest(Path(a.manifest).read_text(encoding="utf-8"))
-    with zipfile.ZipFile(apk) as z:
-        require(z.testzip() is None, "ZIP_CRC")
+    with open_apk_zip(apk) as z:
+        verify_archive_integrity(z)
         evidence.update(verify_zip(z, lambda f: (fonts / f).read_bytes(), a.abis.split(","), public_key.encode("ascii")))
     evidence.update({
         "sha": a.sha,
