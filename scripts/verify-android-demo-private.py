@@ -57,7 +57,7 @@ def diagnostic_code(exc):
         "INPUT_SHA",
         "INPUT_DEMO_PUBLIC_KEY",
         "MANIFEST_TARGET_SDK", "ZIP_CRC", "FONT_MISSING",
-        "ZIP_ENCRYPTED", "ZIP_UNSUPPORTED", "ZIP_DECOMPRESSION", "ZIP_INVALID",
+        "ZIP_ENCRYPTED", "ZIP_UNSUPPORTED", "ZIP_DECOMPRESSION", "ZIP_INVALID", "ZIP_EXPANSION_LIMIT",
         "FONT_SOURCE_UNAVAILABLE", "BUNDLE_URL", "BUNDLE_PUBLIC_KEY",
     }
     if isinstance(exc, VerificationFailure) and str(exc) in allowed:
@@ -82,9 +82,24 @@ def open_apk_zip(source):
 
 
 ZIP_CHUNK = 1024 * 1024
+# Academic demo transport permits <512 MiB compressed. Independent expansion
+# budget leaves generous headroom over the expected single-ABI app while
+# preventing an untrusted declared size from authorizing arbitrary work.
+MAX_ZIP_ENTRY = 512 * 1024 * 1024
+MAX_ZIP_TOTAL = 2 * 1024 * 1024 * 1024
 
 
-def verify_member_data(z, entry):
+def expansion_entries(z, entry_limit=MAX_ZIP_ENTRY, total_limit=MAX_ZIP_TOTAL):
+    entries = z.infolist()
+    total = 0
+    for entry in entries:
+        require(0 <= entry.file_size <= entry_limit, "ZIP_EXPANSION_LIMIT")
+        total += entry.file_size
+        require(total <= total_limit, "ZIP_EXPANSION_LIMIT")
+    return entries
+
+
+def verify_member_data(z, entry, entry_limit, remaining_budget):
     # zipfile already resolves ZIP64 central metadata/offsets and validates
     # local filename, header, and overlapping entries on open. Do not parse
     # central directory, extras, or optional data descriptors again.
@@ -106,6 +121,7 @@ def verify_member_data(z, entry):
     def account(data):
         nonlocal total, crc
         total += len(data)
+        require(total <= entry_limit and total <= remaining_budget, "ZIP_EXPANSION_LIMIT")
         require(total <= entry.file_size, "ZIP_DECOMPRESSION")
         crc = zlib.crc32(data, crc)
 
@@ -134,18 +150,21 @@ def verify_member_data(z, entry):
             account(out)
         require(decoder.eof and not decoder.unused_data and not decoder.unconsumed_tail, "ZIP_DECOMPRESSION")
     require(total == entry.file_size and crc == entry.CRC, "ZIP_CRC")
+    return total
 
 
-def verify_archive_integrity(z):
+def verify_archive_integrity(z, entry_limit=MAX_ZIP_ENTRY, total_limit=MAX_ZIP_TOTAL):
     # APKs contain STORED and DEFLATED entries, never password-encrypted members.
     # zipfile.testzip alone can accept local-only encrypted flags and incomplete
     # DEFLATE streams with matching length/CRC. Stream raw payload exactly once.
-    for entry in z.infolist():
+    entries = expansion_entries(z, entry_limit, total_limit)
+    remaining_budget = total_limit
+    for entry in entries:
         require(not (entry.flag_bits & (1 | 64)), "ZIP_ENCRYPTED")
         require(not (entry.flag_bits & 32), "ZIP_UNSUPPORTED")
         require(entry.compress_type in (zipfile.ZIP_STORED, zipfile.ZIP_DEFLATED), "ZIP_UNSUPPORTED")
         try:
-            verify_member_data(z, entry)
+            remaining_budget -= verify_member_data(z, entry, entry_limit, remaining_budget)
         except (zlib.error, EOFError, struct.error):
             raise VerificationFailure("ZIP_DECOMPRESSION") from None
         except (NotImplementedError, RuntimeError):
@@ -168,7 +187,28 @@ def verify_manifest(data):
     return {"package": PACKAGE, "minSdk": int(uses_sdk.get(NS + "minSdkVersion")), "targetSdk": 36, "versionName": m.get(NS + "versionName"), "versionCode": m.get(NS + "versionCode")}
 
 
+def verify_bundle(z, public_key, chunk_size=ZIP_CHUNK):
+    # Hash the whole bytecode while matching literals even across chunk boundaries.
+    patterns = (PROJECT_URL, public_key, b"@xml/crescedia_smoke_network")
+    found = [False] * len(patterns)
+    overlap = max(map(len, patterns)) - 1
+    tail = b""
+    digest = hashlib.sha256()
+    with z.open("assets/index.android.bundle") as stream:
+        while chunk := stream.read(chunk_size):
+            digest.update(chunk)
+            window = tail + chunk
+            for i, pattern in enumerate(patterns):
+                found[i] = found[i] or pattern in window
+            tail = window[-overlap:] if overlap else b""
+    require(found[0], "BUNDLE_URL")
+    require(found[1], "BUNDLE_PUBLIC_KEY")
+    require(not found[2], "BUNDLE_SMOKE_CONFIG")
+    return digest.hexdigest()
+
+
 def verify_zip(z, font_source, abis, public_key):
+    expansion_entries(z)
     names = z.namelist()
     require(len(names) == len(set(names)), "ZIP_DUPLICATE")
     require(not any("crescedia_smoke_network" in name for name in names), "ZIP_SMOKE_CONFIG")
@@ -178,25 +218,21 @@ def verify_zip(z, font_source, abis, public_key):
     for abi in abis:
         require(any(n.startswith(f"lib/{abi}/") and n.endswith(".so") and "reactnative" in n for n in names), "ABI_REACT_NATIVE")
     require("assets/index.android.bundle" in names, "BUNDLE_MISSING")
-    bundle = z.read("assets/index.android.bundle")
-    require(PROJECT_URL in bundle, "BUNDLE_URL")
-    require(public_key in bundle, "BUNDLE_PUBLIC_KEY")
-    # Local HTTP endpoint literals may be present in shared validator code; the approved
-    # exact injected project URL/key and signed manifest, not absence of generic literals,
-    # are the positive build evidence.
-    require(b"@xml/crescedia_smoke_network" not in bundle, "BUNDLE_SMOKE_CONFIG")
+    bundle_digest = verify_bundle(z, public_key)
     hashes = {}
     for font in FONTS:
         name = "assets/fonts/" + font
         require(name in names, "FONT_MISSING")
-        packaged = z.read(name)
         try:
             expected = font_source(font)
         except OSError:
             raise VerificationFailure("FONT_SOURCE_UNAVAILABLE") from None
+        require(z.getinfo(name).file_size == len(expected), "FONT_CONTENT")
+        with z.open(name) as stream:
+            packaged = stream.read(len(expected)+1)
         require(packaged == expected, "FONT_CONTENT")
         hashes[font] = hashlib.sha256(packaged).hexdigest()
-    return {"abis": sorted(actual), "embeddedBundleSha256": hashlib.sha256(bundle).hexdigest(), "fontSha256": hashes}
+    return {"abis": sorted(actual), "embeddedBundleSha256": bundle_digest, "fontSha256": hashes}
 
 
 def verify_signature(s, *, checked_by_apksigner):
@@ -227,6 +263,27 @@ def self_test():
         return zipfile.ZipFile(b)
     with make_zip() as z:
         require(verify_zip(z, fonts.__getitem__, ["arm64-v8a"], key)["abis"] == ["arm64-v8a"], "ZIP positive")
+    with make_zip() as z:
+        original = z.read("assets/index.android.bundle")
+        require(verify_bundle(z,key,chunk_size=7)==hashlib.sha256(original).hexdigest(),"Chunk boundary matching failed")
+    repeated = PROJECT_URL+b" "+key+b" "+PROJECT_URL+b" "+key
+    with make_zip({"assets/index.android.bundle": repeated}) as z:
+        require(verify_bundle(z,key,chunk_size=7)==hashlib.sha256(repeated).hexdigest(),"Repeated marker hash mismatch")
+    for blob,code in ((PROJECT_URL, "BUNDLE_PUBLIC_KEY"),(key,"BUNDLE_URL")):
+        with make_zip({"assets/index.android.bundle":blob}) as z:
+            try:
+                verify_bundle(z,key,chunk_size=7)
+            except VerificationFailure as exc:
+                require(str(exc)==code,"Missing marker diagnostic mismatch")
+            else:
+                raise AssertionError("Missing marker accepted")
+    with make_zip({"assets/index.android.bundle": PROJECT_URL+b" "+key+b" @xml/crescedia_smoke_network"}) as z:
+        try:
+            verify_bundle(z,key,chunk_size=7)
+        except VerificationFailure as exc:
+            require(str(exc)=="BUNDLE_SMOKE_CONFIG","Unexpected boundary diagnostic")
+        else:
+            raise AssertionError("Cross-chunk smoke marker accepted")
     def check_zip(overrides=None, remove=()):
         with make_zip(overrides, remove) as z:
             verify_zip(z, fonts.__getitem__, ["arm64-v8a"], key)
@@ -243,6 +300,7 @@ def self_test():
         lambda: check_zip({"assets/index.android.bundle": b"http://10.0.2.2:54321 " + key}),
         lambda: check_zip({"res/xml/crescedia_smoke_network.xml": b"x"}),
         lambda: check_zip({"assets/fonts/" + FONTS[0]: b"wrong"}),
+        lambda: check_zip({"assets/fonts/" + FONTS[0]: b"x"*len(fonts[FONTS[0]])}),
         lambda: check_zip(remove=("assets/index.android.bundle",)),
         lambda: check_zip(remove=("assets/fonts/" + FONTS[0],)),
         lambda: check_zip({"assets/index.android.bundle": PROJECT_URL + b" wrong"}),
@@ -253,6 +311,15 @@ def self_test():
         except (ValueError, KeyError):
             continue
         raise AssertionError("Negative fixture accepted")
+    def missing_font(name):
+        raise OSError("synthetic-private-font-path")
+    with make_zip() as z:
+        try:
+            verify_zip(z,missing_font,["arm64-v8a"],key)
+        except VerificationFailure as exc:
+            require(str(exc)=="FONT_SOURCE_UNAVAILABLE","Source font diagnostic mismatch")
+        else:
+            raise AssertionError("Unavailable source font accepted")
     require(diagnostic_code(VerificationFailure("BUNDLE_URL")) == "BUNDLE_URL", "Diagnostic code lost")
     require(diagnostic_code(VerificationFailure("sensitive-input")) == "VERIFIER_INVALID_INPUT", "Untrusted diagnostic leaked")
     require(diagnostic_code(KeyError("sensitive-input")) == "ZIP_ENTRY_MISSING", "Untrusted filename leaked")
@@ -324,6 +391,36 @@ def self_test():
     struct.pack_into("<I",wrong_size,cd+24,99)
     struct.pack_into("<I",wrong_size,cd+16,zlib.crc32(b"A"*99))
     cases.append((bytes(wrong_size),"ZIP_DECOMPRESSION"))
+    too_large = bytearray(compressed.getvalue())
+    hdr = too_large.index(b"PK\x01\x02")
+    struct.pack_into("<I",too_large,hdr+24,MAX_ZIP_ENTRY+1)
+    cases.append((bytes(too_large),"ZIP_EXPANSION_LIMIT"))
+    aggregate = io.BytesIO()
+    with zipfile.ZipFile(aggregate,"w",compression=zipfile.ZIP_DEFLATED) as z:
+        for i in range(5):
+            z.writestr(sentinel+str(i),b"A")
+    many = bytearray(aggregate.getvalue())
+    pos=0
+    for _ in range(5):
+        pos=many.index(b"PK\x01\x02",pos)
+        struct.pack_into("<I",many,pos+24,MAX_ZIP_ENTRY)
+        pos+=4
+    cases.append((bytes(many),"ZIP_EXPANSION_LIMIT"))
+    # Reduced independent budget tests: exact boundary passes; preflight
+    # entry and aggregate reject before expanding, and actual count aborts
+    # when malicious declared size under test bypasses the preflight alone.
+    with zipfile.ZipFile(io.BytesIO(compressed.getvalue())) as z:
+        verify_archive_integrity(z,entry_limit=100,total_limit=100)
+        for fn in (lambda: verify_archive_integrity(z,entry_limit=99,total_limit=100),
+                   lambda: verify_archive_integrity(z,entry_limit=100,total_limit=99),
+                   lambda: verify_member_data(z,z.infolist()[0],99,100),
+                   lambda: verify_member_data(z,z.infolist()[0],100,99)):
+            try:
+                fn()
+            except VerificationFailure as exc:
+                require(str(exc)=="ZIP_EXPANSION_LIMIT","Expansion budget category mismatch")
+            else:
+                raise AssertionError("Expansion budget exceeded without rejection")
     with tempfile.TemporaryDirectory(prefix="synthetic-private-path-") as tmp:
         tmp = Path(tmp)
         mf, sig, pkg, out = (tmp / n for n in ("manifest", "signature", "synthetic-private.apk", "output"))

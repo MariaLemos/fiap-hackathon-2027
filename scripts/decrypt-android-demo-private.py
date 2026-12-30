@@ -7,7 +7,7 @@ from pathlib import Path
 FORMAT = "CMS AuthEnvelopedData AES-256-GCM RSA-3072 OAEP-SHA256/MGF1-SHA256"
 URL = "https://zoaxysnhxpksiwcyrpco.supabase.co"
 VERIFIER = None
-ZIP_CODES = frozenset(("ZIP_ENCRYPTED", "ZIP_UNSUPPORTED", "ZIP_DECOMPRESSION", "ZIP_CRC", "ZIP_INVALID"))
+ZIP_CODES = frozenset(("ZIP_ENCRYPTED", "ZIP_UNSUPPORTED", "ZIP_DECOMPRESSION", "ZIP_CRC", "ZIP_INVALID", "ZIP_EXPANSION_LIMIT"))
 
 
 class RecipientFailure(ValueError):
@@ -149,7 +149,8 @@ def basic_apk(z, abi):
     names=z.namelist()
     require(len(names)==len(set(names)),"Duplicate APK entry")
     require({"AndroidManifest.xml","classes.dex","assets/index.android.bundle"}<=set(names),"APK is missing required files")
-    require(z.read("AndroidManifest.xml")[:4]==bytes.fromhex("03000800"),"Not binary Android manifest")
+    with z.open("AndroidManifest.xml") as manifest:
+        require(manifest.read(4)==bytes.fromhex("03000800"),"Not binary Android manifest")
     actual={n.split("/")[1] for n in names if n.startswith("lib/") and n.endswith(".so") and len(n.split("/"))==3}
     require(actual=={abi},"Actual native ABI differs")
 
@@ -207,7 +208,7 @@ def self_test():
         return zipfile.ZipFile(mem)
     entries={"AndroidManifest.xml":bytes.fromhex("03000800"),"classes.dex":b"synthetic","assets/index.android.bundle":b"synthetic","lib/arm64-v8a/libreactnative.so":b"synthetic"}
     with archive(entries) as z: basic_apk(z,"arm64-v8a")
-    for e in [{k:v for k,v in entries.items() if k!="AndroidManifest.xml"},{**entries,"AndroidManifest.xml":b"not android"},{**entries,"lib/x86_64/libreactnative.so":b"wrong abi"}]:
+    for e in [{k:v for k,v in entries.items() if k!="AndroidManifest.xml"},{**entries,"AndroidManifest.xml":b"not android"},{**entries,"AndroidManifest.xml":bytes.fromhex("030008")},{**entries,"lib/x86_64/libreactnative.so":b"wrong abi"}]:
         try:
             with archive(e) as z: basic_apk(z,"arm64-v8a")
         except ValueError: continue
@@ -234,6 +235,7 @@ def self_test():
         raise AssertionError("Encrypted APK fixture accepted")
     require(safe_diagnostic(VERIFIER["VerificationFailure"]("ZIP_ENCRYPTED"))=="ZIP_ENCRYPTED","ZIP diagnostic dropped")
     require(safe_diagnostic(VERIFIER["VerificationFailure"]("synthetic-private-data")) is None,"Untrusted category leaked")
+    require(safe_diagnostic(VERIFIER["VerificationFailure"]("ZIP_EXPANSION_LIMIT"))=="ZIP_EXPANSION_LIMIT","Budget category dropped")
     require(safe_diagnostic(ValueError("ZIP_ENCRYPTED")) is None,"Untrusted exception accepted as category")
     require(safe_diagnostic(RecipientFailure("synthetic-private-data")) is None,"Untrusted recipient detail leaked")
     with tempfile.TemporaryDirectory(prefix="synthetic-private-path-") as tmp:
@@ -248,7 +250,7 @@ def self_test():
                 "Private decryption or verification failed; code=INPUT_INVALID; do not transfer output.\n",
                 "Invalid argument CLI diagnostic leaked")
     print("Recipient CLI: missing verifier and invalid argument rejected without paths or argument text.")
-    print("APK structure: one synthetic fixture accepted; five negative fixtures rejected. No real APK or signature verification claimed.")
+    print("APK structure: one synthetic fixture accepted; six negative fixtures rejected. No real APK or signature verification claimed.")
 
 def main():
     global VERIFIER
