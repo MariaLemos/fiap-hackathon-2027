@@ -258,18 +258,21 @@ def check_prebuilt_link(output, path):
             raw_target = os.readlink(link_path)
         except OSError:
             deny("link-unreadable")
-        target = Path(raw_target)
-        if target.is_absolute():
+        if raw_target.startswith("/"):
             deny("absolute-target")
-        if not target.parts:
+        if not raw_target:
             deny("empty-target")
         current = link_path.parent
         try:
-            for component in target.parts:
+            # Preserve POSIX separators and dot components: e.g. `file/`
+            # and `file/.` require a directory and must not resolve as `file`.
+            for component in raw_target.split("/"):
                 # Use a physical current path: '..' is evaluated *after*
                 # expanding any preceding nested symlink, just as the OS does.
                 if not stat.S_ISDIR(current.lstat().st_mode):
                     deny("non-directory-component")
+                if component in ("", "."):
+                    continue
                 current = current.parent if component == ".." else current / component
                 if current != boundary and boundary not in current.parents:
                     deny("escaping-target")
@@ -553,7 +556,31 @@ def self_test():
         (modules / ".bin").mkdir()
         (modules / ".bin/pkg").symlink_to("../pkg/cli.js")
         (modules / "pkg-next").symlink_to("pkg")
+        # POSIX preserves directory requirements on trailing separators and
+        # dot components, including after resolving a transitive file alias.
+        (modules / "pkg-slash").symlink_to("pkg/")
+        (modules / "pkg-dot").symlink_to("pkg/.")
+        (modules / "pkg-repeated").symlink_to("pkg//./")
+        (modules / ".bin/repeated").symlink_to("../pkg//./cli.js")
         build_scan([token], output)
+        bad_posix = modules / ".bin/bad-posix"
+        from errno import ENOTDIR
+        for target in ("../pkg/cli.js/", "../pkg/cli.js/.", "../pkg/cli.js//.",
+                       "pkg/", "pkg/."):
+            bad_posix.symlink_to(target)
+            try:
+                bad_posix.stat()
+            except OSError as exc:
+                assert exc.errno == ENOTDIR
+            else:
+                raise AssertionError("Expected POSIX directory error")
+            try:
+                build_scan([], output)
+            except ReleaseError as exc:
+                assert "reason=non-directory-component" in str(exc)
+            else:
+                raise AssertionError("Expected directory-component denial")
+            bad_posix.unlink()
         executable.write_text(token)
         rejects(build_scan, [token], output)
         executable.write_text("fixture")
