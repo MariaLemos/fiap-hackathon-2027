@@ -40,7 +40,14 @@ def execute(operation, team_id, source, request):
     require(team.get("slug") == TEAM_SLUG, "team-slug-mismatch")
     require(isinstance(team.get("billing"), dict), "team-billing-unavailable")
     require(team["billing"].get("plan") == "hobby", "team-not-hobby")
-    require(team.get("defaultContinuousUsageKind", "unmetered") == "unmetered", "team-default-usage-not-unmetered")
+    # REST Get Team documents metered/unmetered (absent defaults to unmetered).
+    # Hobby hosting is capped, not billed for overages: https://vercel.com/pricing
+    # The plan guard above is mandatory; never infer plan from this enum.
+    usage = team.get("defaultContinuousUsageKind", "unmetered")
+    require(usage is not None, "team-default-usage-null")
+    require(usage in ("unmetered", "metered"), "team-default-usage-unknown")
+    if usage == "metered":
+        print("Hobby team: metered usage category; free hosting limits apply.")
     scope = urllib.parse.urlencode({"teamId": team_id})
     listing = request("GET", "/v10/projects?" + scope + "&limit=100")
     # The official v10 endpoint documents array and paginated variants.
@@ -119,7 +126,17 @@ def self_test():
     denied("bootstrap",[{**team,"slug":"other"}],["GET"])
     denied("bootstrap",[{**team,"id":"team_Other"}],["GET"])
     denied("bootstrap",[{**team,"billing":{"plan":"pro"}}],["GET"],code="team-not-hobby")
-    denied("bootstrap",[{**team,"defaultContinuousUsageKind":"metered"}],["GET"],code="team-default-usage-not-unmetered")
+    run("verify",[{**team,"defaultContinuousUsageKind":"unmetered"},[]],("absent",None),["GET","GET"])
+    run("verify",[{**team,"defaultContinuousUsageKind":"metered"},[]],("absent",None),["GET","GET"])
+    calls=run("bootstrap",[{**team,"defaultContinuousUsageKind":"metered"},[],RequestFailure(404),project,project],
+              ("created",project["id"]),["GET","GET","GET","POST","GET"])
+    require(calls[3][1]=="/v11/projects?teamId="+team_id and calls[3][2]==PROJECT_BODY)
+    for plan in ("pro","enterprise",None):
+        denied("bootstrap",[{**team,"billing":{"plan":plan},"defaultContinuousUsageKind":"metered"}],
+               ["GET"],code="team-not-hobby")
+    denied("bootstrap",[{**team,"defaultContinuousUsageKind":None}],["GET"],code="team-default-usage-null")
+    for invalid in ("unknown","",True,[],{}):
+        denied("bootstrap",[{**team,"defaultContinuousUsageKind":invalid}],["GET"],code="team-default-usage-unknown")
     denied("bootstrap",[{**team,"billing":None}],["GET"],code="team-billing-unavailable")
     denied("bootstrap",[team,{"projects":[]}],["GET","GET"],code="project-list-pagination-shape")
     denied("bootstrap",[team,{"projects":[],"pagination":{"next":123}}],["GET","GET"],code="project-list-continuation")

@@ -157,9 +157,15 @@ def verify_scope(project_id, team_id, token, scope):
     if api_team:
         team = api_get("/v2/teams/" + team_id, token)
         require(isinstance(team,dict) and team.get("id")==team_id and team.get("slug")==TEAM_SLUG
-                and isinstance(team.get("billing"),dict) and team["billing"].get("plan")=="hobby"
-                and team.get("defaultContinuousUsageKind","unmetered")=="unmetered",
+                and isinstance(team.get("billing"),dict) and team["billing"].get("plan")=="hobby",
                 "Temporary Vercel token team is not the approved Hobby scope.")
+        # Same enum and plan policy as preflight: no paid overages on Hobby.
+        # https://vercel.com/pricing
+        usage = team.get("defaultContinuousUsageKind", "unmetered")
+        require(usage is not None, "Hobby default continuous usage category is null.")
+        require(usage in ("unmetered", "metered"), "Hobby default continuous usage category is unknown.")
+        if usage == "metered":
+            print("Hobby team: metered usage category; free hosting limits apply.")
         print("Verified expected Hobby team with temporary team-scoped token.")
     else:
         print("Project scope: Hobby plan previously verified; billing requires dashboard recheck.")
@@ -296,6 +302,32 @@ def self_test():
     rejects(check_domains,{"domains":[],"pagination":{"next":123}},project)
     variables = [{"key":k,"target":["production"],"type":"plain"} for k in PUBLIC]
     check_env_metadata(variables)
+    # Verify the actual team-scoped release path with mocked read-only provider responses.
+    from unittest.mock import patch
+    team_obj = {"id":team,"slug":TEAM_SLUG,"billing":{"plan":"hobby"}}
+    domains = {"domains":[],"pagination":{"next":None}}
+    for category in ({},{"defaultContinuousUsageKind":"unmetered"},{"defaultContinuousUsageKind":"metered"}):
+        with patch(__name__+".api_get",side_effect=[{**team_obj,**category},obj,domains,variables]) as get:
+            verify_scope(project,team,"fixture","team-temporary")
+            assert get.call_count == 4
+    for plan in ("pro","enterprise",None):
+        with patch(__name__+".api_get",return_value={**team_obj,"billing":{"plan":plan},"defaultContinuousUsageKind":"metered"}) as get:
+            rejects(verify_scope,project,team,"fixture","team-temporary")
+            assert get.call_count == 1
+    for invalid in (None,"unknown","",True,[],{}):
+        with patch(__name__+".api_get",return_value={**team_obj,"defaultContinuousUsageKind":invalid}) as get:
+            try:
+                verify_scope(project,team,"fixture","team-temporary")
+            except ReleaseError as failure:
+                assert str(failure) == ("Hobby default continuous usage category is null." if invalid is None
+                                        else "Hobby default continuous usage category is unknown.")
+            else:
+                raise AssertionError("Expected denial")
+            assert get.call_count == 1
+    for key,value in (("id","team_Wrong"),("slug","other"),("billing",None)):
+        with patch(__name__+".api_get",return_value={**team_obj,key:value,"defaultContinuousUsageKind":"metered"}) as get:
+            rejects(verify_scope,project,team,"fixture","team-temporary")
+            assert get.call_count == 1
     rejects(check_env_metadata,variables+[{"key":"PRIVATE_TOKEN","target":["production"],"type":"plain"}])
     rejects(check_env_metadata,[{**variables[0],"target":["preview"]},variables[1]])
     raw = "# Vercel\nNEXT_PUBLIC_SUPABASE_URL=" + DEMO_URL + "\nNEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY=sb_publishable_" + "fixture\nVERCEL_OIDC_TOKEN=fixture.token\n"
