@@ -1,0 +1,88 @@
+name: Vercel demo credential preflight and empty project bootstrap
+
+on:
+  workflow_dispatch:
+    inputs:
+      expected_sha:
+        description: Full approved current main commit SHA
+        required: true
+        type: string
+      team_id:
+        description: Exact Vercel Hobby team ID from its Settings page (not a token)
+        required: true
+        type: string
+      operation:
+        description: Verify only, or explicitly approved empty project bootstrap
+        required: true
+        type: choice
+        default: verify
+        options:
+          - verify
+          - bootstrap
+      credential_source:
+        description: Environment secret by default; repository secret only during explicitly approved temporary window
+        required: true
+        type: choice
+        default: environment
+        options:
+          - environment
+          - repository-temporary
+
+permissions:
+  contents: read
+  actions: read
+
+concurrency:
+  group: vercel-demo-preflight
+  cancel-in-progress: false
+
+jobs:
+  verify:
+    name: Verify approved SHA and Vercel scope
+    if: ${{ github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/main' && github.ref_protected }}
+    environment: crescedia-vercel-preflight
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          persist-credentials: false
+          ref: ${{ github.sha }}
+      - name: Require protected main and successful Foundation run for the exact SHA
+        env:
+          EXPECTED_SHA: ${{ inputs.expected_sha }}
+          REF_PROTECTED: ${{ github.ref_protected }}
+          GH_READ_TOKEN: ${{ github.token }}
+          CREDENTIAL_SOURCE: ${{ inputs.credential_source }}
+        run: |
+          python3 scripts/verify-demo-foundation.py
+      - name: Verify scope and mocked negative cases without provider access
+        run: python3 scripts/preflight-vercel-demo.py --self-test
+      - name: Verify Vercel scope or bootstrap the empty demo project
+        if: success() && inputs.credential_source == 'environment'
+        env:
+          VERCEL_TOKEN: ${{ secrets.CRESCEDIA_VERCEL_TOKEN }}
+          VERCEL_TEAM_ID: ${{ inputs.team_id }}
+          OPERATION: ${{ inputs.operation }}
+          CREDENTIAL_SOURCE: ${{ inputs.credential_source }}
+          REF_PROTECTED: ${{ github.ref_protected }}
+        run: python3 scripts/preflight-vercel-demo.py
+      - name: Explicit temporary repository credential (same operation)
+        if: success() && inputs.credential_source == 'repository-temporary'
+        env:
+          VERCEL_TOKEN: ${{ secrets.VERCEL_TOKEN }}
+          VERCEL_TEAM_ID: ${{ inputs.team_id }}
+          OPERATION: ${{ inputs.operation }}
+          CREDENTIAL_SOURCE: ${{ inputs.credential_source }}
+          REF_PROTECTED: ${{ github.ref_protected }}
+        run: python3 scripts/preflight-vercel-demo.py
+  require-preflight:
+    if: always()
+    needs: [verify]
+    runs-on: ubuntu-latest
+    timeout-minutes: 2
+    steps:
+      - name: Reject failed, cancelled, or skipped verification
+        env:
+          RESULT: ${{ needs.verify.result }}
+        run: test "$RESULT" = success

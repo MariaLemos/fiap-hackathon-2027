@@ -1,6 +1,8 @@
 """Fail-fast source checks; PostgreSQL and the actual Android run remain authoritative."""
 import argparse
 import re
+import subprocess
+import sys
 from pathlib import Path
 
 import yaml
@@ -67,6 +69,117 @@ def task_id_supported(selector, source):
     return bool(match and ("field(" + chr(96) + "steps.${i}." + match[1] + chr(96)) in source)
 
 
+def check_demo_workflow(workflow, job_name, secret_name, script_name, environment_name):
+    if set(workflow["on"]) != {"workflow_dispatch"}:
+        raise ValueError("Demo operation must be manual-only")
+    if workflow["permissions"] != {"contents": "read", "actions": "read"}:
+        raise ValueError("Demo workflow needs minimal read-only GitHub permissions")
+    # Every job and step must propagate failures. In particular, the exact-SHA
+    # trust gate must never be bypassed by continue-on-error or conditional runs.
+    for candidate in workflow["jobs"].values():
+        if "continue-on-error" in candidate or any("continue-on-error" in step for step in candidate.get("steps", [])):
+            raise ValueError("Demo workflow must not suppress failures")
+    job = workflow["jobs"][job_name]
+    if job.get("environment") != environment_name:
+        raise ValueError("Provider token job must use the exact main-only deployment environment")
+    guard = job.get("if", "")
+    guard = guard.removeprefix("${{").removesuffix("}}").strip()
+    if guard != "github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/main' && github.ref_protected":
+        raise ValueError("Demo job must require protected main")
+    if any(key in workflow or key in job for key in ("defaults", "env")):
+        raise ValueError("Demo workflow must not substitute global shell or execution environment")
+    if job.get("runs-on") != "ubuntu-latest":
+        raise ValueError("Demo workflow must use the trusted hosted runner")
+    steps = job["steps"]
+    checkout = steps[0]
+    if set(checkout) != {"uses", "with"} or checkout.get("uses") != "actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1" or checkout.get("with") != {
+        "ref": "${{ github.sha }}", "persist-credentials": "false",
+    }:
+        raise ValueError("Demo checkout must be pinned to the workflow SHA without persistent credentials")
+    gate = [i for i, step in enumerate(steps) if "python3 scripts/verify-demo-foundation.py" in step.get("run", "")]
+    credential_input = workflow["on"]["workflow_dispatch"]["inputs"]["credential_source"]
+    if ({key: credential_input.get(key) for key in ("required", "type", "default", "options")} != {
+        "required": "true", "type": "choice", "default": "environment",
+        "options": ["environment", "repository-temporary"],
+    }):
+        raise ValueError("Credential source must be explicit and default to environment")
+    secret_ref = "${{ secrets.CRESCEDIA_" + secret_name + " }}"
+    legacy_ref = "${{ secrets." + secret_name + " }}"
+    if str(workflow).count(secret_ref) != 1 or str(workflow).count(legacy_ref) != 1:
+        raise ValueError("Each provider secret must appear only in its designated explicit step")
+    if len(gate) != 1 or gate[0] != 1:
+        raise ValueError("Exact trust gate position must be preserved")
+    def canonical_step(step, command, env, condition=None):
+        keys = {"name", "run", "env"} | ({"if"} if condition is not None else set())
+        return (set(step) == keys and
+                isinstance(step["name"], str) and step["run"].strip() == command
+                and step["env"] == env and step.get("if") == condition)
+
+    if not canonical_step(steps[gate[0]], "python3 scripts/verify-demo-foundation.py", {
+        "EXPECTED_SHA": "${{ inputs.expected_sha }}",
+        "REF_PROTECTED": "${{ github.ref_protected }}",
+        "GH_READ_TOKEN": "${{ github.token }}",
+        "CREDENTIAL_SOURCE": "${{ inputs.credential_source }}",
+    }):
+        raise ValueError("Exact trust gate command and inputs must be preserved")
+
+    provider_env = {"REF_PROTECTED": "${{ github.ref_protected }}"}
+    provider_command = "python3 " + script_name
+    if secret_name == "VERCEL_TOKEN":
+        provider_env.update({"VERCEL_TEAM_ID": "${{ inputs.team_id }}", "OPERATION": "${{ inputs.operation }}",
+                             "CREDENTIAL_SOURCE": "${{ inputs.credential_source }}"})
+    elif secret_name == "SUPABASE_ACCESS_TOKEN":
+        provider_env["MODE"] = "${{ inputs.mode }}"
+        provider_command += ' --mode "$MODE"'
+    else:
+        raise ValueError("Unknown demo provider contract")
+    if not canonical_step(steps[-2], provider_command, {**provider_env, secret_name: secret_ref},
+                          "success() && inputs.credential_source == 'environment'"):
+        raise ValueError("Environment provider step must be exclusive and exact")
+    if not canonical_step(steps[-1], provider_command, {**provider_env, secret_name: legacy_ref},
+                          "success() && inputs.credential_source == 'repository-temporary'"):
+        raise ValueError("Temporary repository provider step must be exclusive and exact")
+    aggregate = workflow["jobs"].get("require-preflight", {})
+    aggregate_steps = aggregate.get("steps", [])
+    if (set(aggregate) != {"if", "needs", "runs-on", "timeout-minutes", "steps"}
+        or aggregate.get("needs") != [job_name] or aggregate.get("if") != "always()"
+        or aggregate.get("runs-on") != "ubuntu-latest"
+        or len(aggregate_steps) != 1
+        or not canonical_step(aggregate_steps[0], 'test "$RESULT" = success', {
+            "RESULT": "${{ needs." + job_name + ".result }}",
+        })):
+        raise ValueError("Demo workflow must fail when provider preflight is skipped or fails")
+
+
+def check_encrypted_handoff(workflow):
+    """Public workflow may upload only a sealed ciphertext and non-secret receipt."""
+    if set(workflow["on"]) != {"workflow_dispatch"} or set(workflow["jobs"]) != {"handoff"}:
+        raise ValueError("Encrypted handoff must be manual-only")
+    if workflow.get("permissions") != {"contents": "read", "actions": "read"}:
+        raise ValueError("Encrypted handoff permissions must be read-only")
+    inp = workflow["on"]["workflow_dispatch"]["inputs"]
+    if inp.get("ciphertext_delivery_approved", {}).get("default") != "false":
+        raise ValueError("Ciphertext delivery must default to no approval")
+    job = workflow["jobs"]["handoff"]
+    if job.get("if") != "github.ref == 'refs/heads/main' && inputs.ciphertext_delivery_approved == true":
+        raise ValueError("Require explicit ciphertext approval on main")
+    steps = job["steps"]
+    if "continue-on-error" in job or any("continue-on-error" in step for step in steps):
+        raise ValueError("Encrypted handoff failures must propagate")
+    if len(steps) != 7 or steps[-2].get("run") != "bash scripts/build-android-demo-encrypted.sh" or "if" in steps[-2]:
+        raise ValueError("Require the validated encrypted APK build")
+    upload = steps[-1]
+    if (upload.get("uses") != "actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9"
+            or "if" in upload or upload.get("with", {}) != {
+                "name": "crescedia-encrypted-handoff",
+                "path": "${{ runner.temp }}/crescedia-encrypted-delivery/delivery.cms\n${{ runner.temp }}/crescedia-encrypted-delivery/receipt.json\n",
+                "if-no-files-found": "error", "retention-days": "1", "compression-level": "0",
+            } or any("upload-artifact" in step.get("uses", "") for step in steps[:-1])):
+        raise ValueError("Only explicit encrypted files and receipt may be uploaded for one day")
+    if "secrets." in str(workflow):
+        raise ValueError("Encrypted Android workflow must not use provider secrets")
+
+
 def check_sources():
     files = sorted((ROOT / "supabase").rglob("*.sql"))
     if not files:
@@ -96,6 +209,46 @@ def check_sources():
         raise ValueError("Required workflow entrypoint removed")
     if any(workflow["permissions"] != {"contents": "read"} for workflow in (foundation, android)):
         raise ValueError("CI permissions must be read-only")
+    for workflow in (foundation, android):
+        for job in workflow["jobs"].values():
+            if "continue-on-error" in job or any("continue-on-error" in step for step in job.get("steps", [])):
+                raise ValueError("Foundation and Android mandatory jobs must propagate failures")
+    for workflow_name, job, secret, script, environment in (
+        ("vercel-demo-preflight.yml", "verify", "VERCEL_TOKEN", "scripts/preflight-vercel-demo.py", "crescedia-vercel-preflight"),
+        ("supabase-demo-preflight.yml", "preflight", "SUPABASE_ACCESS_TOKEN", "scripts/preflight-supabase-demo.py", "crescedia-supabase-preflight"),
+    ):
+        check_demo_workflow(workflow_docs[workflow_name], job, secret, script, environment)
+
+    # Additional provider workflows must pass independent exact-contract
+    # verifiers before their scoped references are permitted.
+    subprocess.run([sys.executable, str(ROOT / "scripts/verify-vercel-demo-release.py"), "--self-test"],
+                   cwd=ROOT, check=True, env={}, timeout=20)
+    subprocess.run([sys.executable, str(ROOT / "scripts/verify-supabase-demo-apply.py")],
+                   cwd=ROOT, check=True, env={}, timeout=20)
+    for workflow_name, workflow in workflow_docs.items():
+        for name, allowed in (
+            ("VERCEL_TOKEN", {"vercel-demo-preflight.yml", "vercel-demo-release.yml"}),
+            ("SUPABASE_ACCESS_TOKEN", {"supabase-demo-preflight.yml", "supabase-demo-apply.yml"}),
+        ):
+            if workflow_name not in allowed and (
+                "${{ secrets." + name + " }}" in str(workflow) or
+                "${{ secrets.CRESCEDIA_" + name + " }}" in str(workflow)
+            ):
+                raise ValueError("Provider secret reference outside the dedicated environment workflow")
+    check_encrypted_handoff(workflow_docs["android-encrypted-handoff.yml"])
+    for filename in ("build-android-demo-private.sh", "build-android-demo-encrypted.sh"):
+        subprocess.run(["bash", "-n", str(ROOT / "scripts" / filename)],
+                       cwd=ROOT, check=True, env={}, timeout=20)
+    subprocess.run(["bash", str(ROOT / "scripts/build-android-demo-private.sh"), "--self-test"],
+                   cwd=ROOT, check=True, env={}, timeout=20)
+    import ast
+    ast.parse((ROOT / "scripts/decrypt-android-demo-private.py").read_text(encoding="utf-8"))
+    subprocess.run([sys.executable, str(ROOT / "scripts/decrypt-android-demo-private.py"), "--self-test"],
+                   cwd=ROOT, check=True, env={}, timeout=60)
+    for script in ("verify-demo-foundation.py", "preflight-vercel-demo.py", "preflight-supabase-demo.py",
+                   "apply-supabase-demo.py", "release-vercel-demo.py", "verify-android-demo-private.py"):
+        subprocess.run([sys.executable, str(ROOT / "scripts" / script), "--self-test"],
+                       cwd=ROOT, check=True, env={}, timeout=20)
     sources = "\n".join(path.read_text(encoding="utf-8") for package in ("presentation", "ui") for path in (ROOT / "packages" / package / "src").glob("*.tsx"))
     static = explicit_test_ids(sources)
     task_source = (ROOT / "packages/presentation/src/task-definition-screen.tsx").read_text(encoding="utf-8")
@@ -136,6 +289,107 @@ def self_test():
     assert explicit_test_ids('<AccessField testID="guardian-email"/>') == {"guardian-email"}
     assert not task_id_supported("task-unknown", "field('title', 'Title')")
     assert task_id_supported("task-title", "field('title', 'Title')")
+    from copy import deepcopy
+    demo = documents((ROOT / ".github/workflows/vercel-demo-preflight.yml").read_text())[0]
+    args = ("verify", "VERCEL_TOKEN", "scripts/preflight-vercel-demo.py", "crescedia-vercel-preflight")
+    check_demo_workflow(demo, *args)
+    unsafe = deepcopy(demo); unsafe["on"]["pull_request"] = {}
+    rejects(lambda value: check_demo_workflow(value, *args), unsafe)
+    unsafe = deepcopy(demo); unsafe["jobs"]["verify"]["if"] = "true"
+    rejects(lambda value: check_demo_workflow(value, *args), unsafe)
+    unsafe = deepcopy(demo); unsafe["jobs"]["verify"]["steps"].reverse()
+    rejects(lambda value: check_demo_workflow(value, *args), unsafe)
+    unsafe = deepcopy(demo); unsafe["jobs"].pop("require-preflight")
+    rejects(lambda value: check_demo_workflow(value, *args), unsafe)
+    # Negative tests apply to both providers, including aggregate jobs.
+    for filename, job_name, secret_name, script_name, environment in (
+        ("vercel-demo-preflight.yml", "verify", "VERCEL_TOKEN", "scripts/preflight-vercel-demo.py", "crescedia-vercel-preflight"),
+        ("supabase-demo-preflight.yml", "preflight", "SUPABASE_ACCESS_TOKEN", "scripts/preflight-supabase-demo.py", "crescedia-supabase-preflight"),
+    ):
+        base = documents((ROOT / ".github/workflows" / filename).read_text())[0]
+        args = (job_name, secret_name, script_name, environment)
+        check_demo_workflow(base, *args)
+        def reject_demo(value):
+            rejects(lambda value: check_demo_workflow(value, *args), value)
+        unsafe = deepcopy(base); unsafe["jobs"][job_name].pop("environment")
+        reject_demo(unsafe)
+        unsafe = deepcopy(base); unsafe["jobs"][job_name]["environment"] = "default"
+        reject_demo(unsafe)
+        unsafe = deepcopy(base); unsafe["jobs"][job_name]["continue-on-error"] = "true"
+        reject_demo(unsafe)
+        unsafe = deepcopy(base); unsafe["jobs"]["require-preflight"]["continue-on-error"] = "true"
+        reject_demo(unsafe)
+        for step_index, step in enumerate(base["jobs"][job_name]["steps"]):
+            if "verify-demo-foundation.py" in step.get("run", "") or script_name in step.get("run", "") and secret_name in step.get("env", {}):
+                unsafe = deepcopy(base); unsafe["jobs"][job_name]["steps"][step_index]["continue-on-error"] = "true"
+                reject_demo(unsafe)
+                unsafe = deepcopy(base); unsafe["jobs"][job_name]["steps"][step_index]["if"] = "always()"
+                reject_demo(unsafe)
+                if secret_name in step.get("env", {}):
+                    unsafe = deepcopy(base)
+                    current = step["env"][secret_name]
+                    alternate = "${{ secrets." + secret_name + " }}" if "CRESCEDIA_" in current else "${{ secrets.CRESCEDIA_" + secret_name + " }}"
+                    unsafe["jobs"][job_name]["steps"][step_index]["env"][secret_name] = alternate
+                    reject_demo(unsafe)
+        unsafe = deepcopy(base); unsafe["on"]["workflow_dispatch"]["inputs"]["credential_source"]["default"] = "repository-temporary"
+        reject_demo(unsafe)
+        unsafe = deepcopy(base); unsafe["on"]["workflow_dispatch"]["inputs"].pop("credential_source")
+        reject_demo(unsafe)
+        unsafe = deepcopy(base); unsafe["jobs"][job_name]["steps"][-1]["if"] = "success() && inputs.credential_source == 'environment'"
+        reject_demo(unsafe)
+        unsafe = deepcopy(base); unsafe["jobs"][job_name]["steps"][-1]["if"] = "success() && (inputs.credential_source == 'repository-temporary' || inputs.credential_source == 'environment')"
+        reject_demo(unsafe)
+        unsafe = deepcopy(base); unsafe["jobs"][job_name]["steps"][-2].pop("if")
+        reject_demo(unsafe)
+        unsafe = deepcopy(base); unsafe["jobs"][job_name]["steps"][-1]["env"][secret_name] = "${{ secrets." + secret_name + " || secrets.CRESCEDIA_" + secret_name + " }}"
+        reject_demo(unsafe)
+        unsafe = deepcopy(base); unsafe["jobs"][job_name]["steps"].pop()
+        reject_demo(unsafe)
+        trust_index = 1
+        provider_index = len(base["jobs"][job_name]["steps"])-1
+        for index, replacement in (
+            (trust_index, "python3 scripts/verify-demo-foundation.py --self-test"),
+            (trust_index, "python3 scripts/verify-demo-foundation.py || true"),
+            (provider_index, "python3 " + script_name + " --self-test"),
+            (provider_index, base["jobs"][job_name]["steps"][provider_index]["run"].strip() + " || true"),
+        ):
+            unsafe = deepcopy(base); unsafe["jobs"][job_name]["steps"][index]["run"] = replacement
+            reject_demo(unsafe)
+        for key in ("EXPECTED_SHA", "REF_PROTECTED", "GH_READ_TOKEN", "CREDENTIAL_SOURCE"):
+            unsafe = deepcopy(base); unsafe["jobs"][job_name]["steps"][trust_index]["env"].pop(key)
+            reject_demo(unsafe)
+        unsafe = deepcopy(base); unsafe["jobs"][job_name]["steps"][trust_index]["env"]["EXPECTED_SHA"] = "${{ github.sha }}"
+        reject_demo(unsafe)
+        unsafe = deepcopy(base); unsafe["jobs"][job_name]["steps"][trust_index]["shell"] = "bash {0}"
+        reject_demo(unsafe)
+        unsafe = deepcopy(base); unsafe["defaults"] = {"run": {"shell": "bash {0}"}}
+        reject_demo(unsafe)
+        unsafe = deepcopy(base); unsafe["jobs"][job_name]["steps"][provider_index]["env"]["REF_PROTECTED"] = "true"
+        reject_demo(unsafe)
+        unsafe = deepcopy(base); unsafe["jobs"][job_name]["steps"][provider_index]["shell"] = "bash {0}"
+        reject_demo(unsafe)
+        unsafe = deepcopy(base); unsafe["jobs"]["require-preflight"]["steps"][0]["run"] = 'test "$RESULT" = success || true'
+        reject_demo(unsafe)
+        unsafe = deepcopy(base); unsafe["jobs"]["require-preflight"]["steps"][0]["env"].pop("RESULT")
+        reject_demo(unsafe)
+        unsafe = deepcopy(base); unsafe["jobs"]["require-preflight"]["steps"][0]["env"]["RESULT"] = "success"
+        reject_demo(unsafe)
+        unsafe = deepcopy(base); unsafe["jobs"]["require-preflight"]["steps"][0]["if"] = "false"
+        reject_demo(unsafe)
+        unsafe = deepcopy(base); unsafe["jobs"]["require-preflight"]["steps"][0]["shell"] = "bash {0}"
+        reject_demo(unsafe)
+        unsafe = deepcopy(base); unsafe["jobs"]["require-preflight"]["steps"].append({"run": "true"})
+        reject_demo(unsafe)
+    encrypted = documents((ROOT / ".github/workflows/android-encrypted-handoff.yml").read_text())[0]
+    check_encrypted_handoff(encrypted)
+    for path in ("*.apk", "${{ runner.temp }}/**", "${{ runner.temp }}/crescedia-encrypted-delivery/delivery.cms"):
+        unsafe = deepcopy(encrypted)
+        unsafe["jobs"]["handoff"]["steps"][-1]["with"]["path"] = path
+        rejects(check_encrypted_handoff, unsafe)
+    unsafe = deepcopy(encrypted); unsafe["jobs"]["handoff"]["steps"][-1]["if"] = "always()"
+    rejects(check_encrypted_handoff, unsafe)
+    unsafe = deepcopy(encrypted); unsafe["on"]["workflow_dispatch"]["inputs"]["ciphertext_delivery_approved"]["default"] = "true"
+    rejects(check_encrypted_handoff, unsafe)
     print("Preflight self-tests passed (SQL delimiter, duplicate YAML, invalid flow, ID/env contracts).")
 
 

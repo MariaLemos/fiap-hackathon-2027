@@ -1,0 +1,200 @@
+name: Vercel demo prebuilt release (manual)
+
+on:
+  workflow_dispatch:
+    inputs:
+      expected_sha:
+        description: Full protected main SHA already green in Foundation
+        required: true
+        type: string
+      team_id:
+        description: Exact Hobby team ID from verified preflight
+        required: true
+        type: string
+      project_id:
+        description: Exact previously bootstrapped demo project ID
+        required: true
+        type: string
+      credential_source:
+        description: Protected project credential, or explicitly authorized temporary repository token
+        required: true
+        type: choice
+        options:
+          - environment
+          - repository-temporary
+        default: environment
+      operation:
+        description: Build only (default), or explicitly approved prebuilt publication
+        type: choice
+        required: true
+        options:
+          - build-only
+          - publish
+        default: build-only
+      backend_validated_sha:
+        description: For publish only, SHA of verified isolated remote migrations/schema/RLS readiness and SMTP configuration
+        required: false
+        type: string
+      release_confirmation:
+        description: For publish only, exactly PUBLISH_CRESCEDIA_DEMO
+        required: false
+        type: string
+
+permissions:
+  contents: read
+  actions: read
+
+concurrency:
+  group: crescedia-vercel-demo
+  cancel-in-progress: false
+
+jobs:
+  release-environment:
+    if: ${{ github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/main' && github.ref_protected && inputs.credential_source == 'environment' }}
+    environment: crescedia-vercel-preflight
+    runs-on: ubuntu-latest
+    timeout-minutes: 35
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          ref: ${{ github.sha }}
+          persist-credentials: false
+      - name: Verify protected main SHA and all seven Foundation checks
+        env:
+          EXPECTED_SHA: ${{ inputs.expected_sha }}
+          REF_PROTECTED: ${{ github.ref_protected }}
+          GH_READ_TOKEN: ${{ github.token }}
+          CREDENTIAL_SOURCE: ${{ inputs.credential_source }}
+        run: python3 scripts/verify-demo-foundation.py
+      - name: Validate operation and offline script tests before provider access
+        env:
+          OPERATION: ${{ inputs.operation }}
+          EXPECTED_SHA: ${{ inputs.expected_sha }}
+          BACKEND_VALIDATED_SHA: ${{ inputs.backend_validated_sha }}
+          RELEASE_CONFIRMATION: ${{ inputs.release_confirmation }}
+        run: |
+          case "$OPERATION" in
+            build-only) ;;
+            publish) test "$RELEASE_CONFIRMATION" = "PUBLISH_CRESCEDIA_DEMO" && test "$BACKEND_VALIDATED_SHA" = "$EXPECTED_SHA" || exit 1 ;;
+            *) exit 1 ;;
+          esac
+          python3 scripts/release-vercel-demo.py --self-test
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1
+        with:
+          node-version-file: .node-version
+      - name: Prepare isolated pinned tooling (no provider credentials yet)
+        run: |
+          npm install --prefix "$RUNNER_TEMP/crescedia-vercel-tools" --no-save --no-package-lock pnpm@10.34.10 vercel@69.10.0
+          echo "$RUNNER_TEMP/crescedia-vercel-tools/node_modules/.bin" >> "$GITHUB_PATH"
+      - name: Verify isolated demo and build production output (no publish)
+        env:
+          EXPECTED_SHA: ${{ inputs.expected_sha }}
+          REF_PROTECTED: ${{ github.ref_protected }}
+          VERCEL_ORG_ID: ${{ inputs.team_id }}
+          VERCEL_PROJECT_ID: ${{ inputs.project_id }}
+          CREDENTIAL_SOURCE: ${{ inputs.credential_source }}
+          VERCEL_TOKEN: ${{ secrets.CRESCEDIA_VERCEL_TOKEN }}
+        run: python3 scripts/release-vercel-demo.py --stage build
+      - name: Recheck exact protected main/SHA immediately before publication
+        if: inputs.operation == 'publish'
+        env:
+          EXPECTED_SHA: ${{ inputs.expected_sha }}
+          REF_PROTECTED: ${{ github.ref_protected }}
+          GH_READ_TOKEN: ${{ github.token }}
+          CREDENTIAL_SOURCE: ${{ inputs.credential_source }}
+        run: python3 scripts/verify-demo-foundation.py
+      - name: Publish only explicitly approved prebuilt demo and verify HTTPS
+        if: inputs.operation == 'publish'
+        env:
+          EXPECTED_SHA: ${{ inputs.expected_sha }}
+          REF_PROTECTED: ${{ github.ref_protected }}
+          VERCEL_ORG_ID: ${{ inputs.team_id }}
+          VERCEL_PROJECT_ID: ${{ inputs.project_id }}
+          CREDENTIAL_SOURCE: ${{ inputs.credential_source }}
+          VERCEL_TOKEN: ${{ secrets.CRESCEDIA_VERCEL_TOKEN }}
+          BACKEND_VALIDATED_SHA: ${{ inputs.backend_validated_sha }}
+          RELEASE_CONFIRMATION: ${{ inputs.release_confirmation }}
+        run: python3 scripts/release-vercel-demo.py --stage publish
+  release-temporary:
+    if: ${{ github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/main' && github.ref_protected && inputs.credential_source == 'repository-temporary' }}
+    environment: crescedia-vercel-preflight
+    runs-on: ubuntu-latest
+    timeout-minutes: 35
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          ref: ${{ github.sha }}
+          persist-credentials: false
+      - name: Verify protected main SHA and all seven Foundation checks
+        env:
+          EXPECTED_SHA: ${{ inputs.expected_sha }}
+          REF_PROTECTED: ${{ github.ref_protected }}
+          GH_READ_TOKEN: ${{ github.token }}
+          CREDENTIAL_SOURCE: ${{ inputs.credential_source }}
+        run: python3 scripts/verify-demo-foundation.py
+      - name: Validate operation and offline script tests before provider access
+        env:
+          OPERATION: ${{ inputs.operation }}
+          EXPECTED_SHA: ${{ inputs.expected_sha }}
+          BACKEND_VALIDATED_SHA: ${{ inputs.backend_validated_sha }}
+          RELEASE_CONFIRMATION: ${{ inputs.release_confirmation }}
+        run: |
+          case "$OPERATION" in
+            build-only) ;;
+            publish) test "$RELEASE_CONFIRMATION" = "PUBLISH_CRESCEDIA_DEMO" && test "$BACKEND_VALIDATED_SHA" = "$EXPECTED_SHA" || exit 1 ;;
+            *) exit 1 ;;
+          esac
+          python3 scripts/release-vercel-demo.py --self-test
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1
+        with:
+          node-version-file: .node-version
+      - name: Prepare isolated pinned tooling (no provider credentials yet)
+        run: |
+          npm install --prefix "$RUNNER_TEMP/crescedia-vercel-tools" --no-save --no-package-lock pnpm@10.34.10 vercel@69.10.0
+          echo "$RUNNER_TEMP/crescedia-vercel-tools/node_modules/.bin" >> "$GITHUB_PATH"
+      - name: Verify isolated demo and build production output (no publish)
+        env:
+          EXPECTED_SHA: ${{ inputs.expected_sha }}
+          REF_PROTECTED: ${{ github.ref_protected }}
+          VERCEL_ORG_ID: ${{ inputs.team_id }}
+          VERCEL_PROJECT_ID: ${{ inputs.project_id }}
+          CREDENTIAL_SOURCE: ${{ inputs.credential_source }}
+          VERCEL_TOKEN: ${{ secrets.VERCEL_TOKEN }}
+        run: python3 scripts/release-vercel-demo.py --stage build
+      - name: Recheck exact protected main/SHA immediately before publication
+        if: inputs.operation == 'publish'
+        env:
+          EXPECTED_SHA: ${{ inputs.expected_sha }}
+          REF_PROTECTED: ${{ github.ref_protected }}
+          GH_READ_TOKEN: ${{ github.token }}
+          CREDENTIAL_SOURCE: ${{ inputs.credential_source }}
+        run: python3 scripts/verify-demo-foundation.py
+      - name: Publish only explicitly approved prebuilt demo and verify HTTPS
+        if: inputs.operation == 'publish'
+        env:
+          EXPECTED_SHA: ${{ inputs.expected_sha }}
+          REF_PROTECTED: ${{ github.ref_protected }}
+          VERCEL_ORG_ID: ${{ inputs.team_id }}
+          VERCEL_PROJECT_ID: ${{ inputs.project_id }}
+          CREDENTIAL_SOURCE: ${{ inputs.credential_source }}
+          VERCEL_TOKEN: ${{ secrets.VERCEL_TOKEN }}
+          BACKEND_VALIDATED_SHA: ${{ inputs.backend_validated_sha }}
+          RELEASE_CONFIRMATION: ${{ inputs.release_confirmation }}
+        run: python3 scripts/release-vercel-demo.py --stage publish
+  require-release:
+    if: always()
+    needs: [release-environment, release-temporary]
+    runs-on: ubuntu-latest
+    timeout-minutes: 2
+    steps:
+      - name: Reject failed, cancelled or incorrectly skipped operation
+        env:
+          SOURCE: ${{ inputs.credential_source }}
+          ENVIRONMENT_RESULT: ${{ needs.release-environment.result }}
+          TEMPORARY_RESULT: ${{ needs.release-temporary.result }}
+        run: |
+          case "$SOURCE" in
+            environment) test "$ENVIRONMENT_RESULT" = success && test "$TEMPORARY_RESULT" = skipped ;;
+            repository-temporary) test "$TEMPORARY_RESULT" = success && test "$ENVIRONMENT_RESULT" = skipped ;;
+            *) exit 1 ;;
+          esac

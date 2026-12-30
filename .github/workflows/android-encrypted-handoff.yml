@@ -1,0 +1,112 @@
+name: Android encrypted private handoff
+on:
+  workflow_dispatch:
+    inputs:
+      approved_sha:
+        description: Exact trusted main SHA with successful Foundation push
+        required: true
+        type: string
+      foundation_run_id:
+        description: Successful same-SHA Foundation push run ID
+        required: true
+        type: string
+      abi:
+        description: Device ABI confirmed by recipient
+        required: true
+        type: choice
+        options:
+          - arm64-v8a
+          - armeabi-v7a
+          - x86_64
+          - x86
+      recipient_cert_b64:
+        description: Ephemeral recipient PUBLIC RSA-3072 X.509 DER certificate (base64)
+        required: true
+        type: string
+      publishable_key:
+        description: Supabase demo PUBLIC publishable key, never management credentials
+        required: true
+        type: string
+      ciphertext_delivery_approved:
+        description: Explicit owner approval to expose only encrypted ciphertext for this SHA
+        required: true
+        type: boolean
+        default: false
+
+permissions:
+  contents: read
+  actions: read
+
+concurrency:
+  group: android-encrypted-handoff
+  cancel-in-progress: false
+
+jobs:
+  handoff:
+    if: github.ref == 'refs/heads/main' && inputs.ciphertext_delivery_approved == true
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    env:
+      APPROVED_SHA: ${{ inputs.approved_sha }}
+      APPROVED_ABI: ${{ inputs.abi }}
+      FOUNDATION_RUN_ID: ${{ inputs.foundation_run_id }}
+      RECIPIENT_CERT_B64: ${{ inputs.recipient_cert_b64 }}
+      EXPO_PUBLIC_SUPABASE_URL: https://zoaxysnhxpksiwcyrpco.supabase.co
+      EXPO_PUBLIC_SUPABASE_PUBLISHABLE_KEY: ${{ inputs.publishable_key }}
+      CRESCEDIA_CIPHERTEXT_APPROVED: 'true'
+      EXPO_NO_TELEMETRY: '1'
+      CI: '1'
+    steps:
+      - name: Verify protected main and successful Foundation for the exact SHA
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          python3 - <<'PY'
+          import json, os, re, urllib.request
+          sha = os.environ["APPROVED_SHA"]
+          run_id = os.environ["FOUNDATION_RUN_ID"]
+          assert re.fullmatch(r"[a-f0-9]{40}", sha) and sha == os.environ["GITHUB_SHA"]
+          assert re.fullmatch(r"[1-9][0-9]*", run_id)
+          repo = os.environ["GITHUB_REPOSITORY"]
+          assert repo.casefold() == "marialemos/fiap-hackathon-2027"
+          def get(path):
+              req = urllib.request.Request("https://api.github.com/repos/" + repo + path,
+                  headers={"Authorization": "Bearer " + os.environ["GH_TOKEN"], "Accept": "application/vnd.github+json"})
+              with urllib.request.urlopen(req, timeout=30) as r:
+                  return json.load(r)
+          main = get("/branches/main")
+          assert main["protected"] and main["commit"]["sha"] == sha
+          run = get("/actions/runs/" + run_id)
+          assert run["head_sha"] == sha and run["head_branch"] == "main" and run["event"] == "push"
+          assert run["status"] == "completed" and run["conclusion"] == "success"
+          assert run["path"].split("@")[0] == ".github/workflows/foundation.yml"
+          jobs = get("/actions/runs/" + run_id + "/attempts/" + str(run["run_attempt"]) + "/jobs?per_page=100")
+          expected = {"preflight-security-and-syntax", "documentation", "local-pgtap", "native-unit", "workspace-install", "android / android-maestro", "ci-required"}
+          actual = {j["name"] for j in jobs["jobs"] if j["conclusion"] == "success"}
+          assert expected <= actual
+          print("Exact protected-main SHA and Foundation gates confirmed.")
+          PY
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          ref: ${{ inputs.approved_sha }}
+          persist-credentials: false
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1
+        with:
+          node-version-file: .node-version
+      - uses: actions/setup-java@d1374f8ac74474200d16ef8ecee22c7ae7a51880
+        with:
+          distribution: temurin
+          java-version: '17'
+      - run: npm install --global pnpm@10.34.10
+      - name: Build, verify, sign and encrypt before any artifact transfer
+        run: bash scripts/build-android-demo-encrypted.sh
+      - name: Upload ciphertext and receipt only (never plaintext, APK, or logs)
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
+        with:
+          name: crescedia-encrypted-handoff
+          path: |
+            ${{ runner.temp }}/crescedia-encrypted-delivery/delivery.cms
+            ${{ runner.temp }}/crescedia-encrypted-delivery/receipt.json
+          if-no-files-found: error
+          retention-days: 1
+          compression-level: 0
