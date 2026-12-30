@@ -18,61 +18,114 @@ FONTS = ("Manrope_400Regular.ttf", "Manrope_700Bold.ttf")
 ALLOWED_ABIS = {"arm64-v8a", "armeabi-v7a", "x86_64", "x86"}
 
 
-def require(condition, message):
+class VerificationFailure(ValueError):
+    """Fixed source-defined categories only, never untrusted archive contents."""
+
+
+def require(condition, code):
     if not condition:
-        raise ValueError(message)
+        raise VerificationFailure(code)
+
+
+def diagnostic_code(exc):
+    # Match exact allowlisted fixed categories rather than interpolating exceptions.
+    allowed = {
+        "MANIFEST_PACKAGE",
+        "MANIFEST_APPLICATION",
+        "MANIFEST_CLEARTEXT",
+        "MANIFEST_DEBUGGABLE",
+        "MANIFEST_NETWORK_CONFIG",
+        "MANIFEST_TEST_ONLY",
+        "MANIFEST_MIN_SDK",
+        "ZIP_DUPLICATE",
+        "ZIP_SMOKE_CONFIG",
+        "ABI_REQUEST",
+        "ABI_CONTENT",
+        "ABI_REACT_NATIVE",
+        "BUNDLE_MISSING",
+        "BUNDLE_DEMO_CONFIG",
+        "BUNDLE_SMOKE_CONFIG",
+        "FONT_CONTENT",
+        "SIGNATURE_NOT_CHECKED",
+        "SIGNATURE_CERTIFICATE",
+        "SIGNATURE_SCHEME",
+        "INPUT_REQUIRED",
+        "INPUT_SHA",
+        "INPUT_DEMO_PUBLIC_KEY",
+        "MANIFEST_TARGET_SDK", "ZIP_CRC", "FONT_MISSING",
+        "FONT_SOURCE_UNAVAILABLE", "BUNDLE_URL", "BUNDLE_PUBLIC_KEY",
+    }
+    if isinstance(exc, VerificationFailure) and str(exc) in allowed:
+        return str(exc)
+    if isinstance(exc, ET.ParseError):
+        return "MANIFEST_XML"
+    if isinstance(exc, zipfile.BadZipFile):
+        return "ZIP_INVALID"
+    if isinstance(exc, KeyError):
+        return "ZIP_ENTRY_MISSING"
+    if isinstance(exc, OSError):
+        return "LOCAL_IO"
+    return "VERIFIER_INVALID_INPUT"
 
 
 def verify_manifest(data):
     m = ET.fromstring(data)
-    require(m.tag == "manifest" and m.get("package") == PACKAGE, "Unexpected application id")
+    require(m.tag == "manifest" and m.get("package") == PACKAGE, "MANIFEST_PACKAGE")
     app = m.find("application")
-    require(app is not None, "Application missing")
-    require(app.get(NS + "usesCleartextTraffic", "false").lower() == "false", "Cleartext enabled")
-    require(app.get(NS + "debuggable", "false").lower() == "false", "APK debuggable")
+    require(app is not None, "MANIFEST_APPLICATION")
+    require(app.get(NS + "usesCleartextTraffic", "false").lower() == "false", "MANIFEST_CLEARTEXT")
+    require(app.get(NS + "debuggable", "false").lower() == "false", "MANIFEST_DEBUGGABLE")
     # Do not accept any custom network config without human review; no local smoke exception.
-    require(app.get(NS + "networkSecurityConfig") is None, "Unexpected network security config")
-    require(m.get(NS + "testOnly", "false").lower() == "false" and app.get(NS + "testOnly", "false").lower() == "false", "APK testOnly")
+    require(app.get(NS + "networkSecurityConfig") is None, "MANIFEST_NETWORK_CONFIG")
+    require(m.get(NS + "testOnly", "false").lower() == "false" and app.get(NS + "testOnly", "false").lower() == "false", "MANIFEST_TEST_ONLY")
     uses_sdk = m.find("uses-sdk")
-    require(uses_sdk is not None and (uses_sdk.get(NS + "minSdkVersion") or "").isdigit(), "Minimum SDK unknown")
-    return {"package": PACKAGE, "minSdk": int(uses_sdk.get(NS + "minSdkVersion")), "versionName": m.get(NS + "versionName"), "versionCode": m.get(NS + "versionCode")}
+    require(uses_sdk is not None and (uses_sdk.get(NS + "minSdkVersion") or "").isdigit(), "MANIFEST_MIN_SDK")
+    require(uses_sdk.get(NS + "targetSdkVersion") == "36", "MANIFEST_TARGET_SDK")
+    return {"package": PACKAGE, "minSdk": int(uses_sdk.get(NS + "minSdkVersion")), "targetSdk": 36, "versionName": m.get(NS + "versionName"), "versionCode": m.get(NS + "versionCode")}
 
 
 def verify_zip(z, font_source, abis, public_key):
     names = z.namelist()
-    require(len(names) == len(set(names)), "Duplicate zip entries")
-    require(not any("crescedia_smoke_network" in name for name in names), "Emulator smoke config present")
-    require(set(abis) and set(abis) <= ALLOWED_ABIS and len(abis) == len(set(abis)), "Invalid ABI set")
+    require(len(names) == len(set(names)), "ZIP_DUPLICATE")
+    require(not any("crescedia_smoke_network" in name for name in names), "ZIP_SMOKE_CONFIG")
+    require(set(abis) and set(abis) <= ALLOWED_ABIS and len(abis) == len(set(abis)), "ABI_REQUEST")
     actual = {n.split("/")[1] for n in names if n.startswith("lib/") and n.endswith(".so") and len(n.split("/")) == 3}
-    require(actual == set(abis), "Unexpected native ABI set")
+    require(actual == set(abis), "ABI_CONTENT")
     for abi in abis:
-        require(any(n.startswith(f"lib/{abi}/") and n.endswith(".so") and "reactnative" in n for n in names), "React Native library missing")
-    require("assets/index.android.bundle" in names, "Embedded JS bundle missing")
+        require(any(n.startswith(f"lib/{abi}/") and n.endswith(".so") and "reactnative" in n for n in names), "ABI_REACT_NATIVE")
+    require("assets/index.android.bundle" in names, "BUNDLE_MISSING")
     bundle = z.read("assets/index.android.bundle")
-    require(PROJECT_URL in bundle and public_key in bundle, "Expected demo configuration not embedded")
+    require(PROJECT_URL in bundle, "BUNDLE_URL")
+    require(public_key in bundle, "BUNDLE_PUBLIC_KEY")
     # Local HTTP endpoint literals may be present in shared validator code; the approved
     # exact injected project URL/key and signed manifest, not absence of generic literals,
     # are the positive build evidence.
-    require(b"@xml/crescedia_smoke_network" not in bundle, "Local smoke network marker present")
+    require(b"@xml/crescedia_smoke_network" not in bundle, "BUNDLE_SMOKE_CONFIG")
     hashes = {}
     for font in FONTS:
-        packaged = z.read("assets/fonts/" + font)
-        require(packaged == font_source(font), "B00 font bytes differ")
+        name = "assets/fonts/" + font
+        require(name in names, "FONT_MISSING")
+        packaged = z.read(name)
+        try:
+            expected = font_source(font)
+        except OSError:
+            raise VerificationFailure("FONT_SOURCE_UNAVAILABLE") from None
+        require(packaged == expected, "FONT_CONTENT")
         hashes[font] = hashlib.sha256(packaged).hexdigest()
     return {"abis": sorted(actual), "embeddedBundleSha256": hashlib.sha256(bundle).hexdigest(), "fontSha256": hashes}
 
 
 def verify_signature(s, *, checked_by_apksigner):
-    require(checked_by_apksigner, "Offline caller must first invoke apksigner verify and require success")
+    require(checked_by_apksigner, "SIGNATURE_NOT_CHECKED")
     lines = re.findall(r"^Signer #\d+ certificate SHA-256 digest:\s*([a-fA-F0-9]{64})\s*$", s, re.M)
-    require(len(lines) == 1 and "CN=CresceDia Academic Demo" in s, "Unexpected or multiple signing certificates")
-    require(re.search(r"Verified using v[23] scheme.*:\s*true", s) is not None, "Modern APK signature absent")
+    require(len(lines) == 1 and "CN=CresceDia Academic Demo" in s, "SIGNATURE_CERTIFICATE")
+    require(re.search(r"Verified using v[23] scheme.*:\s*true", s) is not None, "SIGNATURE_SCHEME")
     return lines[0].lower()
 
 
 def self_test():
-    manifest = '<manifest xmlns:android="http://schemas.android.com/apk/res/android" package="com.hackathon2027.app" android:versionName="0.0.0" android:versionCode="1"><uses-sdk android:minSdkVersion="24"/><application android:usesCleartextTraffic="false"/></manifest>'
-    require(verify_manifest(manifest)["minSdk"] == 24, "Manifest positive")
+    manifest = '<manifest xmlns:android="http://schemas.android.com/apk/res/android" package="com.hackathon2027.app" android:versionName="0.0.0" android:versionCode="1"><uses-sdk android:minSdkVersion="24" android:targetSdkVersion="36"/><application android:usesCleartextTraffic="false"/></manifest>'
+    require(verify_manifest(manifest)["minSdk"] == 24 and verify_manifest(manifest)["targetSdk"] == 36, "Manifest positive")
     signature = "Verified using v2 scheme (APK Signature Scheme v2): true\nSigner #1 certificate DN: CN=CresceDia Academic Demo\nSigner #1 certificate SHA-256 digest: " + "a" * 64
     require(verify_signature(signature, checked_by_apksigner=True) == "a" * 64, "Signature format positive")
     key = b"sb_publishable_synthetic"
@@ -97,6 +150,8 @@ def self_test():
         lambda: verify_manifest(manifest.replace('usesCleartextTraffic="false"', 'usesCleartextTraffic="true"')),
         lambda: verify_manifest(manifest.replace('<application ', '<application android:networkSecurityConfig="@xml/custom" ')),
         lambda: verify_manifest(manifest.replace(PACKAGE, "com.other")),
+        lambda: verify_manifest(manifest.replace('targetSdkVersion="36"', 'targetSdkVersion="27"')),
+        lambda: verify_manifest(manifest.replace(' android:targetSdkVersion="36"', "")),
         lambda: verify_manifest(manifest.replace('<application ', '<application android:debuggable="true" ')),
         lambda: verify_signature(signature, checked_by_apksigner=False),
         lambda: verify_signature(signature.replace("CN=CresceDia Academic Demo", "CN=Android Debug"), checked_by_apksigner=True),
@@ -105,6 +160,8 @@ def self_test():
         lambda: check_zip({"res/xml/crescedia_smoke_network.xml": b"x"}),
         lambda: check_zip({"assets/fonts/" + FONTS[0]: b"wrong"}),
         lambda: check_zip(remove=("assets/index.android.bundle",)),
+        lambda: check_zip(remove=("assets/fonts/" + FONTS[0],)),
+        lambda: check_zip({"assets/index.android.bundle": PROJECT_URL + b" wrong"}),
     ]
     for f in negatives:
         try:
@@ -112,6 +169,10 @@ def self_test():
         except (ValueError, KeyError):
             continue
         raise AssertionError("Negative fixture accepted")
+    require(diagnostic_code(VerificationFailure("BUNDLE_URL")) == "BUNDLE_URL", "Diagnostic code lost")
+    require(diagnostic_code(VerificationFailure("sensitive-input")) == "VERIFIER_INVALID_INPUT", "Untrusted diagnostic leaked")
+    require(diagnostic_code(KeyError("sensitive-input")) == "ZIP_ENTRY_MISSING", "Untrusted filename leaked")
+    require(diagnostic_code(OSError("sensitive-input")) == "LOCAL_IO", "Untrusted IO text leaked")
     print(f"Offline verifier: 3 positive groups, {len(negatives)} negative fixtures passed; no real APK was tested.")
 
 
@@ -124,14 +185,15 @@ def main():
     if a.self_test:
         self_test()
         return
-    require(all(getattr(a, n) for n in ("apk", "manifest", "signature", "root", "sha", "abis", "output")), "Missing build evidence parameters")
-    require(re.fullmatch(r"[a-f0-9]{40}", a.sha) is not None, "Expected full SHA")
+    require(all(getattr(a, n) for n in ("apk", "manifest", "signature", "root", "sha", "abis", "output")), "INPUT_REQUIRED")
+    require(re.fullmatch(r"[a-f0-9]{40}", a.sha) is not None, "INPUT_SHA")
     public_key = os.environ.get("EXPO_PUBLIC_SUPABASE_PUBLISHABLE_KEY", "")
-    require(re.fullmatch(r"sb_publishable_[A-Za-z0-9_-]+", public_key) is not None, "Expected public project key")
+    require(re.fullmatch(r"sb_publishable_[A-Za-z0-9_-]+", public_key) is not None, "INPUT_DEMO_PUBLIC_KEY")
     apk = Path(a.apk)
     fonts = Path(a.root, "packages/ui/assets/fonts")
     evidence = verify_manifest(Path(a.manifest).read_text(encoding="utf-8"))
     with zipfile.ZipFile(apk) as z:
+        require(z.testzip() is None, "ZIP_CRC")
         evidence.update(verify_zip(z, lambda f: (fonts / f).read_bytes(), a.abis.split(","), public_key.encode("ascii")))
     evidence.update({
         "sha": a.sha,
@@ -152,5 +214,5 @@ if __name__ == "__main__":
         main()
     except (ValueError, KeyError, ET.ParseError, zipfile.BadZipFile, OSError) as exc:
         # Never include input, archive path, or key text in stdout.
-        print("APK verification failed; inspect diagnostics privately.", file=sys.stderr)
+        print("APK verification failed; code=" + diagnostic_code(exc), file=sys.stderr)
         sys.exit(1)
