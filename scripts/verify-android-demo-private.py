@@ -237,17 +237,49 @@ def verify_zip(z, font_source, abis, public_key):
 
 def verify_signature(s, *, checked_by_apksigner):
     require(checked_by_apksigner, "SIGNATURE_NOT_CHECKED")
-    lines = re.findall(r"^Signer #\d+ certificate SHA-256 digest:\s*([a-fA-F0-9]{64})\s*$", s, re.M)
-    require(len(lines) == 1 and "CN=CresceDia Academic Demo" in s, "SIGNATURE_CERTIFICATE")
+    # Build-tools 37 reports scheme-specific signer labels; older apksigner
+    # reports an indexed signer. Match the DN and certificate (not public key)
+    # digest on exactly the same single, supported signer label.
+    digests = re.findall(r"^(.+?)certificate SHA-256 digest:[ \t]*([a-fA-F0-9]{64})[ \t]*$", s, re.M)
+    names = re.findall(r"^(.+?)certificate DN:[ \t]*(.*)$", s, re.M)
+    counts = re.findall(r"^Number of signers:[ \t]*(.*)$", s, re.M)
+    require(not counts or counts == ["1"], "SIGNATURE_CERTIFICATE")
+    require(len(digests) == 1 and len(names) == 1, "SIGNATURE_CERTIFICATE")
+    label, digest = digests[0]
+    require(label in ("Signer #1 ", "V2 Signer: ", "V3.0 Signer: ") and
+            names[0] == (label, "CN=CresceDia Academic Demo"), "SIGNATURE_CERTIFICATE")
     require(re.search(r"Verified using v[23] scheme.*:\s*true", s) is not None, "SIGNATURE_SCHEME")
-    return lines[0].lower()
+    return digest.lower()
 
 
 def self_test():
     manifest = '<manifest xmlns:android="http://schemas.android.com/apk/res/android" package="com.hackathon2027.app" android:versionName="0.0.0" android:versionCode="1"><uses-sdk android:minSdkVersion="24" android:targetSdkVersion="36"/><application android:usesCleartextTraffic="false"/></manifest>'
     require(verify_manifest(manifest)["minSdk"] == 24 and verify_manifest(manifest)["targetSdk"] == 36, "Manifest positive")
     signature = "Verified using v2 scheme (APK Signature Scheme v2): true\nSigner #1 certificate DN: CN=CresceDia Academic Demo\nSigner #1 certificate SHA-256 digest: " + "a" * 64
-    require(verify_signature(signature, checked_by_apksigner=True) == "a" * 64, "Signature format positive")
+    require(verify_signature(signature, checked_by_apksigner=True) == "a" * 64, "Legacy signature format positive")
+    sdk37_v3 = ("Verified using v3 scheme (APK Signature Scheme v3): true\nNumber of signers: 1\n"
+                "V3.0 Signer: certificate DN: CN=CresceDia Academic Demo\n"
+                "V3.0 Signer: certificate SHA-256 digest: " + "A" * 64 + "\n"
+                "V3.0 Signer: public key SHA-256 digest: " + "b" * 64)
+    sdk37_v2 = sdk37_v3.replace("v3 scheme (APK Signature Scheme v3)", "v2 scheme (APK Signature Scheme v2)").replace("V3.0 Signer: ", "V2 Signer: ")
+    for fixture in (sdk37_v3, sdk37_v2):
+        require(verify_signature(fixture, checked_by_apksigner=True) == "a" * 64, "SDK37 signature format positive")
+    for fixture in (
+        sdk37_v3.replace("Number of signers: 1", "Number of signers: 2"),
+        sdk37_v3.replace("V3.0 Signer: certificate DN", "V2 Signer: certificate DN"),
+        sdk37_v3.replace("CN=CresceDia Academic Demo", "CN=CresceDia Academic Demo unexpected"),
+        sdk37_v3.replace("certificate SHA-256 digest:", "public key SHA-256 digest:"),
+        sdk37_v3 + "\nSigner #2 certificate SHA-256 digest: " + "c" * 64,
+        sdk37_v3.replace("V3.0 Signer: ", "Unknown Signer: "),
+        sdk37_v3.replace(": true", ": false"),
+    ):
+        try:
+            verify_signature(fixture, checked_by_apksigner=True)
+        except VerificationFailure:
+            pass
+        else:
+            raise AssertionError("Unexpected signature accepted")
+
     key = b"sb_publishable_synthetic"
     fonts = {f: f.encode() for f in FONTS}
     def make_zip(overrides=None, remove=()):
