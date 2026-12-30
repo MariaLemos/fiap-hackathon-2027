@@ -57,7 +57,7 @@ def diagnostic_code(exc):
         "INPUT_SHA",
         "INPUT_DEMO_PUBLIC_KEY",
         "MANIFEST_TARGET_SDK", "ZIP_CRC", "FONT_MISSING",
-        "ZIP_ENCRYPTED", "ZIP_UNSUPPORTED", "ZIP_DECOMPRESSION",
+        "ZIP_ENCRYPTED", "ZIP_UNSUPPORTED", "ZIP_DECOMPRESSION", "ZIP_INVALID",
         "FONT_SOURCE_UNAVAILABLE", "BUNDLE_URL", "BUNDLE_PUBLIC_KEY",
     }
     if isinstance(exc, VerificationFailure) and str(exc) in allowed:
@@ -81,21 +81,75 @@ def open_apk_zip(source):
         raise VerificationFailure("ZIP_UNSUPPORTED") from None
 
 
+ZIP_CHUNK = 1024 * 1024
+
+
+def verify_member_data(z, entry):
+    # zipfile already resolves ZIP64 central metadata/offsets and validates
+    # local filename, header, and overlapping entries on open. Do not parse
+    # central directory, extras, or optional data descriptors again.
+    fp = z.fp
+    fp.seek(entry.header_offset)
+    header = fp.read(30)
+    require(len(header) == 30 and header[:4] == b"PK\x03\x04", "ZIP_INVALID")
+    local_flags, local_method = struct.unpack_from("<HH", header, 6)
+    require(not (local_flags & (1 | 64)), "ZIP_ENCRYPTED")
+    require(local_flags == entry.flag_bits and local_method == entry.compress_type, "ZIP_INVALID")
+    name_len, extra_len = struct.unpack_from("<HH", header, 26)
+    with z.open(entry):
+        pass  # Standard library local name and overlap checks, no decompression.
+    fp.seek(entry.header_offset + 30 + name_len + extra_len)
+    remaining = entry.compress_size
+    total = crc = 0
+    decoder = zlib.decompressobj(-15) if entry.compress_type == zipfile.ZIP_DEFLATED else None
+
+    def account(data):
+        nonlocal total, crc
+        total += len(data)
+        require(total <= entry.file_size, "ZIP_DECOMPRESSION")
+        crc = zlib.crc32(data, crc)
+
+    while remaining:
+        chunk = fp.read(min(remaining, ZIP_CHUNK))
+        require(bool(chunk), "ZIP_INVALID")
+        remaining -= len(chunk)
+        if decoder is None:
+            account(chunk)
+        else:
+            require(not decoder.eof, "ZIP_DECOMPRESSION")
+            while chunk:
+                out = decoder.decompress(chunk, ZIP_CHUNK)
+                account(out)
+                tail = decoder.unconsumed_tail
+                require(not decoder.unused_data, "ZIP_DECOMPRESSION")
+                require(len(tail) < len(chunk) or bool(out), "ZIP_DECOMPRESSION")
+                chunk = tail
+    if decoder is not None:
+        # A max_length-limited call may leave output buffered after consuming
+        # the final input. Drain in bounded chunks, never unbounded flush().
+        while not decoder.eof:
+            out = decoder.decompress(b"", ZIP_CHUNK)
+            if not out:
+                break
+            account(out)
+        require(decoder.eof and not decoder.unused_data and not decoder.unconsumed_tail, "ZIP_DECOMPRESSION")
+    require(total == entry.file_size and crc == entry.CRC, "ZIP_CRC")
+
+
 def verify_archive_integrity(z):
     # APKs contain STORED and DEFLATED entries, never password-encrypted members.
-    # Reject unsupported data before testzip opens any member.
+    # zipfile.testzip alone can accept local-only encrypted flags and incomplete
+    # DEFLATE streams with matching length/CRC. Stream raw payload exactly once.
     for entry in z.infolist():
         require(not (entry.flag_bits & (1 | 64)), "ZIP_ENCRYPTED")
         require(not (entry.flag_bits & 32), "ZIP_UNSUPPORTED")
         require(entry.compress_type in (zipfile.ZIP_STORED, zipfile.ZIP_DEFLATED), "ZIP_UNSUPPORTED")
-    try:
-        bad_entry = z.testzip()
-    except (zlib.error, EOFError, struct.error):
-        raise VerificationFailure("ZIP_DECOMPRESSION") from None
-    except (NotImplementedError, RuntimeError):
-        # Scope limited to zipfile's traversal, not the verification code.
-        raise VerificationFailure("ZIP_UNSUPPORTED") from None
-    require(bad_entry is None, "ZIP_CRC")
+        try:
+            verify_member_data(z, entry)
+        except (zlib.error, EOFError, struct.error):
+            raise VerificationFailure("ZIP_DECOMPRESSION") from None
+        except (NotImplementedError, RuntimeError):
+            raise VerificationFailure("ZIP_UNSUPPORTED") from None
 
 
 def verify_manifest(data):
@@ -220,6 +274,9 @@ def self_test():
     cases = [
         (base, None),
         (mutate([(6, 1), (central + 8, 1)]), "ZIP_ENCRYPTED"),
+        (mutate([(6, 1)]), "ZIP_ENCRYPTED"),
+        (mutate([(6, 8)]), "ZIP_INVALID"),
+        (mutate([(8, 8)]), "ZIP_INVALID"),
         (mutate([(6, 64), (central + 8, 64)]), "ZIP_ENCRYPTED"),
         (mutate([(6, 32), (central + 8, 32)]), "ZIP_UNSUPPORTED"),
         (mutate([(8, 99), (central + 10, 99)]), "ZIP_UNSUPPORTED"),
@@ -233,6 +290,40 @@ def self_test():
     bad_deflate = bytearray(compressed.getvalue())
     bad_deflate[data_start] = 7  # invalid DEFLATE block type 3
     cases.append((bytes(bad_deflate), "ZIP_DECOMPRESSION"))
+    incomplete = bytearray(compressed.getvalue())
+    require(bool(incomplete[data_start] & 1), "Expected one final synthetic DEFLATE block")
+    incomplete[data_start] &= ~1
+    # Python's testzip accepts this, despite missing final block marker.
+    with zipfile.ZipFile(io.BytesIO(incomplete)) as z:
+        require(z.testzip() is None, "Fixture no longer exercises incomplete stream")
+    cases.append((bytes(incomplete), "ZIP_DECOMPRESSION"))
+    # Local ZIP64 and streaming data-descriptor positives; no custom parser.
+    class NonSeekable(io.BytesIO):
+        def seekable(self): return False
+        def seek(self, *args): raise OSError("synthetic nonseekable")
+    for container in (io.BytesIO(), NonSeekable()):
+        with zipfile.ZipFile(container,"w",compression=zipfile.ZIP_DEFLATED) as z:
+            with z.open(sentinel,"w",force_zip64=True) as member:
+                member.write(b"A" * (3 * ZIP_CHUNK + 1))
+        cases.append((container.getvalue(), None))
+    # Exercise central directory ZIP64 resolution (small synthetic data via
+    # the standard writer's limit, restored immediately).
+    old_limit = zipfile.ZIP64_LIMIT
+    try:
+        zipfile.ZIP64_LIMIT = 128
+        central64 = io.BytesIO()
+        with zipfile.ZipFile(central64,"w",compression=zipfile.ZIP_DEFLATED) as z:
+            z.writestr(sentinel,b"A"*1000)
+    finally:
+        zipfile.ZIP64_LIMIT = old_limit
+    cases.append((central64.getvalue(),None))
+    # Deflated true output larger than central uncompressed size and CRC.
+    # zipfile may truncate output to the claimed size; streaming must not.
+    wrong_size = bytearray(compressed.getvalue())
+    cd = wrong_size.index(b"PK\x01\x02")
+    struct.pack_into("<I",wrong_size,cd+24,99)
+    struct.pack_into("<I",wrong_size,cd+16,zlib.crc32(b"A"*99))
+    cases.append((bytes(wrong_size),"ZIP_DECOMPRESSION"))
     with tempfile.TemporaryDirectory(prefix="synthetic-private-path-") as tmp:
         tmp = Path(tmp)
         mf, sig, pkg, out = (tmp / n for n in ("manifest", "signature", "synthetic-private.apk", "output"))
@@ -250,7 +341,7 @@ def self_test():
                 text=True, capture_output=True)
             require(result.returncode == 1 and result.stdout == "" and result.stderr == "APK verification failed; code=" + expected + "\n", "CLI ZIP diagnostic mismatch")
             require(not out.exists(), "Rejected input emitted evidence")
-    print("ZIP format guards: 1 positive and 8 CLI negatives passed without filename/path leakage.")
+    print(f"ZIP format guards: {sum(code is None for _,code in cases)} positives and {sum(code is not None for _,code in cases)} CLI negatives passed without filename/path leakage.")
     print(f"Offline verifier: 3 positive groups, {len(negatives)} negative fixtures passed; no real APK was tested.")
 
 
