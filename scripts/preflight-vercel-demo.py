@@ -10,43 +10,52 @@ class NoRedirect(urllib.request.HTTPRedirectHandler):
 class RequestFailure(Exception):
     def __init__(self, status=None):
         self.status = status
-def require(condition):
+class ScopeFailure(ValueError):
+    pass
+def require(condition, code="scope"):
     if not condition:
-        raise ValueError("scope")
+        raise ScopeFailure(code)
 def verify_project(project, team_id, identifier=None):
-    require(isinstance(project, dict) and project.get("accountId") == team_id
-            and project.get("name") == PROJECT_NAME)
+    require(isinstance(project, dict), "project-response-shape")
+    require(project.get("accountId") == team_id, "project-owner-mismatch")
+    require(project.get("name") == PROJECT_NAME, "project-name-mismatch")
     actual = project.get("id")
-    require(isinstance(actual, str) and re.fullmatch(r"prj_[A-Za-z0-9]+", actual) is not None)
-    require(identifier is None or actual == identifier)
+    require(isinstance(actual, str) and re.fullmatch(r"prj_[A-Za-z0-9]+", actual) is not None, "project-id-invalid")
+    require(identifier is None or actual == identifier, "project-id-mismatch")
     return actual
 def execute(operation, team_id, source, request):
-    require(operation in ("verify", "bootstrap"))
-    require(re.fullmatch(r"team_[A-Za-z0-9]+", team_id) is not None)
-    require(source in ("environment", "repository-temporary"))
+    require(operation in ("verify", "bootstrap"), "operation-invalid")
+    require(re.fullmatch(r"team_[A-Za-z0-9]+", team_id) is not None, "team-id-invalid")
+    require(source in ("environment", "repository-temporary"), "credential-source-invalid")
     if source == "environment":
         # Project-scoped credentials can read that exact project but may not
         # read the owning team. Do not broaden scope or fall back to bootstrap.
-        require(operation == "verify")
+        require(operation == "verify", "project-token-verification-only")
         scope = urllib.parse.urlencode({"teamId": team_id})
         project = request("GET", "/v9/projects/" + PROJECT_NAME + "?" + scope)
         return ("project-existing", verify_project(project, team_id))
     team = request("GET", "/v2/teams/" + team_id)
-    require(team["id"] == team_id and team["slug"] == TEAM_SLUG and team["billing"]["plan"] == "hobby")
-    require(team.get("defaultContinuousUsageKind", "unmetered") == "unmetered")
+    require(isinstance(team, dict), "team-response-shape")
+    require(team.get("id") == team_id, "team-id-mismatch")
+    require(team.get("slug") == TEAM_SLUG, "team-slug-mismatch")
+    require(isinstance(team.get("billing"), dict), "team-billing-unavailable")
+    require(team["billing"].get("plan") == "hobby", "team-not-hobby")
+    require(team.get("defaultContinuousUsageKind", "unmetered") == "unmetered", "team-default-usage-not-unmetered")
     scope = urllib.parse.urlencode({"teamId": team_id})
     listing = request("GET", "/v10/projects?" + scope + "&limit=100")
     # The official v10 endpoint documents array and paginated variants.
     # Never infer absence from a full page or a continuation cursor.
     if isinstance(listing, list):
         projects = listing
-        require(len(projects) < 100)
+        require(len(projects) < 100, "project-list-full")
     else:
+        require(isinstance(listing, dict) and isinstance(listing.get("projects"), list), "project-list-shape")
         projects = listing["projects"]
-        require(isinstance(projects, list) and listing["pagination"].get("next") is None)
-    require(all(isinstance(project,dict) and project.get("accountId") == team_id for project in projects))
+        require(isinstance(listing.get("pagination"), dict), "project-list-pagination-shape")
+        require(listing["pagination"].get("next") is None, "project-list-continuation")
+    require(all(isinstance(project,dict) and project.get("accountId") == team_id for project in projects), "project-list-owner-mismatch")
     matches = [project for project in projects if project.get("name") == PROJECT_NAME]
-    require(len(matches) <= 1)
+    require(len(matches) <= 1, "project-name-ambiguous")
     if matches:
         project_id = verify_project(matches[0],team_id)
         verified = request("GET", "/v9/projects/" + project_id + "?" + scope)
@@ -54,7 +63,7 @@ def execute(operation, team_id, source, request):
         return ("existing", project_id)
     if operation == "verify":
         return ("absent", None)
-    require(not projects)  # Dedicated team must be empty before first bootstrap.
+    require(not projects, "team-not-empty")  # Dedicated team must be empty before first bootstrap.
     # Confirm exact-name absence before the single, explicit bootstrap POST.
     try:
         existing = request("GET", "/v9/projects/" + PROJECT_NAME + "?" + scope)
@@ -69,7 +78,7 @@ def execute(operation, team_id, source, request):
     verified = request("GET", "/v9/projects/" + project_id + "?" + scope)
     verify_project(verified, team_id, project_id)
     require(verified.get("framework") == "nextjs" and verified.get("rootDirectory") == "apps/web"
-            and not verified.get("link") and not verified.get("gitRepository"))
+            and not verified.get("link") and not verified.get("gitRepository"), "created-project-settings-mismatch")
     return ("created", project_id)
 def self_test():
     team_id = "team_Test123"
@@ -91,10 +100,12 @@ def self_test():
         require(execute(mode,team_id,source,request)==expected)
         require([call[0] for call in calls]==methods and not responses)
         return calls
-    def denied(mode, responses, methods, source="repository-temporary", target=team_id):
+    def denied(mode, responses, methods, source="repository-temporary", target=team_id, code=None):
         request,calls = mock(responses)
         try: execute(mode,target,source,request)
-        except (ValueError,RequestFailure,KeyError): pass
+        except (ValueError,RequestFailure,KeyError) as failure:
+            if code is not None:
+                require(isinstance(failure, ScopeFailure) and str(failure) == code)
         else: raise AssertionError("expected denial")
         require([call[0] for call in calls]==methods)
     run("verify",[team,[]],("absent",None),["GET","GET"])
@@ -107,8 +118,11 @@ def self_test():
     denied("invalid",[],[])
     denied("bootstrap",[{**team,"slug":"other"}],["GET"])
     denied("bootstrap",[{**team,"id":"team_Other"}],["GET"])
-    denied("bootstrap",[{**team,"billing":{"plan":"pro"}}],["GET"])
-    denied("bootstrap",[{**team,"defaultContinuousUsageKind":"metered"}],["GET"])
+    denied("bootstrap",[{**team,"billing":{"plan":"pro"}}],["GET"],code="team-not-hobby")
+    denied("bootstrap",[{**team,"defaultContinuousUsageKind":"metered"}],["GET"],code="team-default-usage-not-unmetered")
+    denied("bootstrap",[{**team,"billing":None}],["GET"],code="team-billing-unavailable")
+    denied("bootstrap",[team,{"projects":[]}],["GET","GET"],code="project-list-pagination-shape")
+    denied("bootstrap",[team,{"projects":[],"pagination":{"next":123}}],["GET","GET"],code="project-list-continuation")
     denied("bootstrap",[team,{"projects":[],"pagination":{"next":123}}],["GET","GET"])
     denied("bootstrap",[team,[{**project,"name":"unrelated"}]],["GET","GET"])
     denied("bootstrap",[team,[{**project,"accountId":"team_Other"}]],["GET","GET"])
@@ -155,9 +169,9 @@ if __name__ == "__main__":
         self_test()
         sys.exit(0)
     try:
-        require(os.environ.get("GITHUB_ACTIONS") == "true" and os.environ.get("GITHUB_EVENT_NAME") == "workflow_dispatch" and os.environ.get("GITHUB_REF") == "refs/heads/main" and os.environ.get("REF_PROTECTED") == "true")
-        token = os.environ["VERCEL_TOKEN"]
-        require(bool(token))
+        require(os.environ.get("GITHUB_ACTIONS") == "true" and os.environ.get("GITHUB_EVENT_NAME") == "workflow_dispatch" and os.environ.get("GITHUB_REF") == "refs/heads/main" and os.environ.get("REF_PROTECTED") == "true", "protected-manual-main-required")
+        token = os.environ.get("VERCEL_TOKEN", "")
+        require(bool(token), "token-missing")
         result, identifier = execute(os.environ["OPERATION"], os.environ["VERCEL_TEAM_ID"],
                                      os.environ["CREDENTIAL_SOURCE"], transport(token))
         if result == "project-existing":
@@ -171,6 +185,10 @@ if __name__ == "__main__":
         else:
             print("Empty demo created and verified:", PROJECT_NAME, identifier)
         print("No Git connection, deployment, storage, paid feature or domain requested.")
+    except ScopeFailure as failure:
+        # Only hard-coded categorical labels, never a response value or token.
+        print("Vercel verification stopped at:", str(failure), file=sys.stderr)
+        sys.exit(1)
     except RequestFailure as failure:
         status = failure.status
         print("Vercel request stopped; inspect project before retry. HTTP status:",
