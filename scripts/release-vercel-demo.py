@@ -5,6 +5,7 @@ import json
 import os
 from pathlib import Path
 import re
+import stat
 import subprocess
 import urllib.error
 import urllib.request
@@ -210,20 +211,71 @@ def pulled_env():
     return path, parse_dotenv(path.read_text(encoding="utf-8"))
 
 
-def build_scan(values):
-    output = ROOT / ".vercel/output"
-    require(output.is_dir() and not output.is_symlink(), "Missing prebuilt output.")
+def check_function_alias(output, path):
+    # Build Output API explicitly supports route aliases between .func
+    # directories (including Next.js .rsc.func). Do not follow arbitrary
+    # links, even those whose final resolved path happens to be internal.
+    functions = output / "functions"
+    parts = path.relative_to(output).parts
+    error = "Unsafe prebuilt symlink; only contained direct function aliases allowed."
+    require(len(parts) >= 2 and parts[0] == "functions" and path.name.endswith(".func")
+            and not any(part.endswith(".func") for part in parts[1:-1]), error)
+    link = Path(os.readlink(path))
+    require(not link.is_absolute() and bool(link.parts), error)
+    target = path.parent
+    try:
+        # Walk each component without resolving symlinks or accepting a
+        # transient escape followed by re-entry via '..'. All intermediate
+        # paths and the final destination must be physical directories.
+        for part in link.parts:
+            target = target.parent if part == ".." else target / part
+            require(target == functions or functions in target.parents, error)
+            require(stat.S_ISDIR(target.lstat().st_mode), error)
+        relative = target.relative_to(functions).parts
+        require(relative and target.name.endswith(".func")
+                and not any(part.endswith(".func") for part in relative[:-1]), error)
+        require(stat.S_ISREG((target / ".vc-config.json").lstat().st_mode), error)
+    except (OSError, ValueError):
+        raise ReleaseError(error) from None
+
+
+def build_scan(values, output=None):
+    if output is None:
+        output = ROOT / ".vercel/output"
+    require(output.is_dir() and not output.is_symlink()
+            and output.resolve(strict=True) == output.absolute(), "Missing or unsafe prebuilt output.")
     config = output / "config.json"
     require(config.is_file() and not config.is_symlink(), "Missing Vercel Build Output API config.")
     data = json.loads(config.read_text(encoding="utf-8"))
     require(data.get("version") == 3, "Unexpected Build Output API version.")
     require(not data.get("crons") and not data.get("schedules"), "Unexpected scheduled work in build output.")
     raw = [v.encode() for v in values if v]
-    processed = 0
-    for path in output.rglob("*"):
-        require(not path.is_symlink(), "Prebuilt output must be standalone, no symlinks.")
-        if not path.is_file():
+    def walk_error(_):
+        raise ReleaseError("Unable to inspect all prebuilt output files.")
+
+    def entries():
+        # os.walk without followlinks visits every physical directory; unlike
+        # glob, an inaccessible directory is explicitly a fatal scan error.
+        for directory, dirs, files in os.walk(output, onerror=walk_error, followlinks=False):
+            for name in dirs + files:
+                yield Path(directory) / name
+
+    processed = aliases = 0
+    for path in entries():
+        mode = path.lstat().st_mode
+        # The same physical destination is visited by this non-link-following
+        # traversal; neither alias content nor a path can hide a credential.
+        name = os.fsencode(path.relative_to(output))
+        require(not any(v in name for v in raw), "Public build output contains a provider credential.")
+        if stat.S_ISLNK(mode):
+            require(not any(v in os.fsencode(os.readlink(path)) for v in raw),
+                    "Public build output contains a provider credential.")
+            check_function_alias(output, path)
+            aliases += 1
             continue
+        if stat.S_ISDIR(mode):
+            continue
+        require(stat.S_ISREG(mode), "Unexpected special file in prebuilt output.")
         # Check exact provider token/OIDC value; not a proof against encoded or
         # transformed secrets. Source secret scan already required by Foundation.
         with path.open("rb") as stream:
@@ -235,7 +287,7 @@ def build_scan(values):
                 tail = part[-overlap:] if overlap else b""
         processed += 1
     require(processed > 1, "Empty prebuilt output.")
-    print(f"Prebuilt output checked: {processed} files, Build Output API v3, no raw provider token/OIDC or schedule.")
+    print(f"Prebuilt output checked: {processed} files, {aliases} contained function aliases, Build Output API v3, no raw provider token/OIDC or schedule.")
 
 
 def deploy_identity(stdout):
@@ -361,7 +413,71 @@ def self_test():
         rejects(check_deployment,{**deployment,key:value},*args)
     # The older /v7 list shape is not proof of the exact deployed object.
     rejects(check_deployment,{"uid":identifier,"state":"READY","url":deployment["url"]},*args)
-    print("Vercel release negative tests passed: project/domain/env/public-key/target/SHA.")
+    # Offline BOA fixtures exercising the exact scan, not a looser helper.
+    from tempfile import TemporaryDirectory
+    with TemporaryDirectory() as tmp:
+        output = Path(tmp) / "output"
+        functions = output / "functions"
+        real = functions / "real.func"
+        route = functions / "nested"
+        real.mkdir(parents=True)
+        route.mkdir()
+        (output / "config.json").write_text('{"version":3}')
+        (real / ".vc-config.json").write_text('{"handler":"index.js"}')
+        code = real / "index.js"
+        code.write_text("fixture")
+        token = "fixture-provider-credential"
+        good = route / "index.rsc.func"
+        good.symlink_to("../real.func")
+        build_scan([token], output)
+        # The target is scanned despite the alias, including secret bytes in
+        # file content and names. It remains rejected if the alias is absent.
+        code.write_text(token)
+        rejects(build_scan, [token], output)
+        code.write_text("fixture")
+        named = real / token
+        named.write_text("fixture")
+        rejects(build_scan, [token], output)
+        named.unlink()
+        outer = Path(tmp) / "outside.func"
+        outer.mkdir()
+        (outer / ".vc-config.json").write_text("{}")
+        static = output / "static"
+        static.mkdir()
+        bad = route / "bad.func"
+        for target in (str(real), "../../../outside.func", "../missing.func",
+                       "../real.func/index.js", "../nested/index.rsc.func",
+                       "bad.func", "../../functions/real.func",
+                       "../nested/index.rsc.func/../real.func"):
+            bad.symlink_to(target)
+            rejects(build_scan, [], output)
+            bad.unlink()
+        # Special files, non-function aliases, links in static/inside a function,
+        # and transitive/cyclic links are all forbidden.
+        other = functions / "other.func"
+        other.symlink_to("nested/bad.func")
+        bad.symlink_to("../other.func")
+        rejects(build_scan, [], output)
+        other.unlink()
+        bad.unlink()
+        for path, target in ((static / "bad.func", "../functions/real.func"),
+                             (real / "nested.func", ".."),
+                             (functions / "not-a-function", "real.func")):
+            path.symlink_to(target)
+            rejects(build_scan, [], output)
+            path.unlink()
+        if hasattr(os, "mkfifo"):
+            special = real / "fifo"
+            os.mkfifo(special)
+            rejects(build_scan, [], output)
+            special.unlink()
+        (real / ".vc-config.json").unlink()
+        (real / ".vc-config.json").symlink_to("index.js")
+        rejects(build_scan, [], output)
+        (real / ".vc-config.json").unlink()
+        (real / ".vc-config.json").write_text('{}')
+        build_scan([token], output)
+    print("Vercel release negative tests passed: project/domain/env/public-key/target/SHA/BOA aliases.")
 
 
 def main(stage):
