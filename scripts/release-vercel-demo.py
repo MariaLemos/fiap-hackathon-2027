@@ -211,32 +211,99 @@ def pulled_env():
     return path, parse_dotenv(path.read_text(encoding="utf-8"))
 
 
-def check_function_alias(output, path):
-    # Build Output API explicitly supports route aliases between .func
-    # directories (including Next.js .rsc.func). Do not follow arbitrary
-    # links, even those whose final resolved path happens to be internal.
+def check_prebuilt_link(output, path):
+    # The pinned Vercel CLI preserves FileFsRef symlinks when assembling a
+    # standalone Lambda. The uploader transmits link text + mode (not the
+    # dereferenced file), so keep supported relative links but confine each
+    # dependency link to its own physical function. BOA separately permits
+    # a route .func alias pointing straight to another physical .func.
     functions = output / "functions"
     parts = path.relative_to(output).parts
-    error = "Unsafe prebuilt symlink; only contained direct function aliases allowed."
-    require(len(parts) >= 2 and parts[0] == "functions" and path.name.endswith(".func")
-            and not any(part.endswith(".func") for part in parts[1:-1]), error)
-    link = Path(os.readlink(path))
-    require(not link.is_absolute() and bool(link.parts), error)
-    target = path.parent
-    try:
-        # Walk each component without resolving symlinks or accepting a
-        # transient escape followed by re-entry via '..'. All intermediate
-        # paths and the final destination must be physical directories.
-        for part in link.parts:
-            target = target.parent if part == ".." else target / part
-            require(target == functions or functions in target.parents, error)
-            require(stat.S_ISDIR(target.lstat().st_mode), error)
-        relative = target.relative_to(functions).parts
-        require(relative and target.name.endswith(".func")
-                and not any(part.endswith(".func") for part in relative[:-1]), error)
-        require(stat.S_ISREG((target / ".vc-config.json").lstat().st_mode), error)
-    except (OSError, ValueError):
-        raise ReleaseError(error) from None
+    ancestors = [i for i, part in enumerate(parts[1:-1], 1) if part.endswith(".func")]
+    location = ("inside-func" if parts[0] == "functions" and ancestors else
+                "route-alias" if parts[0] == "functions" and path.name.endswith(".func") else
+                "function-tree" if parts[0] == "functions" else
+                "static" if parts[0] == "static" else "other-output")
+
+    def deny(reason):
+        # Fixed categories only: never disclose a generated name, target or value.
+        raise ReleaseError(f"Unsafe prebuilt symlink; location={location}; reason={reason}.")
+
+    if location not in ("inside-func", "route-alias"):
+        deny("unsupported-location")
+    internal = location == "inside-func"
+    boundary = output.joinpath(*parts[:ancestors[0]+1]) if internal else functions
+    if not stat.S_ISDIR(boundary.lstat().st_mode):
+        deny("nonphysical-root")
+    if internal:
+        if path.name == ".vc-config.json":
+            deny("function-config-link")
+        try:
+            if not stat.S_ISREG((boundary / ".vc-config.json").lstat().st_mode):
+                deny("nonphysical-function-config")
+        except OSError:
+            deny("missing-function-config")
+
+    count = 0
+
+    def resolve(link_path, active):
+        nonlocal count
+        count += 1
+        if link_path in active:
+            deny("link-cycle")
+        if count > 40:
+            deny("link-resolution-limit")
+        active = active | {link_path}
+        try:
+            raw_target = os.readlink(link_path)
+        except OSError:
+            deny("link-unreadable")
+        if raw_target.startswith("/"):
+            deny("absolute-target")
+        if not raw_target:
+            deny("empty-target")
+        current = link_path.parent
+        try:
+            # Preserve POSIX separators and dot components: e.g. `file/`
+            # and `file/.` require a directory and must not resolve as `file`.
+            for component in raw_target.split("/"):
+                # Use a physical current path: '..' is evaluated *after*
+                # expanding any preceding nested symlink, just as the OS does.
+                if not stat.S_ISDIR(current.lstat().st_mode):
+                    deny("non-directory-component")
+                if component in ("", "."):
+                    continue
+                current = current.parent if component == ".." else current / component
+                if current != boundary and boundary not in current.parents:
+                    deny("escaping-target")
+                mode = current.lstat().st_mode
+                if stat.S_ISLNK(mode):
+                    if not internal:
+                        deny("alias-chain")
+                    current = resolve(current, active)
+                elif not (stat.S_ISREG(mode) or stat.S_ISDIR(mode)):
+                    deny("special-target")
+            mode = current.lstat().st_mode
+            if not (stat.S_ISREG(mode) or stat.S_ISDIR(mode)):
+                deny("special-target")
+            if stat.S_ISDIR(mode) and (current == link_path.parent or current in link_path.parents):
+                deny("directory-ancestor-cycle")
+            return current
+        except OSError:
+            deny("missing-or-unreadable-target")
+
+    destination = resolve(path, set())
+    if not internal:
+        relative = destination.relative_to(functions).parts
+        if (not relative or not destination.name.endswith(".func") or
+                any(part.endswith(".func") for part in relative[:-1]) or not destination.is_dir()):
+            deny("unrecognized-route-target")
+        try:
+            if not stat.S_ISREG((destination / ".vc-config.json").lstat().st_mode):
+                deny("nonphysical-function-config")
+        except OSError:
+            deny("missing-function-config")
+    return location
 
 
 def build_scan(values, output=None):
@@ -260,7 +327,7 @@ def build_scan(values, output=None):
             for name in dirs + files:
                 yield Path(directory) / name
 
-    processed = aliases = 0
+    processed = aliases = internal_links = 0
     for path in entries():
         mode = path.lstat().st_mode
         # The same physical destination is visited by this non-link-following
@@ -270,8 +337,10 @@ def build_scan(values, output=None):
         if stat.S_ISLNK(mode):
             require(not any(v in os.fsencode(os.readlink(path)) for v in raw),
                     "Public build output contains a provider credential.")
-            check_function_alias(output, path)
-            aliases += 1
+            if check_prebuilt_link(output, path) == "route-alias":
+                aliases += 1
+            else:
+                internal_links += 1
             continue
         if stat.S_ISDIR(mode):
             continue
@@ -287,7 +356,7 @@ def build_scan(values, output=None):
                 tail = part[-overlap:] if overlap else b""
         processed += 1
     require(processed > 1, "Empty prebuilt output.")
-    print(f"Prebuilt output checked: {processed} files, {aliases} contained function aliases, Build Output API v3, no raw provider token/OIDC or schedule.")
+    print(f"Prebuilt output checked: {processed} files, {aliases} contained function aliases, {internal_links} contained internal links, Build Output API v3, no raw provider token/OIDC or schedule.")
 
 
 def deploy_identity(stdout):
@@ -452,8 +521,8 @@ def self_test():
             bad.symlink_to(target)
             rejects(build_scan, [], output)
             bad.unlink()
-        # Special files, non-function aliases, links in static/inside a function,
-        # and transitive/cyclic links are all forbidden.
+        # Special files, non-function route aliases, links in static,
+        # and transitive/cyclic route aliases are forbidden.
         other = functions / "other.func"
         other.symlink_to("nested/bad.func")
         bad.symlink_to("../other.func")
@@ -476,6 +545,68 @@ def self_test():
         rejects(build_scan, [], output)
         (real / ".vc-config.json").unlink()
         (real / ".vc-config.json").write_text('{}')
+        # Representative pnpm standalone layout, real package and bin plus
+        # relative dir/file links and nested link components.
+        modules = real / "node_modules"
+        package = modules / ".pnpm/pkg@1.0.0/node_modules/pkg"
+        package.mkdir(parents=True)
+        executable = package / "cli.js"
+        executable.write_text("fixture")
+        (modules / "pkg").symlink_to(".pnpm/pkg@1.0.0/node_modules/pkg")
+        (modules / ".bin").mkdir()
+        (modules / ".bin/pkg").symlink_to("../pkg/cli.js")
+        (modules / "pkg-next").symlink_to("pkg")
+        # POSIX preserves directory requirements on trailing separators and
+        # dot components, including after resolving a transitive file alias.
+        (modules / "pkg-slash").symlink_to("pkg/")
+        (modules / "pkg-dot").symlink_to("pkg/.")
+        (modules / "pkg-repeated").symlink_to("pkg//./")
+        (modules / ".bin/repeated").symlink_to("../pkg//./cli.js")
+        build_scan([token], output)
+        bad_posix = modules / ".bin/bad-posix"
+        from errno import ENOTDIR
+        for target in ("../pkg/cli.js/", "../pkg/cli.js/.", "../pkg/cli.js//.",
+                       "pkg/", "pkg/."):
+            bad_posix.symlink_to(target)
+            try:
+                bad_posix.stat()
+            except OSError as exc:
+                assert exc.errno == ENOTDIR
+            else:
+                raise AssertionError("Expected POSIX directory error")
+            try:
+                build_scan([], output)
+            except ReleaseError as exc:
+                assert "reason=non-directory-component" in str(exc)
+            else:
+                raise AssertionError("Expected directory-component denial")
+            bad_posix.unlink()
+        executable.write_text(token)
+        rejects(build_scan, [token], output)
+        executable.write_text("fixture")
+        internal_bad = modules / "bad"
+        for target in (str(executable), "../../../outside.func", "../missing", "bad",
+                       "pkg/../../../../../../outside.func", "..", "../.vc-config.json/nope",
+                       "../../nested/index.rsc.func/index.js"):
+            internal_bad.symlink_to(target)
+            rejects(build_scan, [], output)
+            internal_bad.unlink()
+        second = modules / "second"
+        second.symlink_to("bad")
+        internal_bad.symlink_to("second")
+        rejects(build_scan, [], output)
+        internal_bad.unlink(); second.unlink()
+        # Transitive escape that returns into the function is still unsafe.
+        second.symlink_to("../../real.func")
+        internal_bad.symlink_to("second/index.js")
+        rejects(build_scan, [], output)
+        internal_bad.unlink(); second.unlink()
+        if hasattr(os, "mkfifo"):
+            special = modules / "pipe"
+            os.mkfifo(special)
+            internal_bad.symlink_to("pipe")
+            rejects(build_scan, [], output)
+            internal_bad.unlink(); special.unlink()
         build_scan([token], output)
     print("Vercel release negative tests passed: project/domain/env/public-key/target/SHA/BOA aliases.")
 
