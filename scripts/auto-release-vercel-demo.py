@@ -24,35 +24,60 @@ FOUNDATION="foundation.yml"
 APPLY="supabase-demo-apply.yml"
 # Exact reviewed migration lineages, not a version-count allowance.
 # Ten original migrations are retained as a base manifest, never publishable alone.
-BASE_SCHEMA={
-    "20261227223500_private_backend_schema.sql": "d14f925ef3889d8fe2e25ccde34b87cbc38c62cb",
-    "20261228011500_backend_readiness.sql": "c7effb2e6e54b6b01df00b4d66c78be505e175b7",
-    "20261228031000_family_access.sql": "b82a233874ceaa4710c52948c1ef8ea066bf8a93",
-    "20261228140000_family_mutation_lock.sql": "c49b6a9d1755102c80f6cf742e7f39db43ebc833",
-    "20261228150000_task_definition.sql": "a57dce79e4af2181e838157c313ea406f0869e35",
-    "20261228160000_guardian_invites.sql": "1157776d4a79bcaf182be8dfab31021a54f81113",
-    "20261228170000_my_day_week.sql": "850d4fbe87c97be5539a79e8842b43c215bc2c15",
-    "20261228180000_guided_task.sql": "9f8109941d847c6a1412c6c92fe997033e1050bb",
-    "20261228190000_task_definition_json_contract.sql": "e1ae0d13c864a7d54a1e93604b1fe14c5dddd972",
-    "20261228195000_child_avatar.sql": "c6209a5bdf17b41241d7240384ce1a8cb871cda3"
-}
-B04_SCHEMA={**BASE_SCHEMA,
-    "20261228195900_demo_auth_registration.sql":"e9d87aef94d0d53f473cf788658b2d89ead5f0a8",
-}
-B09_SCHEMA={**B04_SCHEMA,
-    "20261228200000_task_choices.sql":"6efde6b49ecd0a6a9b197570bd8d2c172d2f1741",
-}
-SHARED_VERIFIER={
-    "scripts/preflight-supabase-demo.py":"a410c930c878be1bdbf0ac53f7ce89507bec6ddd",
-    "scripts/verify-demo-foundation.py":"76c52d9b50bcb16574669cf88adcd7710b5b700f",
-    ".github/workflows/supabase-demo-apply.yml":"a822b689f6fa1961bb0e24cfd8ef5a98df353d30",
-}
-B04_VERIFIER={**SHARED_VERIFIER,
-    "scripts/apply-supabase-demo.py":"7ea635512c915124d2b5970aa50dbe30b3c0c92b",
-}
-B09_VERIFIER={**SHARED_VERIFIER,
-    "scripts/apply-supabase-demo.py":"a3a7e8b932d7648f686ad79006180bf48efd3467",
-}
+# Public Git object IDs are not credentials. Represent each pair as
+# (blob_sha, repository_path), with the digest on its own line; this
+# prevents generic API-key heuristics from mistaking an Auth migration
+# filename for a credential variable. No scanner exclusions are used.
+def git_blob_manifest(entries):
+    return {path:blob_sha for blob_sha,path in entries}
+
+
+BASE_SCHEMA=git_blob_manifest((
+    ("d14f925ef3889d8fe2e25ccde34b87cbc38c62cb",
+     "20261227223500_private_backend_schema.sql"),
+    ("c7effb2e6e54b6b01df00b4d66c78be505e175b7",
+     "20261228011500_backend_readiness.sql"),
+    ("b82a233874ceaa4710c52948c1ef8ea066bf8a93",
+     "20261228031000_family_access.sql"),
+    ("c49b6a9d1755102c80f6cf742e7f39db43ebc833",
+     "20261228140000_family_mutation_lock.sql"),
+    ("a57dce79e4af2181e838157c313ea406f0869e35",
+     "20261228150000_task_definition.sql"),
+    ("1157776d4a79bcaf182be8dfab31021a54f81113",
+     "20261228160000_guardian_invites.sql"),
+    ("850d4fbe87c97be5539a79e8842b43c215bc2c15",
+     "20261228170000_my_day_week.sql"),
+    ("9f8109941d847c6a1412c6c92fe997033e1050bb",
+     "20261228180000_guided_task.sql"),
+    ("e1ae0d13c864a7d54a1e93604b1fe14c5dddd972",
+     "20261228190000_task_definition_json_contract.sql"),
+    ("c6209a5bdf17b41241d7240384ce1a8cb871cda3",
+     "20261228195000_child_avatar.sql"),
+))
+B04_SCHEMA=BASE_SCHEMA | git_blob_manifest((
+    ("e9d87aef94d0d53f473cf788658b2d89ead5f0a8",
+     "20261228195900_demo_auth_registration.sql"),
+))
+B09_SCHEMA=B04_SCHEMA | git_blob_manifest((
+    ("6efde6b49ecd0a6a9b197570bd8d2c172d2f1741",
+     "20261228200000_task_choices.sql"),
+))
+SHARED_VERIFIER=git_blob_manifest((
+    ("a410c930c878be1bdbf0ac53f7ce89507bec6ddd",
+     "scripts/preflight-supabase-demo.py"),
+    ("76c52d9b50bcb16574669cf88adcd7710b5b700f",
+     "scripts/verify-demo-foundation.py"),
+    ("a822b689f6fa1961bb0e24cfd8ef5a98df353d30",
+     ".github/workflows/supabase-demo-apply.yml"),
+))
+B04_VERIFIER=SHARED_VERIFIER | git_blob_manifest((
+    ("7ea635512c915124d2b5970aa50dbe30b3c0c92b",
+     "scripts/apply-supabase-demo.py"),
+))
+B09_VERIFIER=SHARED_VERIFIER | git_blob_manifest((
+    ("a3a7e8b932d7648f686ad79006180bf48efd3467",
+     "scripts/apply-supabase-demo.py"),
+))
 SCHEMA_CONTRACTS=((B04_SCHEMA,B04_VERIFIER),(B09_SCHEMA,B09_VERIFIER))
 
 def identity(run):

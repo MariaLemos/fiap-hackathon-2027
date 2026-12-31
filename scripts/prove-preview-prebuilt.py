@@ -71,7 +71,10 @@ def run():
         prod_spec=spec_from_file_location("proof_production",Path(__file__).with_name("auto-release-vercel-demo.py"))
         prod=module_from_spec(prod_spec);sys.modules[prod_spec.name]=prod;prod_spec.loader.exec_module(prod)
         # This is the exact real production build entry point, not the deployment gate.
-        prod.build_inputs(env,expected["prHead"],lambda output:prod.prebuilt.pack(output,destination,evidence))
+        try:
+            prod.build_inputs(env,expected["prHead"],lambda output:prod.prebuilt.pack(output,destination,evidence))
+        except prod.release.ReleaseError as exc:
+            raise release.ReleaseError(str(exc)) from None
     else:
         files=source_bytes(expected["prHead"])
         preview.scan_candidate(files)
