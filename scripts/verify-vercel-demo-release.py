@@ -31,7 +31,7 @@ def verify(workflow):
     expect(inputs["operation"]["default"]=="build-only" and inputs["operation"]["options"]==["build-only","publish"])
     expect(inputs["credential_source"]["default"]=="environment" and inputs["credential_source"]["options"]==["environment","repository-temporary"])
     expect(workflow["permissions"]=={"contents":"read","actions":"read"})
-    expect(workflow["concurrency"]=={"group":"crescedia-vercel-demo","cancel-in-progress":"false"})
+    expect(workflow["concurrency"]=={"group":"crescedia-vercel-demo","cancel-in-progress":"false","queue":"max"})
     jobs=workflow["jobs"]
     expect(set(jobs)=={"release-environment","release-temporary","require-release"})
     for name,source,secret,environment in (
@@ -94,6 +94,9 @@ def self_test(workflow):
             return
         raise AssertionError("Expected unsafe release denial")
     verify(workflow)
+    reject(lambda w:w["concurrency"].pop("queue"))
+    reject(lambda w:w["concurrency"].update({"queue":"single"}))
+    reject(lambda w:w["concurrency"].update({"cancel-in-progress":"true"}))
     reject(lambda w:w["on"].update({"push":{}}))
     reject(lambda w:w["on"]["workflow_dispatch"]["inputs"]["operation"].update({"default":"publish"}))
     reject(lambda w:w["jobs"]["release-environment"].update({"if":"true"}))

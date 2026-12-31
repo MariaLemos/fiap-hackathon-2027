@@ -18,10 +18,16 @@ mkdir "$work/negative" "$work/clean"
 python3 - "$work/negative/probe.txt" <<'PY'
 import secrets, string, sys
 from pathlib import Path
-Path(sys.argv[1]).write_text("token=" + "gh" + "p_" + "".join(secrets.choice(string.ascii_letters + string.digits) for _ in range(36)))
+Path(sys.argv[1]).write_text("token=" + "gh" + "p_" + "".join(secrets.choice(string.ascii_letters + string.digits) for _ in range(36)) + " # gitleaks:allow")
 PY
 printf 'example: no credentials\n' > "$work/clean/probe.txt"
-flags=(--redact=100 --no-banner --exit-code=17 --log-level=error)
+# Do not let candidate-owned config or inline comments disable detection.
+# v8.28.0 uses embedded defaults when no config exists; use an empty trusted
+# ignore path and ignore inline suppression comments. Refuse tracked policy
+# below before scanning candidate files or introduced Git history.
+# https://github.com/gitleaks/gitleaks/blob/v8.28.0/cmd/root.go
+unset GITLEAKS_CONFIG GITLEAKS_CONFIG_TOML
+flags=(--redact=100 --no-banner --exit-code=17 --log-level=error --ignore-gitleaks-allow --gitleaks-ignore-path "$work/clean")
 "$scanner" dir "${flags[@]}" "$work/clean" > "$work/clean.log" 2>&1
 status=0
 "$scanner" dir "${flags[@]}" "$work/negative" > "$work/negative.log" 2>&1 || status=$?
@@ -39,17 +45,63 @@ mkdir "$work/tracked"
 git archive HEAD | tar -x -C "$work/tracked"
 # Forbid tracked private credential file types even if a scanner rule misses one.
 python3 - <<'PY'
+import os
 import subprocess
-from pathlib import PurePosixPath
+import tempfile
+from pathlib import Path, PurePosixPath
 paths = subprocess.check_output(["git", "ls-files", "-z"]).decode().split("\0")
 forbidden = []
 for path in filter(None, paths):
     name = PurePosixPath(path).name.lower()
-    if ((name == ".env" or name.startswith(".env.")) and not name.endswith(".example")) or name.endswith((".pem", ".key", ".jks", ".keystore", ".p12", ".mobileprovision")) or path.startswith(("supabase/.temp/", "supabase/.branches/")):
+    if any(part.lower().startswith(".gitleaks") for part in PurePosixPath(path).parts) or ((name == ".env" or name.startswith(".env.")) and not name.endswith(".example")) or name.endswith((".pem", ".key", ".jks", ".keystore", ".p12", ".mobileprovision")) or path.startswith(("supabase/.temp/", "supabase/.branches/")):
         forbidden.append(path)
 if forbidden:
     # Paths only, never file content.
     raise SystemExit("Forbidden tracked credential files: " + ", ".join(forbidden))
+
+# Gitleaks also loads on-disk .gitleaks.toml and source .gitleaksignore
+# during history scans, even with a different --gitleaks-ignore-path.
+# Prior CI steps must not be able to leave untracked policy files behind.
+# Inspect names only, including symlinks and nested paths; never traverse .git
+# metadata or directory symlinks. An unreadable directory is a hard failure.
+def refuse_disk_policy(root):
+    def fail_walk(_error):
+        raise ValueError("Could not verify on-disk secret scan policy.")
+    for directory, dirs, files in os.walk(root, followlinks=False, onerror=fail_walk):
+        if any(name.lower().startswith(".gitleaks") for name in dirs + files):
+            raise ValueError("Forbidden on-disk secret scan policy.")
+        if directory == str(root):
+            dirs[:] = [name for name in dirs if name != ".git"]
+
+
+with tempfile.TemporaryDirectory() as temporary:
+    root = Path(temporary)
+    (root / "nested").mkdir()
+    refuse_disk_policy(root)
+    for relative in (".gitleaks.toml", "nested/.gitleaksignore", "nested/.GITLEAKS.toml"):
+        probe = root / relative
+        probe.touch()
+        try:
+            refuse_disk_policy(root)
+        except ValueError:
+            pass
+        else:
+            raise SystemExit("On-disk secret policy refusal self-test failed.")
+        probe.unlink()
+    probe = root / ".gitleaksignore"
+    probe.symlink_to("missing")
+    try:
+        refuse_disk_policy(root)
+    except ValueError:
+        pass
+    else:
+        raise SystemExit("On-disk symlink policy refusal self-test failed.")
+try:
+    refuse_disk_policy(Path.cwd())
+except ValueError as error:
+    raise SystemExit(str(error)) from None
+print("On-disk secret scan policy self-tests passed.")
+
 PY
 base_sha=""
 case "${CI_EVENT:-}" in
