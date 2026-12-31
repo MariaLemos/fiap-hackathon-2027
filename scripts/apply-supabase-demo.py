@@ -173,17 +173,24 @@ B10_AUTH_FUNCTIONS = (
     ("return_task_attempt(uuid,uuid,text)", "v"),
     ("resume_my_task_attempt(uuid,uuid)", "v"),
     ("get_my_day()", "s"),
+    ("create_family(text,text,text)", "v"),
+    ("create_child(uuid,text)", "v"),
+    ("create_child(uuid,text,text)", "v"),
+    ("accept_guardian_invitation(text,text)", "v"),
 )
 B10_PRIVATE_FUNCTIONS = (
-    ("initialize_child_wallet()", "v", "pg_catalog.trigger"),
-    ("lock_guardian_occurrence(uuid)", "v", "pg_catalog.bool"),
-    ("credit_completed_occurrence(uuid)", "v", "pg_catalog.void"),
-    ("confirmation_summary(uuid)", "s", "pg_catalog.jsonb"),
-    ("record_attempt_submission()", "v", "pg_catalog.trigger"),
-    ("latest_return_summary(uuid)", "s", "pg_catalog.jsonb"),
-    ("calendar_occurrences(uuid,date,date)", "s", "pg_catalog.jsonb"),
-    ("guided_task_snapshot(uuid)", "s", "pg_catalog.jsonb"),
-    ("past_retry_occurrences(uuid,date)", "s", "pg_catalog.jsonb"),
+    ("initialize_child_wallet()", "v", "pg_catalog.trigger",True),
+    ("lock_guardian_occurrence(uuid)", "v", "pg_catalog.bool",True),
+    ("credit_completed_occurrence(uuid)", "v", "pg_catalog.void",True),
+    ("confirmation_summary(uuid)", "s", "pg_catalog.jsonb",True),
+    ("record_attempt_submission()", "v", "pg_catalog.trigger",True),
+    ("latest_return_summary(uuid)", "s", "pg_catalog.jsonb",True),
+    ("calendar_occurrences(uuid,date,date)", "s", "pg_catalog.jsonb",True),
+    ("guided_task_snapshot(uuid)", "s", "pg_catalog.jsonb",True),
+    ("past_retry_occurrences(uuid,date)", "s", "pg_catalog.jsonb",True),
+    ("profile_name_trim(text)", "i", "pg_catalog.text",False),
+    ("profile_name_for_display(text,text)", "i", "pg_catalog.text",False),
+    ("require_profile_name()", "v", "pg_catalog.trigger",True),
 )
 B10_COLUMNS = (
     ("public.points_wallets", "child_profile_id", "pg_catalog.uuid", True, None),
@@ -464,9 +471,9 @@ def b10_schema_query():
                     where acl.grantee=0 and acl.privilege_type='EXECUTE')
       ) as b10_authenticated_rpcs_restricted,
       not exists (
-        select 1 from (values {internal}) expected(signature,volatility,return_type)
+        select 1 from (values {internal}) expected(signature,volatility,return_type,definer)
         left join pg_catalog.pg_proc p on p.oid=pg_catalog.to_regprocedure('private.'||expected.signature)
-        where p.oid is null or not p.prosecdef or p.provolatile::text is distinct from expected.volatility
+        where p.oid is null or p.prosecdef is distinct from expected.definer or p.provolatile::text is distinct from expected.volatility
           or pg_catalog.pg_get_userbyid(p.proowner) is distinct from 'postgres'
           or p.prorettype is distinct from pg_catalog.to_regtype(expected.return_type)
           or ('search_path=""'=any(p.proconfig)) is not true
@@ -530,14 +537,17 @@ def b10_schema_query():
       ) as b10_indexes_present,
       not exists (
         select 1 from (values
-          ('public.profiles','initialize_child_wallet','private.initialize_child_wallet()',5),
-          ('public.task_occurrences','record_attempt_submission','private.record_attempt_submission()',17)
-        ) expected(rel,name,signature,kind)
+          ('public.profiles','initialize_child_wallet','private.initialize_child_wallet()',5,array[]::text[]),
+          ('public.task_occurrences','record_attempt_submission','private.record_attempt_submission()',17,array[]::text[]),
+          ('public.profiles','profiles_visible_display_name','private.require_profile_name()',23,array['display_name']::text[])
+        ) expected(rel,name,signature,kind,cols)
         where not exists(select 1 from pg_catalog.pg_trigger t
           where t.tgrelid=pg_catalog.to_regclass(expected.rel) and t.tgname=expected.name
             and t.tgfoid=pg_catalog.to_regprocedure(expected.signature)
             and t.tgtype=expected.kind and t.tgenabled='O' and not t.tgisinternal
-            and t.tgqual is null and t.tgnargs=0 and t.tgattr=''::int2vector)
+            and t.tgqual is null and t.tgnargs=0
+            and array(select a.attname::text from unnest(t.tgattr::smallint[]) with ordinality k(n,ord)
+              join pg_catalog.pg_attribute a on a.attrelid=t.tgrelid and a.attnum=k.n order by k.ord)=expected.cols)
       ) as b10_triggers_present"""
 
 

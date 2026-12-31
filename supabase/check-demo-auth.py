@@ -162,6 +162,8 @@ def main(stage="auto"):
                 ("drop index public.task_return_once_per_attempt;", "b10_indexes_present"),
                 ("drop index public.points_history_child_date; create index points_history_child_date on public.points_history_entries(child_profile_id,created_at,id);", "b10_indexes_present"),
                 ("alter table public.task_occurrences disable trigger record_attempt_submission;", "b10_triggers_present"),
+                ("alter table public.profiles disable trigger profiles_visible_display_name;", "b10_triggers_present"),
+                ("grant execute on function private.profile_name_trim(text) to authenticated;", "b10_private_rpcs_restricted"),
             )
             query=verifier.schema_query(history)
             expected=verifier.expected_schema(history)
@@ -171,7 +173,7 @@ def main(stage="auto"):
             with patch.object(verifier,"management",side_effect=local_management) as local_api:
                 verifier.verify_schema("local-fixture",history)
                 f.require(local_api.call_count==2,"B10 post-rollback schema and inventory verification missing")
-            print("Actual disposable B10: exact hosted verifier, ten real catalog-drift denials and rollback recovery PASS")
+            print("Actual disposable B10: exact hosted verifier, twelve real catalog-drift denials and rollback recovery PASS")
         if stage=="catalog-b09-prefix":
             return
         sql("update private.demo_auth_policy set restricted=true,anonymous_limit=(select count(*)::int+2 from private.demo_auth_origins where origin='anonymous' and registered_at>clock_timestamp()-interval '10 minutes') where singleton;")

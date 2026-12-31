@@ -78,3 +78,19 @@ test('past retries are child-day only, strictly historical and token-bound witho
   [{...resumed,status:'completed'}],[{...returned,status:'cancelled'}],[{...returned,status:'pending'}]])
   expect(core.validChildDay({...day,pastRetries})).toBe(false);
 });
+
+test('legacy whitespace-only actor names use the explicit server fallback without dropping a day or week',async()=>{
+ const confirmedAt='2026-12-28T12:00:00Z',returnedAt='2026-12-28T13:00:00Z';
+ const completed=alternate(4,{status:'completed',confirmation:{actorName:'Responsável sem nome',actorKind:'guardian',confirmedAt,timezone:day.timezone}});
+ const self=alternate(5,{status:'completed',confirmation:{actorName:'Criança sem nome',actorKind:'child',confirmedAt,timezone:day.timezone}});
+ const returned=alternate(6,{status:'returned',attemptId:'aaaaaaaa-0000-4000-8000-000000000006',attemptNumber:1,latestReturn:{feedback:'Tente novamente',actorName:'Responsável sem nome',returnedAt}});
+ const values=[first,completed,self,returned],snapshot={...day,occurrences:values},weekly={...week,occurrences:values};
+ const rpc=createRoutineRpcPort(async(name,args,decode)=>{const data=name==='get_my_day'?snapshot:weekly;return decode(data)?{ok:true,data}:{ok:false,error:'unavailable'};});
+ expect(await rpc.getMyDay()).toEqual({ok:true,data:snapshot});
+ expect(await rpc.getChildWeek({familyId,childId})).toEqual({ok:true,data:weekly});
+ expect(core.validChildDay({...snapshot,occurrences:[first,{...completed,confirmation:{...completed.confirmation,actorName:'  Ana Á  '}}]})).toBe(true);
+ for(const invalid of ['','\t','\ufeff','\u00a0\u2003','\ufeff\t']){
+  expect(core.validChildDay({...snapshot,occurrences:[first,{...completed,confirmation:{...completed.confirmation,actorName:invalid}}]})).toBe(false);
+  expect(core.validChildWeek({...weekly,occurrences:[first,{...returned,latestReturn:{...returned.latestReturn,actorName:invalid}}]})).toBe(false);
+ }
+});

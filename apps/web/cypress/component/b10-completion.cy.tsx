@@ -243,6 +243,100 @@ describe('B10.2 — devolução, retomada e lote',()=>{
   cy.get('@submitAgain').should('have.been.calledOnce');cy.get('[data-testid="guided-completion-feedback"]').should('contain.text','Aguardando confirmação');
   cy.get('body').should(body=>expect(body[0].scrollWidth).to.be.at.most(320));cy.injectAxe();cy.checkA11y('main');
  });
+ for(const scenario of [
+  {mode:'approve',transport:'unavailable',move:false,invalid:'none'},
+  {mode:'return',transport:'throw',move:false,invalid:'none'},
+  {mode:'approve',transport:'throw',move:true,invalid:'none'},
+  {mode:'return',transport:'unavailable',move:false,invalid:'feedback'},
+  {mode:'approve',transport:'unavailable',move:false,invalid:'attempt'},
+  {mode:'approve',transport:'unavailable',move:false,invalid:'read'}
+ ] as const)
+ it('responsável: resposta perdida '+scenario.mode+'/'+scenario.transport+'/'+scenario.invalid+(scenario.move?' sem roubar foco':''),()=>{
+  cy.viewport(1280,900);
+  let current:Task={...task,id:id(61),status:'awaiting_approval',attemptId:id(62),attemptNumber:1};
+  const occurrenceId=current.id,attemptId=current.attemptId;
+  let readFails=false,release:()=>void=()=>{throw Error('mutation not started');};
+  const mutate=cy.stub().callsFake(async(input:{occurrenceId:string;attemptId?:string;feedback?:string})=>{
+   expect(input.occurrenceId).to.eq(occurrenceId);expect(input.attemptId).to.eq(attemptId);
+   if(scenario.mode==='return')expect(input.feedback).to.eq(returnNote.feedback);
+   if(scenario.move)await new Promise<void>(resolve=>{release=resolve;});
+   current=scenario.mode==='return'?{...current,status:'returned',latestReturn:{...returnNote,feedback:scenario.invalid==='feedback'?'Outra orientação':returnNote.feedback}}:
+    {...current,status:'completed',confirmation:provenance,attemptId:scenario.invalid==='attempt'?id(63):attemptId};
+   readFails=scenario.invalid==='read';
+   if(scenario.transport==='throw')throw Error('transport lost');
+   return {ok:false,error:'unavailable'};
+  }).as('lostGuardianMutation');
+  const port={...common,getContext:async()=>({ok:true as const,data:{kind:'guardian' as const,profile:{id:guardianId,displayName:'Responsável exemplo'},families:[family]}}),getMyDay:gone,
+   getChildWeek:async()=>readFails?{ok:false as const,error:'unavailable' as const}:{ok:true as const,data:{localDate:'2026-12-28',timezone:family.timezone,weekStart:'2026-12-28',weekEnd:'2027-01-03',occurrences:[{...current,scheduledDate:'2026-12-28',scheduledTime:null,dayPeriod:'morning' as const}]}},
+   approveTask:mutate,returnTask:mutate,getPointsWallet:async()=>({ok:true as const,data:{childId,balance:'0'}})};
+  mount(layout(port,<WeeklyRoutineScreen/>));
+  const trigger='[data-testid="guardian-'+(scenario.mode==='return'?'return':'completion')+'-'+occurrenceId+'"]';
+  const submit='[data-testid="guardian-completion-submit-'+occurrenceId+'"]';
+  cy.get(trigger).focus().should('be.focused');cy.press(Cypress.Keyboard.Keys.ENTER);
+  if(scenario.mode==='return')cy.get('[data-testid="guardian-return-feedback-'+occurrenceId+'"]').should('be.focused').type(returnNote.feedback);
+  cy.get(submit).focus().should('be.focused');cy.press(Cypress.Keyboard.Keys.ENTER);
+  cy.get('@lostGuardianMutation').should('have.been.calledOnce');
+  if(scenario.move){cy.get('[data-testid="routine-week-manage-tasks"]').focus().should('be.focused');cy.then(()=>release());}
+  const title='[data-testid="routine-task-title-'+occurrenceId+'"]';
+  if(scenario.invalid==='read'){cy.get(title).should('not.exist');}
+  else{
+   cy.get(trigger).should('not.exist');
+   cy.get(title).should('have.attr','role','heading');
+   if(scenario.mode==='return')cy.get('[data-testid="routine-return-feedback-'+occurrenceId+'"]').should('contain.text',scenario.invalid==='feedback'?'Outra orientação':returnNote.feedback);
+   else cy.get('[data-testid="routine-confirmation-'+occurrenceId+'"]').should('exist');
+   if(scenario.move)cy.get('[data-testid="routine-week-manage-tasks"]').should('be.focused');
+   else if(scenario.invalid==='none')cy.get(title).should('be.focused');
+   else cy.get(title).should('not.be.focused');
+  }
+  cy.get('@lostGuardianMutation').should('have.been.calledOnce'); // Never resend from recovery.
+ });
+
+ for(const scenario of [
+  {mode:'submit',transport:'unavailable',move:false,invalid:'none'},
+  {mode:'resume',transport:'throw',move:false,invalid:'none'},
+  {mode:'submit',transport:'throw',move:true,invalid:'none'},
+  {mode:'resume',transport:'unavailable',move:true,invalid:'none'},
+  {mode:'submit',transport:'unavailable',move:false,invalid:'attempt'},
+  {mode:'resume',transport:'unavailable',move:false,invalid:'steps'},
+  {mode:'submit',transport:'unavailable',move:false,invalid:'read'}
+ ] as const)
+ it('criança: resposta perdida '+scenario.mode+'/'+scenario.transport+'/'+scenario.invalid+(scenario.move?' sem roubar foco':''),()=>{
+  cy.viewport(320,640);
+  let current:Task={...task,id:id(71),status:scenario.mode==='submit'?'in_progress':'returned',attemptId:id(72),attemptNumber:1,
+   steps:[{id:id(73),position:1,instruction:'Ler',durationMinutes:1,done:true}],...(scenario.mode==='resume'?{latestReturn:returnNote}:{})};
+  const occurrenceId=current.id,attemptId=current.attemptId;
+  let readFails=false,release:()=>void=()=>{throw Error('mutation not started');};
+  const mutate=cy.stub().callsFake(async(input:{occurrenceId:string;attemptId?:string})=>{
+   expect(input.occurrenceId).to.eq(occurrenceId);expect(input.attemptId).to.eq(attemptId);
+   if(scenario.move)await new Promise<void>(resolve=>{release=resolve;});
+   current=scenario.mode==='resume'?{...current,status:'in_progress',attemptId:id(74),attemptNumber:2,
+    steps:scenario.invalid==='steps'?current.steps.map(step=>({...step,done:false})):current.steps}:
+    {...current,status:'awaiting_approval',attemptId:scenario.invalid==='attempt'?id(75):attemptId};
+   readFails=scenario.invalid==='read';
+   if(scenario.transport==='throw')throw Error('transport lost');
+   return {ok:false,error:'unavailable'};
+  }).as('lostChildMutation');
+  const port={...common,getContext:async()=>({ok:true as const,data:{kind:'child' as const,profile:family.children[0],family:{id:familyId,name:family.name}}}),
+   getMyTask:async()=>readFails?{ok:false as const,error:'unavailable' as const}:{ok:true as const,data:current},
+   startMyTask:gone,completeMyTaskStep:gone,submitMyTask:mutate,resumeMyTask:mutate};
+  mount(layout(port,<TaskDetailsScreen id={occurrenceId}/>));
+  const trigger='[data-testid="guided-'+scenario.mode+'"]';
+  cy.get(trigger).focus().should('be.focused');cy.press(Cypress.Keyboard.Keys.ENTER);
+  cy.get('@lostChildMutation').should('have.been.calledOnce');
+  if(scenario.move){cy.get('button[aria-label="Voltar para Meu dia"]').focus().should('be.focused');cy.then(()=>release());}
+  const heading='[data-testid="guided-completion-'+(scenario.mode==='resume'?'ready-':'')+'heading"]';
+  if(scenario.invalid==='read'){cy.get(heading).should('not.exist');cy.contains('Não foi possível carregar').should('exist');}
+  else if(scenario.invalid==='steps'){cy.get(heading).should('not.exist');cy.get('[data-testid="guided-step-done"]').should('exist');}
+  else{
+   cy.get(heading).should('exist');
+   if(scenario.mode==='resume')cy.get('[data-testid="guided-return-history"]').should('contain.text','Tentativa atual: 2');
+   if(scenario.move)cy.get('button[aria-label="Voltar para Meu dia"]').should('be.focused');
+   else if(scenario.invalid==='none')cy.get(heading).should('be.focused');
+   else cy.get(heading).should('not.be.focused');
+  }
+  cy.get('@lostChildMutation').should('have.been.calledOnce');
+ });
+
  it('limita a seleção a 50 e mantém resultado indeterminado até consulta positiva, sem reenviar',()=>{
   cy.viewport(320,640);
   const tasks:Task[]=Array.from({length:51},(_,i)=>({...task,id:id(100+i),title:'Atividade '+(i+1),status:'awaiting_approval',attemptId:id(200+i),attemptNumber:1}));

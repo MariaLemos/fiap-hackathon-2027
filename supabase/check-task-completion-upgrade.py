@@ -61,6 +61,8 @@ begin
  end loop;
 end $$;
 reset role;
+-- Historical guardian name currently passes PostgreSQL's ASCII-space btrim.
+update public.profiles set display_name=chr(65279)||chr(9) where display_name='B10 upgrade guardian';
 commit;
 """
 
@@ -93,6 +95,103 @@ begin
 end $$;
 reset role;
 commit;
+"""
+
+
+PROFILE_NAME_CHECK = """
+begin;
+-- All mutations below are fictional disposable fixture operations, rolled back.
+do $$
+declare actor uuid; raw text:=chr(65279)||chr(9); sample text:=chr(9)||'Ana Á'||chr(65279);
+begin
+ select profile_id into strict actor from private.profile_access where auth_user_id='31000000-0000-4000-8000-000000000001';
+ if (select display_name from public.profiles where id=actor) is distinct from raw then raise exception 'legacy name rewritten'; end if;
+ update public.profiles set archived_at=archived_at where id=actor;
+ if (select display_name from public.profiles where id=actor) is distinct from raw then raise exception 'unrelated legacy update changed name'; end if;
+ begin
+  update public.profiles set display_name=raw where id=actor;
+  raise exception 'blank name edit accepted';
+ exception when check_violation then null; end;
+ begin
+  insert into public.profiles(kind,display_name) values('guardian',raw);
+  raise exception 'blank name insert accepted';
+ exception when check_violation then null; end;
+ if private.profile_name_trim(chr(9)||chr(10)||chr(11)||chr(12)||chr(13)||chr(32)||chr(160)||chr(5760)||chr(8192)||chr(8202)||chr(8232)||chr(8233)||chr(8239)||chr(8287)||chr(12288)||chr(65279)) is distinct from '' then raise exception 'ECMAScript whitespace mismatch'; end if;
+ if private.profile_name_trim(sample) is distinct from 'Ana Á' or private.profile_name_trim(chr(8205)||'Ana') is distinct from chr(8205)||'Ana' then raise exception 'valid name changed'; end if;
+ if private.profile_name_for_display(chr(65279),'child') is distinct from 'Criança sem nome' then raise exception 'child fallback missing'; end if;
+end $$;
+insert into auth.users(id,email,email_confirmed_at,is_anonymous,aud,role,created_at,updated_at) values
+ ('31000000-0000-4000-8000-000000000003','upgrade-name@example.com',now(),false,'authenticated','authenticated',now(),now()),
+ ('31000000-0000-4000-8000-000000000004','upgrade-invite@example.com',now(),false,'authenticated','authenticated',now(),now());
+set local role authenticated;
+select set_config('request.jwt.claim.sub','31000000-0000-4000-8000-000000000003',true);
+do $$
+declare fam uuid; reply jsonb; raw text:=chr(65279)||chr(9);
+begin
+ if public.create_family('Name guard family',raw,'UTC')->>'error' is distinct from 'validation_error' then raise exception 'blank family guardian accepted'; end if;
+ reply:=public.create_family('Name guard family',chr(9)||'Ana Á'||chr(65279),'UTC');
+ if reply->'data'->'profile'->>'displayName' is distinct from 'Ana Á' then raise exception 'valid guardian name rejected'; end if;
+ select id into strict fam from public.families where name='Name guard family';
+ if public.create_child(fam,chr(65279))->>'error' is distinct from 'validation_error'
+    or public.create_child(fam,chr(9),'star')->>'error' is distinct from 'validation_error' then raise exception 'blank child accepted'; end if;
+ reply:=public.create_child(fam,chr(9)||'João'||chr(65279),'book');
+ if reply->'data'->>'displayName' is distinct from 'João' or reply->'data'->>'avatarKey' is distinct from 'book' then raise exception 'valid child name rejected'; end if;
+end $$;
+reset role;
+do $$
+declare fam uuid; token text; reply jsonb;
+begin
+ select id into strict fam from public.families where name='B10 upgrade family';
+ token:=public.issue_guardian_invitation('31000000-0000-4000-8000-000000000001',fam,'upgrade-invite@example.com',null)->'data'->>'token';
+ if token is null then raise exception 'invitation fixture failed'; end if;
+ perform set_config('request.jwt.claim.sub','31000000-0000-4000-8000-000000000004',true);
+ set local role authenticated;
+ if public.accept_guardian_invitation(token,chr(65279)||chr(9))->>'error' is distinct from 'validation_error' then raise exception 'blank invitation name accepted'; end if;
+ reply:=public.accept_guardian_invitation(token,chr(65279)||'Novo Nome'||chr(9));
+ if reply->'data'->'profile'->>'displayName' is distinct from 'Novo Nome' then raise exception 'valid invitation name rejected or token consumed'; end if;
+ reset role;
+end $$;
+set local role authenticated;
+select set_config('request.jwt.claim.sub','31000000-0000-4000-8000-000000000001',true);
+do $$
+declare fam uuid; kid uuid; day date; oid uuid; step_id uuid; attempt uuid; entry jsonb; response jsonb;
+begin
+ select id into strict fam from public.families where name='B10 upgrade family';
+ select id into strict kid from public.profiles where display_name='B10 upgrade child';
+ response:=public.get_child_week(fam,kid,null);
+ select v into strict entry from jsonb_array_elements(response->'data'->'occurrences') v where v->>'title'='B10 upgrade approved';
+ if entry->'confirmation'->>'actorName' is distinct from 'Responsável sem nome'
+    or entry->'confirmation'->>'actorKind' is distinct from 'guardian'
+    or entry->'confirmation'->>'confirmedAt' is null then raise exception 'historical confirmation projection invalid'; end if;
+ select v into strict entry from jsonb_array_elements(response->'data'->'occurrences') v where v->>'title'='B10 upgrade self';
+ if entry->'confirmation'->>'actorName' is distinct from 'B10 upgrade child' then raise exception 'valid historical actor changed'; end if;
+ day:=(clock_timestamp() at time zone 'America/Sao_Paulo')::date;
+ if public.save_task_definition(fam,null,jsonb_build_object('title','B10 name return','description',null,'category','routine','iconKey','book',
+       'durationMinutes',5,'points',2,'confirmationMode','guardian','recurrence','once','startsOn',day,'endsOn',null,
+       'weekdays',null,'scheduledTime',null,'dayPeriod','morning','childIds',jsonb_build_array(kid),
+       'steps',jsonb_build_array(jsonb_build_object('instruction','Name fixture step','durationMinutes',2))))->>'ok' is distinct from 'true'
+ then raise exception 'return fixture definition failed'; end if;
+ select id,attempt_id into strict oid,attempt from public.task_occurrences where child_profile_id=kid and title='B10 name return';
+ perform set_config('request.jwt.claim.sub','31000000-0000-4000-8000-000000000002',true);
+ if public.start_my_task(oid)->>'ok' is distinct from 'true' then raise exception 'return fixture start failed'; end if;
+ select id into strict step_id from public.task_occurrence_steps where occurrence_id=oid;
+ if public.complete_my_task_step(oid,step_id)->>'ok' is distinct from 'true'
+    or public.submit_my_task_attempt(oid,attempt)->'data'->>'status' is distinct from 'awaiting_approval' then raise exception 'return fixture submission failed'; end if;
+ perform set_config('request.jwt.claim.sub','31000000-0000-4000-8000-000000000001',true);
+ if public.return_task_attempt(oid,attempt,'Tente novamente')->'data'->>'status' is distinct from 'returned' then raise exception 'return fixture failed'; end if;
+ response:=public.get_child_week(fam,kid,null);
+ select v into strict entry from jsonb_array_elements(response->'data'->'occurrences') v where v->>'id'=oid::text;
+ if entry->'latestReturn'->>'actorName' is distinct from 'Responsável sem nome'
+    or entry->'latestReturn'->>'feedback' is distinct from 'Tente novamente'
+    or entry->'latestReturn'->>'returnedAt' is null or entry->>'attemptId' is distinct from attempt::text then raise exception 'weekly legacy return projection invalid'; end if;
+ perform set_config('request.jwt.claim.sub','31000000-0000-4000-8000-000000000002',true);
+ response:=public.get_my_day();
+ select v into strict entry from jsonb_array_elements(response->'data'->'occurrences') v where v->>'id'=oid::text;
+ if entry->'latestReturn'->>'actorName' is distinct from 'Responsável sem nome'
+    or entry->>'attemptId' is distinct from attempt::text then raise exception 'day legacy return projection invalid'; end if;
+end $$;
+reset role;
+rollback;
 """
 
 def require(condition, label):
@@ -163,7 +262,9 @@ def main():
     replayed=json.loads(db(SNAPSHOT,"Replay snapshot"))
     require(replayed["wallet"]["balance"]==15 and len(replayed["credits"])==3 and len(replayed["approvals"])==3,"Legacy approval retry double-credited or lost history")
     require(json.loads(db(SUBMISSIONS,"Replay submissions"))==submissions,"Legacy approval rewrote submission history")
+    db(PROFILE_NAME_CHECK,"Profile name validation and legacy projections")
     print("B10 populated migration upgrade and legacy RPC compatibility: PASS")
+    print("B10 ECMAScript profile names, legacy actor provenance and name-specific trigger: PASS")
 
 if __name__=="__main__":
     main()

@@ -46,7 +46,7 @@ export function WeeklyScope({families,profileId}:{families:readonly FamilySummar
  const week:ChildWeek|undefined=!failed&&!mismatch&&anchor&&data.length===selectedChildren.length?{...anchor,occurrences:data.flatMap(w=>w.occurrences)}:undefined;
  const childNames=!child&&week?new Map(data.flatMap((w,i)=>w.occurrences.map(o=>[o.id,selectedChildren[i].displayName] as const))):undefined;
  const childByOccurrence=week?new Map(data.flatMap((w,i)=>w.occurrences.map(o=>[o.id,selectedChildren[i]] as const))):undefined;
- const renderTaskAction=(task:OccurrenceSummary)=>{const owner=childByOccurrence?.get(task.id);return family&&owner?<GuardianCompletionAction task={task} familyId={family.id} childId={owner.id} childName={owner.displayName}/>:null;};
+ const renderTaskAction=(task:OccurrenceSummary)=>{const owner=childByOccurrence?.get(task.id);return family&&owner?<GuardianCompletionAction task={task} familyId={family.id} childId={owner.id} childName={owner.displayName} weekStart={weekStart}/>:null;};
  const batchItems:BatchItem[]=week?week.occurrences.flatMap(task=>{
   const owner=childByOccurrence?.get(task.id);
   return owner&&task.status==='awaiting_approval'&&task.attemptId?[{task:{...task,attemptId:task.attemptId},childId:owner.id,childName:owner.displayName}]:[];

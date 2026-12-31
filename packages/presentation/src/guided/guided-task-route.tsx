@@ -1,7 +1,7 @@
 'use client';
 import { useEffect,useRef,useState } from 'react';
 import { useQuery,useQueryClient } from '@tanstack/react-query';
-import { currentGuidedStep,type AccessError } from '@hackathon/core';
+import { currentGuidedStep,type AccessError,type GuidedTask } from '@hackathon/core';
 import { Feedback,RoutineFrame,RoutineAction,RoutineText } from '@hackathon/ui';
 import { useFamilyAccess } from '../family-access-provider';
 import { useAppNavigation,routes } from '../navigation';
@@ -11,7 +11,9 @@ export function GuidedTaskRoute({occurrenceId,profileId,familyId}:{occurrenceId:
  const {guidedTask,taskCompletion,timerStore,epoch}=useFamilyAccess(),nav=useAppNavigation(),client=useQueryClient();
  const [focused,setFocused]=useState(false),[busy,setBusy]=useState(false),[error,setError]=useState<AccessError>();
  const mounted=useRef(false),locked=useRef(false),cleaned=useRef<string>('');
- const successOrigin=useRef<Element|null>(null),successTarget=useRef('guided-completion-heading');
+ const scopeKey=JSON.stringify([epoch,profileId,familyId,occurrenceId]);
+ const scopeRef=useRef(scopeKey);scopeRef.current=scopeKey;
+ const successOrigin=useRef<{origin:Element;scope:string;id:string;attemptId?:string;target:'guided-completion-heading'|'guided-completion-ready-heading'}|null>(null);
  useEffect(()=>{mounted.current=true;return()=>{mounted.current=false;};},[]);
  const queryKey=['guided-task',epoch,profileId,familyId,occurrenceId] as const;
  const query=useQuery({queryKey,queryFn:async()=>{
@@ -32,16 +34,51 @@ export function GuidedTaskRoute({occurrenceId,profileId,familyId}:{occurrenceId:
  // This route persists across the removal of the submitted control. Do not
  // autofocus on load, another device's update, or after focus moved elsewhere.
  useEffect(()=>{
-  const origin=successOrigin.current;
-  if(!origin||busy||!task)return;
-  if(successTarget.current==='guided-completion-heading'&&!['completed','awaiting_approval'].includes(task.status))return;
-  if(successTarget.current==='guided-completion-ready-heading'&&task.status!=='in_progress')return;
+  const success=successOrigin.current;
+  if(!success||busy)return;
   successOrigin.current=null;
-  if(typeof document==='undefined')return;
+  if(!task||scopeRef.current!==success.scope||task.id!==success.id||task.attemptId!==success.attemptId||typeof document==='undefined')return;
+  if(success.target==='guided-completion-heading'&&!['completed','awaiting_approval'].includes(task.status))return;
+  if(success.target==='guided-completion-ready-heading'&&task.status!=='in_progress')return;
   const active=document.activeElement;
-  if(active===origin||active===document.body)
-   document.querySelector<HTMLElement>('[data-testid="'+successTarget.current+'"]')?.focus();
- },[task,busy]);
+  if(active===success.origin||active===document.body)
+   document.querySelector<HTMLElement>('[data-testid="'+success.target+'"]')?.focus();
+ },[task,busy,scopeKey]);
+ const stillCurrent=()=>mounted.current&&scopeRef.current===scopeKey;
+ const invalidateRelated=(submit:boolean)=>{
+  void client.invalidateQueries({queryKey:['routine-day',epoch]});
+  void client.invalidateQueries({queryKey:['routine-week',epoch]});
+  if(submit)void client.invalidateQueries({queryKey:['points-wallet',epoch]});
+  void client.invalidateQueries({queryKey:['task-groups-child',epoch,profileId,familyId]});
+ };
+ const matchesSubmission=(before:GuidedTask,result:GuidedTask)=>result.id===occurrenceId&&
+  ['awaiting_approval','completed'].includes(result.status)&&(!before.attemptId||result.attemptId===before.attemptId);
+ const matchesResume=(before:GuidedTask,result:GuidedTask)=>result.id===occurrenceId&&result.status==='in_progress'&&
+  Boolean(result.attemptId)&&result.attemptId!==before.attemptId&&
+  (before.attemptNumber===undefined||result.attemptNumber===before.attemptNumber+1)&&
+  result.steps.length===before.steps.length&&result.steps.every((step,index)=>step.id===before.steps[index]?.id&&step.done===before.steps[index]?.done);
+ const rememberSuccess=(origin:Element|null,result:GuidedTask,resume:boolean)=>{
+  if(origin&&typeof document!=='undefined'&&(document.activeElement===origin||document.activeElement===document.body))successOrigin.current={origin,scope:scopeKey,id:result.id,attemptId:result.attemptId,
+   target:resume?'guided-completion-ready-heading':'guided-completion-heading'};
+  setError(undefined);
+ };
+ // A fresh read, not an old query cache or a repeated mutation, may establish
+ // a committed transition after an ambiguous response. Legacy absence cannot
+ // prove an exact attempt; keep its existing explicit-error behavior.
+ const recover=async(before:GuidedTask,origin:Element|null,reason:AccessError,submit:boolean,resume:boolean)=>{
+  if(!stillCurrent())return;
+  try{
+   await client.cancelQueries({queryKey,exact:true});
+   if(!stillCurrent())return;
+   const read=await query.refetch();
+   if(!stillCurrent())return;
+   if(reason==='unavailable'&&before.attemptId&&read.isSuccess&&read.data&&
+    (submit?matchesSubmission(before,read.data):resume&&before.attemptNumber!==undefined&&matchesResume(before,read.data))){
+    rememberSuccess(origin,read.data,resume);invalidateRelated(submit);return;
+   }
+  }catch{/* No authoritative transition was observed. */}
+  if(stillCurrent())setError(reason);
+ };
  async function act(stepId?:string,submit=false,resume=false){
   if(!guidedTask||!task||locked.current)return;
   if(resume?(!taskCompletion?.resumeMyTask||!task.attemptId||task.status!=='returned'):submit?(!taskCompletion||task.status!=='in_progress'||Boolean(current)):stepId===undefined?task.status!=='pending':task.status!=='in_progress'||current?.id!==stepId)return;
@@ -50,22 +87,24 @@ export function GuidedTaskRoute({occurrenceId,profileId,familyId}:{occurrenceId:
   locked.current=true;setBusy(true);setError(undefined);
   try{
    await client.cancelQueries({queryKey,exact:true});
-   if(!mounted.current)return;
+   if(!stillCurrent())return;
    const input={occurrenceId,...(task.attemptId?{attemptId:task.attemptId}:{})};
    const r=resume&&taskCompletion?.resumeMyTask&&task.attemptId?await taskCompletion.resumeMyTask({occurrenceId,attemptId:task.attemptId}):submit&&taskCompletion?await taskCompletion.submitMyTask(input):stepId===undefined?await guidedTask.startMyTask({occurrenceId}):await guidedTask.completeMyTaskStep({occurrenceId,stepId});
-   if(!mounted.current)return;
-   if(!r.ok){setError(r.error);await query.refetch();return;}
-   if(submit&&(r.data.id!==occurrenceId||!['awaiting_approval','completed'].includes(r.data.status)||task.attemptId&&r.data.attemptId!==task.attemptId)){setError('unavailable');await query.refetch();return;}
-   if(resume&&(r.data.id!==occurrenceId||r.data.status!=='in_progress'||!r.data.attemptId||r.data.attemptId===task.attemptId||task.attemptNumber!==undefined&&r.data.attemptNumber!==task.attemptNumber+1||r.data.steps.length!==task.steps.length||r.data.steps.some((step,index)=>step.id!==task.steps[index]?.id||step.done!==task.steps[index]?.done))){setError('unavailable');await query.refetch();return;}
+   if(!stillCurrent())return;
+   if(!r.ok){
+    if(submit||resume)await recover(task,origin,r.error,submit,resume);
+    else{setError(r.error);await query.refetch();}
+    return;
+   }
+   if(submit&&!matchesSubmission(task,r.data)||resume&&!matchesResume(task,r.data)){
+    await recover(task,origin,'unavailable',submit,resume);return;
+   }
    // Only server-authoritative DTOs enter the cache; no optimistic completion.
-   if(submit||resume){successOrigin.current=origin;successTarget.current=resume?'guided-completion-ready-heading':'guided-completion-heading';}
+   if(submit||resume)rememberSuccess(origin,r.data,resume);
    client.setQueryData(queryKey,r.data);
-   void client.invalidateQueries({queryKey:['routine-day',epoch]});
-   void client.invalidateQueries({queryKey:['routine-week',epoch]});
-   if(submit)void client.invalidateQueries({queryKey:['points-wallet',epoch]});
-   void client.invalidateQueries({queryKey:['task-groups-child',epoch,profileId,familyId]});
+   invalidateRelated(submit);
    void client.invalidateQueries({queryKey,exact:true});
-  }catch{if(mounted.current){setError('unavailable');if(submit||resume)await query.refetch();}}
+  }catch{if(stillCurrent()){if(submit||resume)await recover(task,origin,'unavailable',submit,resume);else setError('unavailable');}}
   finally{locked.current=false;if(mounted.current)setBusy(false);}
  }
  const back=()=>nav.replace(routes.child);

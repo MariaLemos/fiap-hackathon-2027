@@ -1,7 +1,7 @@
 'use client';
 import { useEffect,useRef,useState } from 'react';
 import { useQueryClient } from '@tanstack/react-query';
-import type { OccurrenceSummary,AccessError } from '@hackathon/core';
+import type { OccurrenceSummary,AccessError,ChildWeek } from '@hackathon/core';
 import { AccessNotice,Button,Card,Heading,RoutineText,FormField,brand } from '@hackathon/ui';
 import { useFamilyAccess } from '../family-access-provider';
 import { accessErrorMessage } from '../family-access-views';
@@ -9,16 +9,19 @@ import { routineDateLabel } from '../routine/routine-format';
 type Operation='approve'|'complete'|'return';
 
 /** Confirmation uses the authorized occurrence and its captured attempt, never just a stale status. */
-export function GuardianCompletionAction({task,familyId,childId,childName}:{task:OccurrenceSummary;familyId:string;childId:string;childName:string}){
- const {state,epoch,taskCompletion,active}=useFamilyAccess(),client=useQueryClient();
+export function GuardianCompletionAction({task,familyId,childId,childName,weekStart}:{task:OccurrenceSummary;familyId:string;childId:string;childName:string;weekStart?:string}){
+ const {state,epoch,taskCompletion,active,routineRead}=useFamilyAccess(),client=useQueryClient();
  const allowed=active&&state.status==='ready'&&state.context.kind==='guardian'&&state.context.families.some(f=>f.id===familyId&&f.children.some(c=>c.id===childId));
+ const profileId=state.status==='ready'&&state.context.kind==='guardian'?state.context.profile.id:undefined;
+ const scopeKey=allowed&&profileId?JSON.stringify([epoch,profileId,familyId,childId,weekStart??'current']):undefined;
+ const scopeRef=useRef(scopeKey);scopeRef.current=scopeKey;
  const operation=task.status==='awaiting_approval'?'approve':task.status==='pending'||task.status==='in_progress'?'complete':undefined;
  const canReturn=operation==='approve'&&Boolean(task.attemptId&&taskCompletion?.returnTask);
  const [confirm,setConfirm]=useState<Operation>(),[error,setError]=useState<AccessError>(),[busy,setBusy]=useState(false),[feedback,setFeedback]=useState('');
  const locked=useRef(false),mounted=useRef(false),openedAttempt=useRef<string|undefined>(undefined);
  const triggerRef=useRef<{focus?:()=>void}|null>(null),returnTriggerRef=useRef<{focus?:()=>void}|null>(null),confirmRef=useRef<{focus?:()=>void}|null>(null),feedbackRef=useRef<{focus?:()=>void}|null>(null);
  const pendingFocus=useRef<'confirm'|'trigger'|'return-trigger'|'feedback'|null>(null);
- const successOrigin=useRef<Element|null>(null);
+ const successOrigin=useRef<{origin:Element;scope:string;id:string;attemptId?:string;status:'completed'|'returned'}|null>(null);
  useEffect(()=>{mounted.current=true;return()=>{mounted.current=false;};},[]);
  const applicable=(mode:Operation|undefined)=>mode===operation||mode==='return'&&canReturn;
  useEffect(()=>{if(confirm&&(!applicable(confirm)||openedAttempt.current!==task.attemptId)){setConfirm(undefined);setError(undefined);setFeedback('');}},[operation,canReturn,confirm,task.attemptId]);
@@ -33,36 +36,77 @@ export function GuardianCompletionAction({task,familyId,childId,childName}:{task
   else if(target==='return-trigger'&&confirm===undefined)returnTriggerRef.current?.focus?.();
  },[allowed,taskCompletion,operation,canReturn,confirm,busy]);
  useEffect(()=>{
-  const origin=successOrigin.current;
-  if(!origin||busy||!['completed','returned'].includes(task.status))return;
+  const success=successOrigin.current;
+  if(!success||busy)return;
   successOrigin.current=null;
-  if(!allowed||typeof document==='undefined')return;
+  if(!allowed||scopeRef.current!==success.scope||task.id!==success.id||task.attemptId!==success.attemptId||
+   task.status!==success.status||typeof document==='undefined')return;
   const focused=document.activeElement;
-  if(focused===origin||focused===document.body)document.querySelector<HTMLElement>('[data-testid="routine-task-title-'+task.id+'"]')?.focus();
- },[task.status,task.id,allowed,busy]);
+  if(focused===success.origin||focused===document.body)document.querySelector<HTMLElement>('[data-testid="routine-task-title-'+task.id+'"]')?.focus();
+ },[task.status,task.attemptId,task.id,allowed,busy,scopeKey]);
  const open=(mode:Operation)=>{openedAttempt.current=task.attemptId;pendingFocus.current=mode==='return'?'feedback':'confirm';setError(undefined);setFeedback('');setConfirm(mode);};
  const cancel=()=>{pendingFocus.current=confirm==='return'?'return-trigger':'trigger';setConfirm(undefined);setError(undefined);setFeedback('');};
- const fail=(reason:AccessError)=>{pendingFocus.current=confirm==='return'?'feedback':'confirm';setError(reason);};
+ const stillCurrent=()=>mounted.current&&scopeKey!==undefined&&scopeRef.current===scopeKey;
+ const fail=(reason:AccessError,origin:Element|null)=>{
+  if(typeof document==='undefined'||origin&&(document.activeElement===origin||document.activeElement===document.body))
+   pendingFocus.current=confirm==='return'?'feedback':'confirm';
+  setError(reason);
+ };
  const feedbackValid=feedback.trim().length>0&&[...feedback.trim()].length<=500;
  const refresh=()=>Promise.all([client.invalidateQueries({queryKey:['routine-week',epoch]}),client.invalidateQueries({queryKey:['routine-day',epoch]}),
     client.invalidateQueries({queryKey:['points-wallet',epoch]}),client.invalidateQueries({queryKey:['guided-task',epoch]}),
     client.invalidateQueries({queryKey:['task-groups-child',epoch]})]);
+ const rememberSuccess=(origin:Element|null,result:{id:string;attemptId?:string;status:'completed'|'returned'})=>{
+  if(origin&&scopeKey&&typeof document!=='undefined'&&(document.activeElement===origin||document.activeElement===document.body))successOrigin.current={origin,scope:scopeKey,id:result.id,attemptId:result.attemptId,status:result.status};
+  pendingFocus.current=null;setConfirm(undefined);setFeedback('');setError(undefined);
+ };
+ // A lost response is not a successful write. Re-read exactly the displayed
+ // authorized child/week after cancellation of any older in-flight read.
+ // Never repeat the mutation and never infer success from a different attempt.
+ const reconcile=async(reason:AccessError,origin:Element|null,expected:'completed'|'returned',feedbackText:string)=>{
+  if(!stillCurrent())return;
+  if(task.attemptId&&routineRead&&profileId){
+   const weekKey=['routine-week',epoch,profileId,familyId,childId,weekStart??'current'] as const;
+   try{
+    await client.cancelQueries({queryKey:weekKey,exact:true});
+    if(!stillCurrent())return;
+    const read=await routineRead.getChildWeek({familyId,childId,weekStart});
+    if(!stillCurrent())return;
+    if(read.ok&&(weekStart===undefined||read.data.weekStart===weekStart)){
+     const candidate=read.data.occurrences.find(o=>o.id===task.id);
+     if(candidate&&candidate.attemptId===task.attemptId&&candidate.status===expected&&
+      (expected!=='returned'||candidate.latestReturn?.feedback===feedbackText)){
+      rememberSuccess(origin,{id:candidate.id,attemptId:candidate.attemptId,status:expected});
+      client.setQueryData<ChildWeek>(weekKey,read.data);
+      await refresh().catch(()=>{});return;
+     }
+    }
+   }catch{/* The result is still unknown; retain the existing error/re-read path. */}
+  }
+  if(stillCurrent()){fail(reason,origin);await refresh().catch(()=>{});}
+ };
  const execute=async()=>{
   if(!allowed||!taskCompletion||!confirm||!applicable(confirm)||openedAttempt.current!==task.attemptId||locked.current||
    confirm==='return'&&(!feedbackValid||!task.attemptId||!taskCompletion.returnTask))return;
   const origin=typeof document!=='undefined'&&document.activeElement?.getAttribute('data-testid')==='guardian-completion-submit-'+task.id?document.activeElement:null;
   successOrigin.current=null;locked.current=true;setBusy(true);setError(undefined);
   const input={occurrenceId:task.id,...(task.attemptId?{attemptId:task.attemptId}:{})};
+  const expected=confirm==='return'?'returned':'completed',feedbackText=feedback.trim();
   try{
    const result=confirm==='return'&&task.attemptId&&taskCompletion.returnTask?
-    await taskCompletion.returnTask({occurrenceId:task.id,attemptId:task.attemptId,feedback:feedback.trim()}):
+    await taskCompletion.returnTask({occurrenceId:task.id,attemptId:task.attemptId,feedback:feedbackText}):
     confirm==='approve'?await taskCompletion.approveTask(input):await taskCompletion.completeForChild(input);
-   if(!mounted.current)return;
-   if(!result.ok){fail(result.error);if(task.attemptId)await refresh();return;}
-   const expected=confirm==='return'?'returned':'completed';
-   if(result.data.id!==task.id||result.data.status!==expected||task.attemptId&&result.data.attemptId!==task.attemptId){fail('unavailable');await refresh();return;}
-   successOrigin.current=origin;setConfirm(undefined);setFeedback('');await refresh();
-  }catch{if(mounted.current){fail('unavailable');if(task.attemptId)await refresh().catch(()=>{});}}
+   if(!stillCurrent())return;
+   if(!result.ok){
+    if(result.error==='unavailable'&&task.attemptId)await reconcile(result.error,origin,expected,feedbackText);
+    else{fail(result.error,origin);if(task.attemptId)await refresh().catch(()=>{});}
+    return;
+   }
+   if(result.data.id!==task.id||result.data.status!==expected||task.attemptId&&result.data.attemptId!==task.attemptId){
+    await reconcile('unavailable',origin,expected,feedbackText);return;
+   }
+   rememberSuccess(origin,{id:result.data.id,attemptId:result.data.attemptId,status:expected});await refresh().catch(()=>{});
+  }catch{if(stillCurrent())await reconcile('unavailable',origin,expected,feedbackText);}
   finally{locked.current=false;if(mounted.current)setBusy(false);}
  };
  if(!allowed||!taskCompletion||!operation)return null;
