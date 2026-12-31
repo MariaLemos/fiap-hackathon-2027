@@ -69,6 +69,27 @@ def task_id_supported(selector, source):
     return bool(match and ("field(" + chr(96) + "steps.${i}." + match[1] + chr(96)) in source)
 
 
+def ui_test_sources(root):
+    return "\n".join(
+        path.read_text(encoding="utf-8")
+        for package in ("presentation", "ui")
+        for path in sorted((root / "packages" / package / "src").rglob("*.tsx"))
+    )
+
+
+def task_editor_source(root):
+    src = root / "packages/presentation/src"
+    extracted = src / "tasks/task-editor.tsx"
+    legacy = src / "task-definition-screen.tsx"
+    # Prefer the extracted editor if present, even if the legacy module still
+    # exists as an export facade. Do not combine both dynamic-ID contracts.
+    if extracted.is_file():
+        return extracted.read_text(encoding="utf-8")
+    if legacy.is_file():
+        return legacy.read_text(encoding="utf-8")
+    raise ValueError("Expected a task editor source in the extracted or legacy layout")
+
+
 def check_demo_workflow(workflow, job_name, secret_name, script_name, environment_name):
     if set(workflow["on"]) != {"workflow_dispatch"}:
         raise ValueError("Demo operation must be manual-only")
@@ -255,9 +276,8 @@ def check_sources():
                    "apply-supabase-demo.py", "release-vercel-demo.py", "preview-vercel-demo.py", "verify-android-demo-private.py"):
         subprocess.run([sys.executable, str(ROOT / "scripts" / script), "--self-test"],
                        cwd=ROOT, check=True, env={}, timeout=20)
-    sources = "\n".join(path.read_text(encoding="utf-8") for package in ("presentation", "ui") for path in sorted((ROOT / "packages" / package / "src").rglob("*.tsx")))
-    static = explicit_test_ids(sources)
-    task_source = (ROOT / "packages/presentation/src/tasks/task-editor.tsx").read_text(encoding="utf-8")
+    static = explicit_test_ids(ui_test_sources(ROOT))
+    task_source = task_editor_source(ROOT)
     smoke = (ROOT / "scripts/android-foundation-smoke.sh").read_text(encoding="utf-8")
     # Extract explicit -e KEY=value bindings from the invocation of each flow.
     commands = re.sub(r"\\\n\s*", " ", smoke).splitlines()
@@ -295,6 +315,29 @@ def self_test():
     assert explicit_test_ids('<AccessField testID="guardian-email"/>') == {"guardian-email"}
     assert not task_id_supported("task-unknown", "field('title', 'Title')")
     assert task_id_supported("task-title", "field('title', 'Title')")
+    from tempfile import TemporaryDirectory
+    with TemporaryDirectory() as directory:
+        root = Path(directory)
+        legacy = root / "packages/presentation/src/task-definition-screen.tsx"
+        extracted = root / "packages/presentation/src/tasks/task-editor.tsx"
+        nested = root / "packages/ui/src/components/nested.tsx"
+        rejects(task_editor_source, root)
+        for path in (legacy, extracted, nested):
+            path.parent.mkdir(parents=True, exist_ok=True)
+        legacy.write_text('field("legacyTitle", "Title")', encoding="utf-8")
+        assert task_id_supported("task-legacyTitle", task_editor_source(root))
+        assert not task_id_supported("task-extractedTitle", task_editor_source(root))
+        extracted.write_text('field("extractedTitle", "Title")\nfield(`steps.${i}.label`, "Step")\n<X testID="editor-root"/>', encoding="utf-8")
+        nested.write_text('<X testID="nested-ui"/>', encoding="utf-8")
+        assert task_id_supported("task-extractedTitle", task_editor_source(root))
+        assert task_id_supported("task-steps-2-label", task_editor_source(root))
+        assert not task_id_supported("task-legacyTitle", task_editor_source(root))
+        assert not task_id_supported("task-steps-2-unknown", task_editor_source(root))
+        assert explicit_test_ids(ui_test_sources(root)) == {"editor-root", "nested-ui"}
+        legacy.unlink()
+        assert task_id_supported("task-extractedTitle", task_editor_source(root))
+        extracted.unlink()
+        rejects(task_editor_source, root)
     from copy import deepcopy
     demo = documents((ROOT / ".github/workflows/vercel-demo-preflight.yml").read_text())[0]
     args = ("verify", "VERCEL_TOKEN", "scripts/preflight-vercel-demo.py", "crescedia-vercel-preflight")
