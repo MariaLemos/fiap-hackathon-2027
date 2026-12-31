@@ -223,11 +223,13 @@ def check_sources():
     # verifiers before their scoped references are permitted.
     subprocess.run([sys.executable, str(ROOT / "scripts/verify-vercel-demo-release.py"), "--self-test"],
                    cwd=ROOT, check=True, env={}, timeout=20)
+    subprocess.run([sys.executable, str(ROOT / "scripts/verify-vercel-demo-preview.py"), "--self-test"],
+                   cwd=ROOT, check=True, env={}, timeout=20)
     subprocess.run([sys.executable, str(ROOT / "scripts/verify-supabase-demo-apply.py")],
                    cwd=ROOT, check=True, env={}, timeout=20)
     for workflow_name, workflow in workflow_docs.items():
         for name, allowed in (
-            ("VERCEL_TOKEN", {"vercel-demo-preflight.yml", "vercel-demo-release.yml"}),
+            ("VERCEL_TOKEN", {"vercel-demo-preflight.yml", "vercel-demo-release.yml", "vercel-demo-preview.yml"}),
             ("SUPABASE_ACCESS_TOKEN", {"supabase-demo-preflight.yml", "supabase-demo-apply.yml"}),
         ):
             if workflow_name not in allowed and (
@@ -246,7 +248,7 @@ def check_sources():
     subprocess.run([sys.executable, str(ROOT / "scripts/decrypt-android-demo-private.py"), "--self-test"],
                    cwd=ROOT, check=True, env={}, timeout=60)
     for script in ("verify-demo-foundation.py", "preflight-vercel-demo.py", "preflight-supabase-demo.py",
-                   "apply-supabase-demo.py", "release-vercel-demo.py", "verify-android-demo-private.py"):
+                   "apply-supabase-demo.py", "release-vercel-demo.py", "preview-vercel-demo.py", "verify-android-demo-private.py"):
         subprocess.run([sys.executable, str(ROOT / "scripts" / script), "--self-test"],
                        cwd=ROOT, check=True, env={}, timeout=20)
     sources = "\n".join(path.read_text(encoding="utf-8") for package in ("presentation", "ui") for path in (ROOT / "packages" / package / "src").glob("*.tsx"))
