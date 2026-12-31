@@ -2,7 +2,7 @@ import React from 'react';
 import { Text } from 'react-native';
 import { render, screen, waitFor, act } from '@testing-library/react-native';
 import { UIProvider } from '@hackathon/ui';
-import { FamilyAccessProvider, AccessRouteBoundary, GuardianEntryScreen, accessDestination, NavigationProvider } from '@hackathon/presentation';
+import { FamilyAccessProvider, AccessRouteBoundary, GuardianEntryScreen, accessDestination, NavigationProvider, useFamilyAccess } from '@hackathon/presentation';
 const guardian = {kind:'guardian',profile:{id:'fixture-guardian',displayName:'Responsável exemplo'},families:[]};
 const child = {kind:'child',profile:{id:'fixture-child',displayName:'Criança exemplo',avatarKey:null},family:{id:'fixture-family',name:'Exemplo'}};
 test('matriz de proteção: sessão infantil não entra em nenhuma rota administrativa, e bootstrap é estrito', () => {
@@ -106,4 +106,30 @@ test('Mobile em primeiro plano recupera contexto inicialmente indisponível sem 
   expect(screen.queryByText('Perfil infantil recuperado')).toBeNull();
   expect(await screen.findByText('Perfil infantil recuperado',{}, {timeout:5000})).toBeTruthy();
   expect(port.getContext).toHaveBeenCalledTimes(2);
+});
+
+test('autorização mede início da requisição e identifica respostas anteriores à cerca de revalidação', async () => {
+  let currentTime=1800000000000, release, scope;
+  const time=jest.spyOn(Date,'now').mockImplementation(()=>currentTime);
+  const port={subscribeIdentityChange:()=>()=>{},getContext:jest.fn(()=>new Promise(resolve=>{release=resolve;}))};
+  function Probe(){scope=useFamilyAccess();return <Text>{scope.state.status}</Text>;}
+  try {
+    await render(<UIProvider><FamilyAccessProvider port={port} deviceLabel="Fixture"><Probe/></FamilyAccessProvider></UIProvider>);
+    await waitFor(()=>expect(typeof release).toBe('function'));
+    const start=currentTime, firstAttempt=scope.latestVerificationAttempt();
+    currentTime+=6000;
+    await act(async()=>{release({ok:true,data:child});});
+    await screen.findByText('ready');
+    expect(scope.verifiedAt).toBe(start);
+    expect(currentTime-scope.verifiedAt).toBe(6000);
+    expect(scope.verifiedAttempt).toBe(firstAttempt);
+    const oldRelease=release;
+    await act(async()=>{void scope.refresh();});
+    await waitFor(()=>expect(release).not.toBe(oldRelease));
+    const fence=scope.latestVerificationAttempt();
+    expect(fence).toBeGreaterThan(firstAttempt);
+    expect(scope.verifiedAttempt).toBe(firstAttempt);
+    await act(async()=>{release({ok:true,data:child});});
+    await waitFor(()=>expect(scope.verifiedAttempt).toBe(fence));
+  } finally { time.mockRestore(); }
 });

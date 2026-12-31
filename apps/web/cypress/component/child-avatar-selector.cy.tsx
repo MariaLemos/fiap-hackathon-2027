@@ -13,6 +13,12 @@ describe('Seletor de ícone do perfil',()=>{
  it('oito opções, uma escolha, teclado e alvos de toque em 320px',()=>{
   cy.viewport(320,640);
   mount(<Fixture/>);
+  cy.get('[data-testid="child-avatar-selector"]').should(selector=>{
+   const rect=selector[0].getBoundingClientRect(),main=selector[0].closest('main')!.getBoundingClientRect();
+   expect(rect.left).to.be.at.least(main.left);
+   expect(rect.right).to.be.at.most(main.right);
+   expect(selector[0].scrollWidth).to.be.at.most(selector[0].clientWidth+1);
+  });
   cy.get('[data-testid="child-avatar-selector"] button').should('have.length',8).each(button=>{
    const rect=button[0].getBoundingClientRect();
    expect(rect.width).to.be.at.least(48);expect(rect.height).to.be.at.least(48);

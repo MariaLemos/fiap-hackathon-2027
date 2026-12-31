@@ -14,7 +14,7 @@ export function RoutineText({children,size=16,bold=false,color=brand.ink,heading
 export function RoutineBox({children,testID,fill=brand.surface,outlined=true,padding=12,stretch=false}:{children:ReactNode;testID?:string;fill?:RoutineColor;outlined?:boolean;padding?:number;stretch?:boolean}){
  return <YStack testID={testID} flexGrow={stretch?1:undefined} minWidth={0} backgroundColor={fill} borderRadius={16} padding={padding} gap={8} borderWidth={outlined?1:0} borderColor={routineTone.line}>{children}</YStack>;
 }
-export function RoutineStack({children,gap=12,testID}:{children:ReactNode;gap?:number;testID?:string}){return <YStack minWidth={0} gap={gap} testID={testID}>{children}</YStack>;}
+export function RoutineStack({children,gap=12,testID,fullWidth=false}:{children:ReactNode;gap?:number;testID?:string;fullWidth?:boolean}){return <YStack minWidth={0} width={fullWidth?'100%':undefined} maxWidth={fullWidth?'100%':undefined} flexShrink={fullWidth?1:undefined} gap={gap} testID={testID}>{children}</YStack>;}
 export function RoutineRow({children,gap=12,testID,wrap=false}:{children:ReactNode;gap?:number;testID?:string;wrap?:boolean}){return <XStack gap={gap} minWidth={0} alignItems="center" flexWrap={wrap?'wrap':'nowrap'} testID={testID}>{children}</XStack>;}
 export function RoutineFlex({children,grow=1,basis=0,testID}:{children?:ReactNode;grow?:number;basis?:number;testID?:string}){return <YStack flexGrow={grow} flexBasis={basis} flexShrink={1} minWidth={0} gap={4} testID={testID}>{children}</YStack>;}
 export function RoutineFrame({logo,action,children,quiet=false}:{logo:ReactNode;action?:ReactNode;children:ReactNode;quiet?:boolean}){

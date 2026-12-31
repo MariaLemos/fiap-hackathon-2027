@@ -6,7 +6,7 @@ const labels:Record<ChildAvatarKey,string>={
  star:'Estrela',heart:'Coração',book:'Livro',sports:'Esportes',sleep:'Lua',cat:'Gato',butterfly:'Borboleta',crown:'Coroa',
 };
 export function ChildAvatarSelector({value,onChange,disabled=false}:{value:ChildAvatarKey;onChange:(value:ChildAvatarKey)=>void;disabled?:boolean}){
- return <RoutineStack gap={6} testID="child-avatar-selector">
+ return <RoutineStack gap={6} fullWidth testID="child-avatar-selector">
   <RoutineText bold size={16}>Ícone do perfil</RoutineText>
   <RoutineText size={13} color={brand.muted}>Escolhido: {labels[value]}</RoutineText>
   <AccessChoiceGrid label="Escolher ícone do perfil">

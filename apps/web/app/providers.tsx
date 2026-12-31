@@ -46,7 +46,7 @@ async function acquireTabScope(storage: Storage, cancelled: () => boolean): Prom
 // while a fresh context is being checked. The five-second freshness window
 // matches the shared provider's periodic authorization revalidation.
 function WebForegroundGuard({ children }: PropsWithChildren) {
-  const { state, verifiedAt, refresh } = useFamilyAccess();
+  const { state, verifiedAt, verifiedAttempt, latestVerificationAttempt, refresh } = useFamilyAccess();
   const hadHidden = useRef(false);
   const [verificationFence, setVerificationFence] = useState<number>();
   const privateContext = state.status === 'ready' &&
@@ -58,9 +58,13 @@ function WebForegroundGuard({ children }: PropsWithChildren) {
       if (!hadHidden.current) return;
       hadHidden.current = false;
       const age = Date.now() - verifiedAt;
-      if (privateContext && (age < 0 || age >= 5000)) {
+      const alreadyConcealed = verificationFence !== undefined && verifiedAttempt <= verificationFence;
+      if (privateContext && (alreadyConcealed || age < 0 || age >= 5000)) {
         // Conceal expired private data before the browser paints the returned tab.
-        flushSync(() => setVerificationFence(verifiedAt));
+        // A request started before this return, even if its response arrives
+        // afterward, cannot lift the fence. The sequence also handles clock changes.
+        const fence = latestVerificationAttempt();
+        flushSync(() => setVerificationFence(fence));
       } else setVerificationFence(undefined);
       // Active invalidation cancels an older in-flight refetch when data exists.
       // TanStack's own visibility handler also refetches; it deduplicates this request.
@@ -68,8 +72,8 @@ function WebForegroundGuard({ children }: PropsWithChildren) {
     };
     document.addEventListener('visibilitychange', onVisibility);
     return () => document.removeEventListener('visibilitychange', onVisibility);
-  }, [privateContext, verifiedAt, refresh, state.status]);
-  const concealed = privateContext && verificationFence !== undefined && verifiedAt === verificationFence;
+  }, [privateContext, verifiedAt, verifiedAttempt, verificationFence, latestVerificationAttempt, refresh, state.status]);
+  const concealed = privateContext && verificationFence !== undefined && verifiedAttempt <= verificationFence;
   return <>
     {concealed && <div role="status" style={{ padding: 16 }}>Verificando acesso…</div>}
     <div style={{ display: concealed ? 'none' : 'contents' }}>{children}</div>

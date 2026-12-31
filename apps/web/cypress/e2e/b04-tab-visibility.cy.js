@@ -82,9 +82,11 @@ describe('Web — revalidação de acesso ao retornar à mesma aba', () => {
 
   // This test deliberately holds a real response across the local revocation RPC.
   // Cypress applies defaultCommandTimeout to the interceptor's returned promise too.
-  it('sessão infantil revogada remotamente em aba oculta falha fechada, mesmo com resposta anterior atrasada', { defaultCommandTimeout: 20000 }, () => {
+  for (const releaseBeforeReturn of [false,true]) it(
+    'sessão infantil revogada remotamente: resposta antiga '+(releaseBeforeReturn?'chega ainda na aba oculta':'chega após retornar'),
+    { defaultCommandTimeout: 20000 }, () => {
     let email;
-    prepare('revoked').then(value=>{
+    prepare(releaseBeforeReturn?'revoked-hidden':'revoked-return').then(value=>{
       email=value;
       fixture(email,'issue',{password,childName:'Criança visibilidade'}).then(result=>{
         cy.visit('/parear');
@@ -94,31 +96,61 @@ describe('Web — revalidação de acesso ao retornar à mesma aba', () => {
     });
     cy.location('pathname',{timeout:20000}).should('eq','/crianca');
     cy.contains('Olá, Criança visibilidade!',{timeout:20000}).should('be.visible');
-    let holdOld=false, releaseOld;
-    cy.intercept('POST',contextRpc,req=>req.continue(res=>{
-      if(holdOld){
-        holdOld=false;
-        expect(res.statusCode).to.eq(200);
-        expect(res.body?.ok).to.eq(true);
-        expect(res.body?.data?.kind).to.eq('child');
-        return new Cypress.Promise(resolve=>{releaseOld=resolve;});
-      }
-      res.setDelay(1600);
-    })).as('childContext');
+    let holdOld=false, holdRevoked=false, requestNumber=0;
+    const oldResponses=[], revokedResponses=[];
+    cy.intercept('POST',contextRpc,req=>{
+      const old=holdOld, alias=old?'heldChildContext'+(++requestNumber):null;
+      if(alias)req.alias=alias;
+      req.continue(res=>{
+        const kind=res.body?.data?.kind;
+        if(old && kind==='child'){
+          expect(res.statusCode).to.eq(200);
+          expect(res.body?.ok).to.eq(true);
+          return new Cypress.Promise(resolve=>{oldResponses.push({alias,release:resolve});});
+        }
+        if(holdRevoked && kind==='revoked'){
+          return new Cypress.Promise(resolve=>{revokedResponses.push(resolve);});
+        }
+        res.setDelay(1600);
+      });
+    }).as('childContext');
     cy.then(()=>{holdOld=true;});
     setVisibility('hidden');
     setVisibility('visible');
-    cy.wrap(null,{timeout:5000}).should(()=>expect(releaseOld).to.be.a('function'));
+    cy.wrap(null,{timeout:5000}).should(()=>expect(oldResponses.length).to.be.greaterThan(0));
     // Advance only Date; real networking/timeouts stay live. The captured old
     // successful response remains pending while the freshness window expires.
     cy.clock(Date.now(),['Date']);
     setVisibility('hidden');
     cy.tick(5300);
+    cy.then(()=>{holdOld=false;holdRevoked=true;});
     cy.then(()=>fixture(email,'revoke',{password,childName:'Criança visibilidade',deviceLabel:'Navegador'}));
+    if (releaseBeforeReturn) {
+      // Authorization was evaluated before revocation, but the response is
+      // delivered at the advanced clock time while hidden. Wait for its
+      // actual network completion and React paint before returning.
+      cy.then(()=>{
+        const latest=oldResponses[oldResponses.length-1];
+        oldResponses.forEach(response=>response.release());
+        cy.wait('@'+latest.alias).its('response.body.data.kind').should('eq','child');
+      });
+      cy.window().then(win=>new Cypress.Promise(resolve=>win.requestAnimationFrame(()=>win.requestAnimationFrame(resolve))));
+      cy.contains('Olá, Criança visibilidade!').should('exist');
+    }
     setVisibility('visible');
+    // Hold the real post-revocation result until we've checked the fence,
+    // independent of network speed. Neither a canceled nor a late old
+    // response is allowed to reveal the child profile.
+    cy.wrap(null,{timeout:10000}).should(()=>expect(revokedResponses.length).to.be.greaterThan(0));
     cy.contains('Verificando acesso…',{timeout:4000}).should('be.visible');
     cy.contains('Olá, Criança visibilidade!',{timeout:4000}).should('not.be.visible');
-    cy.then(()=>{releaseOld();});
+    if (!releaseBeforeReturn) {
+      cy.then(()=>oldResponses.forEach(response=>response.release()));
+      cy.window().then(win=>new Cypress.Promise(resolve=>win.requestAnimationFrame(()=>win.requestAnimationFrame(resolve))));
+      cy.contains('Verificando acesso…').should('be.visible');
+      cy.contains('Olá, Criança visibilidade!').should('not.be.visible');
+    }
+    cy.then(()=>{holdRevoked=false;revokedResponses.forEach(release=>release());});
     cy.contains('O acesso deste aparelho terminou',{timeout:20000}).should('be.visible');
     cy.contains('Olá, Criança visibilidade!').should('not.exist');
     cy.contains('Meu dia').should('not.exist');

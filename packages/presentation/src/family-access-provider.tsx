@@ -12,9 +12,12 @@ export type AccessScopeState =
   | { status: 'checking' }
   | { status: 'error'; error: AccessError }
   | { status: 'ready'; context: AccessContext };
+type AccessSnapshot = { context: AccessContext; startedAt: number; attempt: number };
 type AccessScope = {
-  /** Timestamp of the last successful authorization query; no session data. */
+  /** Start time of the last successful authorization query, not its delivery. */
   verifiedAt: number;
+  verifiedAttempt: number;
+  latestVerificationAttempt: () => number;
   state: AccessScopeState; port: FamilyAccessPort | null; guardianInvites?: GuardianInvitePort; taskDefinitions?: TaskDefinitionPort; routineRead?:RoutineReadPort; guidedTask?:GuidedTaskPort; timerStore?:TimerStore; epoch: number; deviceLabel: string; active: boolean;
   refresh: () => Promise<void>; signOut: () => Promise<void>;
   taskEditorMemory: { current: TaskEditorMemory | undefined };
@@ -59,19 +62,22 @@ function AccessScopeProvider({ children, port: rawPort, deviceLabel, active, tim
   }, [queryClient]);
   const retireSession=useCallback(()=>{void timerStore?.clear().catch(()=>{});retireIdentity();},[timerStore,retireIdentity]);
   useEffect(() => port?.subscribeIdentityChange(retireSession), [port, retireSession]);
+  const verificationSequence = useRef(0);
+  const latestVerificationAttempt = useCallback(() => verificationSequence.current, []);
   const query = useQuery({
     queryKey: ['family-access-context', epoch],
     enabled: Boolean(port) && active && !leaving,
-    queryFn: async (): Promise<AccessContext> => {
+    queryFn: async (): Promise<AccessSnapshot> => {
       if (!port) throw new AccessFailure('unavailable');
+      const startedAt = Date.now(), attempt = ++verificationSequence.current;
       const result = await port.getContext();
       if (epoch !== epochRef.current) throw new AccessFailure('invalid_state');
       if (!result.ok) throw new AccessFailure(result.error);
-      return result.data;
+      return { context: result.data, startedAt, attempt };
     },
     staleTime: 0, gcTime: 0, refetchOnWindowFocus: 'always', refetchOnReconnect: 'always',
     // Active child access is revalidated with the server even if its token is valid.
-    refetchInterval: query => active && (query.state.data?.kind === 'child' || query.state.data?.kind === 'guardian') ? 5000 : false,
+    refetchInterval: query => active && (query.state.data?.context.kind === 'child' || query.state.data?.context.kind === 'guardian') ? 5000 : false,
     refetchIntervalInBackground: false,
   });
   // Native connectivity events are not available without an additional dependency.
@@ -114,7 +120,7 @@ function AccessScopeProvider({ children, port: rawPort, deviceLabel, active, tim
   const state: AccessScopeState = !port || leaving || !active ? { status: 'checking' }
     : leavingError ? { status: 'error', error: leavingError }
     : query.isError ? { status: 'error', error: query.error instanceof AccessFailure ? query.error.code : 'unavailable' }
-    : query.data ? { status: 'ready', context: query.data } : { status: 'checking' };
+    : query.data ? { status: 'ready', context: query.data.context } : { status: 'checking' };
   const verifiedKind=state.status==='ready'?state.context.kind:undefined;
   const verifiedChild=state.status==='ready'&&state.context.kind==='child'?state.context:undefined;
   const verifiedProfileId=verifiedChild?.profile.id,verifiedFamilyId=verifiedChild?.family.id;
@@ -135,7 +141,7 @@ function AccessScopeProvider({ children, port: rawPort, deviceLabel, active, tim
   const recover = useCallback(async () => {
     if (leavingError) await signOut(); else await refresh();
   }, [leavingError, signOut, refresh]);
-  return <ScopeContext.Provider value={{ state, verifiedAt: query.dataUpdatedAt, port, guardianInvites, taskDefinitions, routineRead, guidedTask, timerStore, epoch, deviceLabel, active, refresh: recover, signOut, taskEditorMemory, deniedChildRoute, setDeniedChildRoute }}>
+  return <ScopeContext.Provider value={{ state, verifiedAt: query.data?.startedAt ?? 0, verifiedAttempt: query.data?.attempt ?? 0, latestVerificationAttempt, port, guardianInvites, taskDefinitions, routineRead, guidedTask, timerStore, epoch, deviceLabel, active, refresh: recover, signOut, taskEditorMemory, deniedChildRoute, setDeniedChildRoute }}>
     {children}
   </ScopeContext.Provider>;
 }
