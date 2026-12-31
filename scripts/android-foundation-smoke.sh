@@ -6,6 +6,45 @@ set -euo pipefail
 # Keep raw output only in the ephemeral runner for the evidence sanitizer.
 set +x
 umask 077
+# Probe only fixed health categories after a failing flow, before the caller
+# tears down the emulator. Never print ADB output or retry a stateful action.
+android_probe_command() {
+  timeout 5 adb "$@"
+}
+android_failure_probe() {
+  local raw rc=0 adb_state=unavailable boot=unavailable pm=unavailable app=unavailable
+  raw="$(android_probe_command get-state 2>&1)" || rc=$?
+  raw="$(printf '%s' "$raw" | tr -d '\r')"
+  if ((rc == 0)) && [[ "$raw" == "device" ]]; then
+    adb_state=device
+  elif [[ "$raw" == "offline" || "$raw" == *"device offline"* ]]; then
+    adb_state=offline
+  elif [[ "$raw" == "unauthorized" || "$raw" == *"device unauthorized"* ]]; then
+    adb_state=unauthorized
+  fi
+  if [[ "$adb_state" == device ]]; then
+    rc=0
+    raw="$(android_probe_command shell getprop sys.boot_completed 2>&1)" || rc=$?
+    raw="$(printf '%s' "$raw" | tr -d '\r')"
+    if ((rc == 0)); then
+      if [[ "$raw" == "1" ]]; then boot=yes
+      elif [[ -z "$raw" || "$raw" == "0" ]]; then boot=no; fi
+    fi
+    rc=0
+    raw="$(android_probe_command shell cmd package path android 2>&1)" || rc=$?
+    if ((rc == 0)) && [[ "$raw" == package:* ]]; then pm=reachable; fi
+    rc=0
+    raw="$(android_probe_command shell pidof com.hackathon2027.app 2>&1)" || rc=$?
+    raw="$(printf '%s' "$raw" | tr -d '\r')"
+    if ((rc == 0)) && [[ "$raw" =~ ^[0-9]+([[:space:]]+[0-9]+)*$ ]]; then
+      app=present
+    elif ((rc == 1)) && [[ -z "$raw" ]]; then
+      app=absent
+    fi
+  fi
+  printf 'Android failure health: adb=%s boot=%s package_manager=%s app_pid=%s\n' "$adb_state" "$boot" "$pm" "$app" >&2
+}
+
 run_maestro_private() {
   local log_dir="$1"
   shift
@@ -20,6 +59,7 @@ run_maestro_private() {
     printf 'Maestro flow %s: PASSED (exit 0).\n' "$flow"
   else
     printf 'Maestro flow %s: FAILED (exit %d); sanitized diagnostics follow.\n' "$flow" "$rc" >&2
+    android_failure_probe || true
   fi
   return "$rc"
 }
@@ -28,6 +68,56 @@ run_maestro_private() {
 if [[ "${1:-}" == "--self-test" ]]; then
   tmp="$(mktemp -d)"
   trap 'rm -rf "$tmp"' EXIT
+  # Synthetic health probes verify only categorical output, never raw ADB data.
+  android_probe_command() {
+    case "$1" in
+      get-state)
+        case "$TEST_HEALTH" in
+          offline) echo "adb: device offline" >&2; return 1 ;;
+          unavailable) echo "synthetic-secret-transport" >&2; return 124 ;;
+          unauthorized) echo "adb: device unauthorized" >&2; return 1 ;;
+          *) echo device ;;
+        esac ;;
+      shell)
+        case "$2" in
+          getprop)
+            case "$TEST_HEALTH" in
+              recovering) echo 0 ;;
+              *) echo 1 ;;
+            esac ;;
+          cmd)
+            if [[ "$TEST_HEALTH" == recovering ]]; then
+              echo "synthetic-secret-package" >&2; return 1
+            fi
+            echo "package:/synthetic-secret-path" ;;
+          pidof)
+            case "$TEST_HEALTH" in
+              healthy) echo "123 456" ;;
+              recovering) echo "synthetic-secret-process" >&2; return 124 ;;
+              *) return 1 ;;
+            esac ;;
+          *) return 2 ;;
+        esac ;;
+      *) return 2 ;;
+    esac
+  }
+  for health_case in offline unavailable unauthorized healthy absent recovering; do
+    TEST_HEALTH="$health_case"
+    summary="$(android_failure_probe 2>&1)"
+    case "$health_case" in
+      offline|unavailable|unauthorized)
+        expected_health="adb=$health_case boot=unavailable package_manager=unavailable app_pid=unavailable" ;;
+      healthy)
+        expected_health="adb=device boot=yes package_manager=reachable app_pid=present" ;;
+      absent)
+        expected_health="adb=device boot=yes package_manager=reachable app_pid=absent" ;;
+      recovering)
+        expected_health="adb=device boot=no package_manager=unavailable app_pid=unavailable" ;;
+    esac
+    [[ "$summary" == "Android failure health: $expected_health" ]]
+    [[ "$summary" != *"synthetic-secret"* ]]
+  done
+  TEST_HEALTH=healthy
   maestro() {
     printf '%s\n' 'synthetic-secret-stdout-01234567'
     printf '%s\n' 'synthetic-secret-stderr-01234567' >&2
@@ -42,6 +132,11 @@ if [[ "${1:-}" == "--self-test" ]]; then
       [[ "$actual" == "$expected" ]]
       [[ "$summary" == *"exit $expected"* ]]
       [[ "$summary" != *"synthetic-secret"* ]]
+      if ((expected == 0)); then
+        [[ "$summary" != *"Android failure health:"* ]]
+      else
+        [[ "$summary" == *"Android failure health: adb=device boot=yes package_manager=reachable app_pid=present"* ]]
+      fi
       grep -q 'synthetic-secret-stdout-' "$selftest_dir/maestro-console.log"
       grep -q 'synthetic-secret-stderr-' "$selftest_dir/maestro-console.log"
     done

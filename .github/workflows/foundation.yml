@@ -80,12 +80,12 @@ jobs:
           pnpm exec turbo --version
       - name: Confirm lockfile unchanged
         run: git diff --exit-code -- pnpm-lock.yaml
-      - name: Check architecture dependency boundaries and negative tests
-        run: |
-          pnpm check:boundaries
-          pnpm test:boundaries
-      - name: Lint TypeScript and JavaScript
-        run: pnpm lint
+      # Jest includes checkRepository() on the actual source and manifests,
+      # plus its negative fixtures and all other scripts/**/*.test.cjs suites.
+      - name: Check actual architecture and run Jest unit and negative tests
+        run: pnpm test:boundaries
+      - name: Lint TypeScript and JavaScript (ESLint)
+        run: pnpm exec eslint .
       - name: Check Expo SDK compatibility
         run: pnpm --filter @hackathon/mobile check:expo
       - name: Typecheck real applications and shared packages
@@ -258,7 +258,7 @@ jobs:
             supabase stop --no-backup
           fi
   android:
-    needs: [docs, preflight, workspace, native-unit, database]
+    needs: [docs, preflight, native-unit, database]
     uses: ./.github/workflows/android-foundation.yml
   ci-required:
     name: ci-required

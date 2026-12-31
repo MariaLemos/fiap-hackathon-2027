@@ -306,6 +306,44 @@ def check_prebuilt_link(output, path):
     return location
 
 
+BOA_CONFIG_LIMIT = 4_000_000
+
+
+def parse_boa_config(raw):
+    # The pinned CLI uses JSON.parse; avoid ambiguous duplicate keys and
+    # non-JSON constants. Never include generated content in errors.
+    def unique_keys(items):
+        result = {}
+        for key, value in items:
+            require(key not in result, "Duplicate key in prebuilt output config.")
+            result[key] = value
+        return result
+
+    def invalid_constant(_):
+        raise ReleaseError("Invalid prebuilt output JSON constant.")
+
+    require(len(raw) <= BOA_CONFIG_LIMIT, "Oversized prebuilt output config.")
+    try:
+        data = json.loads(raw.decode("utf-8"), object_pairs_hook=unique_keys,
+                          parse_constant=invalid_constant)
+    except (UnicodeError, ValueError, RecursionError):
+        raise ReleaseError("Invalid prebuilt output config JSON.") from None
+    require(isinstance(data, dict), "Invalid prebuilt output config object.")
+    # CLI @vercel/cli-support 69.10.0 filesWithoutFsRefs2 only emits
+    # filePathMap for non-standalone builds. During deployment, the uploader
+    # reads map values relative to the deployment root, not the BOA output
+    # directory. No map is legitimate for our pinned standalone contract,
+    # including an empty/null map. Existing contained symlinks remain valid.
+    require("filePathMap" not in data, "External file map forbidden in standalone prebuilt output.")
+    return data
+
+
+def read_boa_config(path):
+    require(stat.S_ISREG(path.lstat().st_mode), "Nonphysical prebuilt output config.")
+    with path.open("rb") as stream:
+        return parse_boa_config(stream.read(BOA_CONFIG_LIMIT + 1))
+
+
 def build_scan(values, output=None):
     if output is None:
         output = ROOT / ".vercel/output"
@@ -313,7 +351,7 @@ def build_scan(values, output=None):
             and output.resolve(strict=True) == output.absolute(), "Missing or unsafe prebuilt output.")
     config = output / "config.json"
     require(config.is_file() and not config.is_symlink(), "Missing Vercel Build Output API config.")
-    data = json.loads(config.read_text(encoding="utf-8"))
+    data = read_boa_config(config)
     require(data.get("version") == 3, "Unexpected Build Output API version.")
     require(not data.get("crons") and not data.get("schedules"), "Unexpected scheduled work in build output.")
     raw = [v.encode() for v in values if v]
@@ -330,6 +368,12 @@ def build_scan(values, output=None):
     processed = aliases = internal_links = 0
     for path in entries():
         mode = path.lstat().st_mode
+        # The uploader discovers every basename .vc-config.json, including
+        # nested physical files. Reject config aliases/directories and any
+        # decoded map before either build auto-publish or prebuilt upload.
+        if path.name == ".vc-config.json":
+            require(stat.S_ISREG(mode), "Nonphysical function config in prebuilt output.")
+            read_boa_config(path)
         # The same physical destination is visited by this non-link-following
         # traversal; neither alias content nor a path can hide a credential.
         name = os.fsencode(path.relative_to(output))
@@ -356,7 +400,7 @@ def build_scan(values, output=None):
                 tail = part[-overlap:] if overlap else b""
         processed += 1
     require(processed > 1, "Empty prebuilt output.")
-    print(f"Prebuilt output checked: {processed} files, {aliases} contained function aliases, {internal_links} contained internal links, Build Output API v3, no raw provider token/OIDC or schedule.")
+    print(f"Prebuilt output checked: {processed} files, {aliases} contained function aliases, {internal_links} contained internal links, Build Output API v3, no external file map, raw provider token/OIDC or schedule.")
 
 
 def deploy_identity(stdout):
@@ -482,6 +526,21 @@ def self_test():
         rejects(check_deployment,{**deployment,key:value},*args)
     # The older /v7 list shape is not proof of the exact deployed object.
     rejects(check_deployment,{"uid":identifier,"state":"READY","url":deployment["url"]},*args)
+    # Strict decoded JSON checks, including escaped keys and duplicate fields.
+    assert parse_boa_config(b'{"handler":"index.js","runtime":"nodejs22.x"}')["handler"] == "index.js"
+    for invalid_config in (b'{"filePathMap":{"index.js":".env"}}',
+                           b'{"filePathMap":{"index.js":"../outside"}}',
+                           b'{"filePathMap":{"index.js":"/etc/fixture"}}',
+                           b'{"filePathMap":{}}', b'{"filePathMap":null}',
+                           b'{"filePathMap":false}', b'{"filePathMap":[]}',
+                           b'{"filePathMap":{"index.js":"functions/real.func/index.js"}}',
+                           b'{"filePath\\u004dap":{"index.js":"fixture"}}',
+                           b'{"filePathMap":{"index.js":"fixture"},"filePathMap":{}}',
+                           b'{"handler":"different","handler":"index.js"}',
+                           b'{"handler":NaN}', b'{"handler":', b'[]',
+                           b'null', b'\xff'):
+        rejects(parse_boa_config, invalid_config)
+    rejects(parse_boa_config, b" " * (BOA_CONFIG_LIMIT + 1))
     # Offline BOA fixtures exercising the exact scan, not a looser helper.
     from tempfile import TemporaryDirectory
     with TemporaryDirectory() as tmp:
@@ -498,6 +557,23 @@ def self_test():
         token = "fixture-provider-credential"
         good = route / "index.rsc.func"
         good.symlink_to("../real.func")
+        build_scan([token], output)
+        # Synthetic references to files outside BOA must never pass, even if
+        # no provider token is present in the JSON or the scanned output.
+        (Path(tmp) / "external.txt").write_text(token)
+        function_config = real / ".vc-config.json"
+        function_config.write_text('{"handler":"index.js","filePathMap":{"index.js":"external.txt"}}')
+        rejects(build_scan, [token], output)
+        function_config.write_text('{"handler":"index.js"}')
+        nested_config = real / "nested" / ".vc-config.json"
+        nested_config.parent.mkdir()
+        nested_config.write_text('{"filePathMap":{}}')
+        rejects(build_scan, [], output)
+        nested_config.unlink()
+        nested_config.mkdir()
+        rejects(build_scan, [], output)
+        nested_config.rmdir()
+        nested_config.parent.rmdir()
         build_scan([token], output)
         # The target is scanned despite the alias, including secret bytes in
         # file content and names. It remains rejected if the alias is absent.
