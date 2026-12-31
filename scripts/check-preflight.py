@@ -266,12 +266,17 @@ def check_sources():
                    cwd=ROOT, check=True, env={}, timeout=20)
     subprocess.run([sys.executable, str(ROOT / "scripts/preview-prebuilt.py"), "self-test"],
                    cwd=ROOT, check=True, env={}, timeout=30)
+    subprocess.run([sys.executable, str(ROOT / "scripts/verify-vercel-auto-release.py"), "--self-test"],
+                   cwd=ROOT, check=True, env={}, timeout=20)
+    subprocess.run([sys.executable, str(ROOT / "scripts/auto-release-vercel-demo.py"), "self-test"],
+                   cwd=ROOT, check=True, env={}, timeout=20)
     subprocess.run([sys.executable, str(ROOT / "scripts/verify-supabase-demo-apply.py")],
                    cwd=ROOT, check=True, env={}, timeout=20)
     for workflow_name, workflow in workflow_docs.items():
         for name, allowed in (
             ("VERCEL_TOKEN", {"vercel-demo-preflight.yml", "vercel-demo-release.yml", "vercel-demo-preview.yml", "vercel-pr-preview.yml"}),
             ("SUPABASE_ACCESS_TOKEN", {"supabase-demo-preflight.yml", "supabase-demo-apply.yml"}),
+            ("PRODUCTION_VERCEL_TOKEN", {"vercel-demo-auto-release.yml"}),
         ):
             if workflow_name not in allowed and (
                 "${{ secrets." + name + " }}" in str(workflow) or

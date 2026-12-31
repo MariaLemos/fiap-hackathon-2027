@@ -91,6 +91,7 @@ def verify_backend(env,fetch):
     require(len(jobs)==2 and {j["name"] for j in jobs}=={"apply","require-preflight"}
             and all(j["status"]=="completed" and j["conclusion"]=="success" for j in jobs),
             "Pending backend validation: exact remote apply/verification gates missing.")
+    return run
 
 def automatic_gate(env,event,fetch):
     require(env.get("CREDENTIAL_SOURCE")=="environment","Automatic Preview requires protected environment credential; temporary repository token not authorized for automation.")

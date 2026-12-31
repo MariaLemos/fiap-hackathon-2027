@@ -433,9 +433,63 @@ def build(env,event):
     # Guard stale PR before making the artifact available for transfer.
     check()
 
+def candidate_git_metadata(env, event, fetch, sha, pr):
+    # The publisher checkout is protected main, not the PR. Vercel CLI
+    # reads Git metadata from that checkout by default. Bind explicit
+    # descriptive metadata to GitHub's exact reviewed PR head, not HEAD.
+    # docs: https://vercel.com/docs/cli/deploy#meta and /cli/list#meta
+    require(re.fullmatch(r"[0-9a-f]{40}",sha) and re.fullmatch(r"[1-9][0-9]{0,8}",pr),
+            "Invalid reviewed preview Git identity.")
+    live=fetch("/pulls/"+pr)
+    head=live["head"]; repository=head["repo"]
+    branch=head["ref"]
+    require(live["state"]=="open" and live.get("draft") is False and live.get("merged") is False
+            and head["sha"]==sha and env["EXPECTED_SHA"]==sha and env["PR_NUMBER"]==pr
+            and event["workflow_run"]["head_sha"]==sha and event["workflow_run"]["head_branch"]==branch
+            and repository["full_name"]==auto.REPO
+            and type(repository.get("id")) is int and repository["id"]>0
+            and isinstance(branch,str) and re.fullmatch(r"[A-Za-z0-9][A-Za-z0-9._/-]{0,199}",branch)
+            and not any(part in ("",".","..") or part.endswith(".lock") for part in branch.split("/"))
+            and ".." not in branch and not branch.endswith("."),
+            "Exact reviewed PR Git metadata unavailable; no publication.")
+    commit=fetch("/commits/"+sha)
+    require(commit.get("sha")==sha and isinstance(commit.get("commit"),dict)
+            and isinstance(commit["commit"].get("message"),str),
+            "Exact reviewed Git commit metadata unavailable.")
+    lines=commit["commit"]["message"].splitlines()
+    title=lines[0] if lines else ""
+    require(0<len(title)<=256 and all(c.isprintable() for c in title),
+            "Unexpected reviewed Git commit title; no publication.")
+    return {"githubCommitSha":sha,"githubCommitRef":branch,"githubCommitMessage":title},repository["id"]
+
+
+def git_meta_flags(expected):
+    metadata,_=expected
+    require(set(metadata)=={"githubCommitSha","githubCommitRef","githubCommitMessage"},
+            "Unexpected preview Git metadata keys.")
+    # Do not use githubDeployment=1, Git linking, branch domains or
+    # provider configuration changes: this is descriptive metadata only.
+    return [arg for k in sorted(metadata) for arg in ("--meta",k+"="+metadata[k])]
+
+
+def check_git_metadata(data, expected):
+    metadata,repo_id=expected
+    actual=data.get("meta")
+    require(isinstance(actual,dict) and all(actual.get(k)==v for k,v in metadata.items()),
+            "Provider preview Git metadata differs from exact reviewed candidate; inspect existing deployment, no retry.")
+    source=data.get("gitSource")
+    if source is not None and source!={}:
+        require(isinstance(source,dict) and source.get("type")=="github"
+                and source.get("sha")==metadata["githubCommitSha"]
+                and source.get("ref") in (metadata["githubCommitRef"],"refs/heads/"+metadata["githubCommitRef"])
+                and (source.get("repoId") is None or str(source["repoId"])==str(repo_id)),
+                "Provider preview Git source conflicts with exact reviewed candidate; inspect, no retry.")
+
+
 def publish(env,event):
     check=lambda: auto.automatic_gate(env,event,foundation.get)
     sha=check(); expected=provenance(env,event,foundation.get);pr=env["PR_NUMBER"]
+    git_expected=candidate_git_metadata(env,event,foundation.get,sha,pr)
     auto.publish_inputs(env)
     token=env["VERCEL_TOKEN"];require(not any(c.isspace() for c in token),"Invalid environment credential.")
     download=Path(env["RUNNER_TEMP"])/"crescedia-preview-download"
@@ -454,10 +508,16 @@ def publish(env,event):
     release.check_public({"NEXT_PUBLIC_SUPABASE_URL":release.DEMO_URL,"NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY":key})
     fetch=lambda p:release.api_get(p,token,preview.TEAM)
     preview.verify_hobby(lambda p:release.api_get(p,token),env["CREDENTIAL_SOURCE"])
+    print("Live Hobby team verified; checking production binding and exact deduplication.",flush=True)
     before=preview.binding(fetch)
     reused=auto.existing_preview(fetch,sha,pr,before[0],prebuilt=True)
-    # Keep current PR, main, reviewed exact CI and backend gate bound to provider write.
-    check()
+    # Keep current PR, main, reviewed exact CI, backend and live Git
+    # identity bound to the provider write. Ref/title are never from BOA.
+    def check_git():
+        check()
+        require(candidate_git_metadata(env,event,foundation.get,sha,pr)==git_expected,
+                "Reviewed PR Git metadata changed; no publication.")
+    check_git()
     if reused is None:
         with tempfile.TemporaryDirectory(prefix="crescedia-preview-publish-home-") as home:
             cli_env={"PATH":env["PATH"],"HOME":home,"RUNNER_TEMP":env["RUNNER_TEMP"],"CI":"1","NO_COLOR":"1",
@@ -466,17 +526,21 @@ def publish(env,event):
             require(command(["node","--version"],release.ROOT,cli_env,60)=="v22.24.0","Wrong pinned publisher Node.")
             version=command(["vercel","--version"],release.ROOT,cli_env,60)
             require(re.search(r"(?<![\d.])69\.10\.0(?![\d.])",version),"Wrong pinned publisher CLI.")
-            check()
+            check_git()
             identifier,url=publish_identity(release.run_cli(["deploy","--prebuilt","--non-interactive","--no-retry",
-                "--meta","previewSha="+sha,"--meta","previewPr="+pr,"--meta","sourceFormat="+FORMAT],
-                "Publish verified isolated prebuilt Preview",cli_env))
+                "--meta","previewSha="+sha,"--meta","previewPr="+pr,"--meta","sourceFormat="+FORMAT]
+                +git_meta_flags(git_expected),"Publish verified isolated prebuilt Preview",cli_env))
+            print("Vercel CLI returned READY Preview identity; checking authenticated provider readback.",flush=True)
     else:
         identifier=reused["id"];url=None
     data=fetch("/v13/deployments/"+identifier)
     verified=preview.check_preview(data,sha,pr,before[0],identifier,prebuilt=True)
     require(url in (None,verified) and data.get("readyState")=="READY","Prebuilt preview is not READY.")
+    check_git_metadata(data,git_expected)
+    print("Provider READY Preview, exact custom metadata and candidate Git identity verified:",identifier,flush=True)
     require(preview.binding(fetch)==before,"Production alias changed; inspect immediately.")
     require(not set(data.get("alias") or []) & set(before[1]),"Preview unexpectedly holds production alias.")
+    print("Production binding unchanged; verifying anonymous public HTTPS reachability.",flush=True)
     status=preview.https_status(verified)
     print("Verified prebuilt preview SHA:",sha,"| Production alias unchanged |",status,"|",verified)
     auto.output("url",verified)
@@ -487,6 +551,50 @@ def self_test():
         try:fn(*args)
         except (release.ReleaseError,KeyError,ValueError,tarfile.TarError):return
         raise AssertionError("Expected prebuilt preview refusal.")
+    # Exact live GitHub metadata, with all fields coming from the verified
+    # PR/commit rather than the trusted publisher checkout or build archive.
+    git_sha="a"*40;git_pr="7";git_branch="docs/verified-preview";git_title="docs: verify Preview"
+    git_env={"EXPECTED_SHA":git_sha,"PR_NUMBER":git_pr}
+    git_event={"workflow_run":{"head_sha":git_sha,"head_branch":git_branch}}
+    git_live={"state":"open","draft":False,"merged":False,
+              "head":{"sha":git_sha,"ref":git_branch,"repo":{"full_name":auto.REPO,"id":13}}}
+    git_commit={"sha":git_sha,"commit":{"message":git_title+"\n\nDetails"}}
+    def git_fetch(path):
+        if path=="/pulls/"+git_pr:return git_live
+        if path=="/commits/"+git_sha:return git_commit
+        raise AssertionError("Unexpected fixture request.")
+    git_expected=candidate_git_metadata(git_env,git_event,git_fetch,git_sha,git_pr)
+    assert git_expected==({"githubCommitSha":git_sha,"githubCommitRef":git_branch,"githubCommitMessage":git_title},13)
+    flags=git_meta_flags(git_expected)
+    assert flags==["--meta","githubCommitMessage="+git_title,"--meta","githubCommitRef="+git_branch,
+                   "--meta","githubCommitSha="+git_sha]
+    for change in ({"state":"closed"},{"draft":True},{"merged":True},
+                   {"head":{**git_live["head"],"sha":"b"*40}},
+                   {"head":{**git_live["head"],"ref":"main"}},
+                   {"head":{**git_live["head"],"repo":{"full_name":"fork/repo","id":13}}}):
+        rejects(candidate_git_metadata,git_env,git_event,
+                lambda path:{**git_live,**change} if path.startswith("/pulls/") else git_fetch(path),git_sha,git_pr)
+    for branch in ("bad branch","../escape","docs//bad","docs/x.lock","docs/unsafe."):
+        rejects(candidate_git_metadata,git_env,{"workflow_run":{"head_sha":git_sha,"head_branch":branch}},
+                lambda path:{**git_live,"head":{**git_live["head"],"ref":branch}} if path.startswith("/pulls/") else git_fetch(path),
+                git_sha,git_pr)
+    for bad_commit in ({"sha":"b"*40,"commit":{"message":git_title}},
+                       {"sha":git_sha,"commit":{"message":""}},
+                       {"sha":git_sha,"commit":{"message":"x"*257}},
+                       {"sha":git_sha,"commit":{"message":"bad\x00title"}}):
+        rejects(candidate_git_metadata,git_env,git_event,
+                lambda path:bad_commit if path.startswith("/commits/") else git_fetch(path),git_sha,git_pr)
+    provider_git={"meta":{**git_expected[0],"previewSha":git_sha,"previewPr":git_pr}}
+    check_git_metadata(provider_git,git_expected)
+    check_git_metadata({**provider_git,"gitSource":{"type":"github","sha":git_sha,"ref":git_branch,"repoId":13}},git_expected)
+    for key in git_expected[0]:
+        rejects(check_git_metadata,{**provider_git,"meta":{**provider_git["meta"],key:"wrong"}},git_expected)
+    for source in ({"type":"github","sha":"b"*40,"ref":git_branch},
+                   {"type":"github","sha":git_sha,"ref":"main"},
+                   {"type":"github","sha":git_sha,"ref":git_branch,"repoId":14},
+                   {"type":"gitlab","sha":git_sha,"ref":git_branch},
+                   "unexpected"):
+        rejects(check_git_metadata,{**provider_git,"gitSource":source},git_expected)
     key="sb_publishable_fixture"
     manifest={"format":FORMAT,"pr":"7","sha":"a"*40,"main":"b"*40,"run":91,"attempt":2,
               "foundationRun":81,"foundationAttempt":3}
