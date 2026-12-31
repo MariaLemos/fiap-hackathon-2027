@@ -201,6 +201,22 @@ def check_encrypted_handoff(workflow):
         raise ValueError("Encrypted Android workflow must not use provider secrets")
 
 
+def check_foundation_dependencies(jobs):
+    # Android and Web have independent runners, disposable backends and builds.
+    # Keep early validation gates, but do not serialize Android behind Web.
+    expected = {
+        "workspace": {"docs", "preflight", "database"},
+        "android": {"docs", "preflight", "native-unit", "database"},
+        "ci-required": {"docs", "preflight", "workspace", "native-unit", "database", "android"},
+    }
+    for job, dependencies in expected.items():
+        needs = jobs[job]["needs"]
+        if not isinstance(needs, list) or set(needs) != dependencies or len(needs) != len(dependencies):
+            raise ValueError("Required workflow dependency graph changed: " + job)
+    if jobs["ci-required"].get("if") != "${{ always() }}":
+        raise ValueError("Required aggregate must evaluate failed and skipped jobs")
+
+
 def check_sources():
     files = sorted((ROOT / "supabase").rglob("*.sql"))
     if not files:
@@ -221,9 +237,7 @@ def check_sources():
     foundation = workflow_docs["foundation.yml"]
     android = workflow_docs["android-foundation.yml"]
     jobs = foundation["jobs"]
-    required = {"docs", "preflight", "workspace", "native-unit", "database", "android"}
-    if set(jobs["ci-required"]["needs"]) != required or set(jobs["android"]["needs"]) != required - {"android"}:
-        raise ValueError("Required workflow dependency graph changed")
+    check_foundation_dependencies(jobs)
     if jobs["android"]["uses"] != "./.github/workflows/android-foundation.yml" or set(android["on"]) != {"workflow_call"}:
         raise ValueError("Android must execute in the same gated workflow")
     if "workflow_dispatch" not in foundation["on"] or "pull_request" not in foundation["on"] or "push" not in foundation["on"]:
@@ -250,10 +264,12 @@ def check_sources():
                    cwd=ROOT, check=True, env={}, timeout=20)
     subprocess.run([sys.executable, str(ROOT / "scripts/auto-preview-vercel-demo.py"), "self-test"],
                    cwd=ROOT, check=True, env={}, timeout=20)
+    subprocess.run([sys.executable, str(ROOT / "scripts/preview-prebuilt.py"), "self-test"],
+                   cwd=ROOT, check=True, env={}, timeout=30)
     subprocess.run([sys.executable, str(ROOT / "scripts/verify-vercel-preview-build-proof.py"), "--self-test"],
                    cwd=ROOT, check=True, env={}, timeout=20)
     subprocess.run([sys.executable, str(ROOT / "scripts/prove-preview-prebuilt.py"), "--self-test"],
-                   cwd=ROOT, check=True, env={}, timeout=20)
+                   cwd=ROOT, check=True, env={}, timeout=30)
     subprocess.run([sys.executable, str(ROOT / "scripts/prove-raw-preview-transfer.py"), "--self-test"],
                    cwd=ROOT, check=True, env={}, timeout=20)
     subprocess.run([sys.executable, str(ROOT / "scripts/verify-supabase-demo-apply.py")],
@@ -345,6 +361,25 @@ def self_test():
         extracted.unlink()
         rejects(task_editor_source, root)
     from copy import deepcopy
+    foundation_jobs = documents((ROOT / ".github/workflows/foundation.yml").read_text())[0]["jobs"]
+    check_foundation_dependencies(foundation_jobs)
+    for job, dependency, add in (
+        ("android", "workspace", True),
+        ("android", "native-unit", False),
+        ("android", "database", False),
+        ("workspace", "database", False),
+        ("ci-required", "workspace", False),
+        ("ci-required", "android", False),
+    ):
+        unsafe = deepcopy(foundation_jobs)
+        if add:
+            unsafe[job]["needs"].append(dependency)
+        else:
+            unsafe[job]["needs"].remove(dependency)
+        rejects(check_foundation_dependencies, unsafe)
+    unsafe = deepcopy(foundation_jobs)
+    unsafe["ci-required"]["if"] = "false"
+    rejects(check_foundation_dependencies, unsafe)
     demo = documents((ROOT / ".github/workflows/vercel-demo-preflight.yml").read_text())[0]
     args = ("verify", "VERCEL_TOKEN", "scripts/preflight-vercel-demo.py", "crescedia-vercel-preflight")
     check_demo_workflow(demo, *args)

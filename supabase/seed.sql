@@ -8,3 +8,6 @@ revoke all on private.local_reset_fixture from public, anon, authenticated;
 insert into private.local_reset_fixture (fixture_id, marker)
 values (1, 'fixture-a'), (2, 'fixture-b')
 on conflict (fixture_id) do update set marker = excluded.marker;
+
+-- Local reset only permits fixture registrations. Never include-seed remotely.
+update private.demo_auth_policy set restricted=false where singleton;

@@ -245,6 +245,8 @@ jobs:
         run: python3 supabase/check-local.py
       - name: Exercise real family access, isolation and concurrent pairing
         run: python3 supabase/check-family-access.py
+      - name: Exercise local restricted Auth hook and child admission
+        run: python3 supabase/check-demo-auth.py
       - name: Real guardian invitation Edge, Mailpit and membership race
         run: python3 supabase/check-guardian-invites.py
       - name: Real guided task execution, ordering and revocation race
@@ -256,7 +258,7 @@ jobs:
             supabase stop --no-backup
           fi
   android:
-    needs: [docs, preflight, workspace, native-unit, database]
+    needs: [docs, preflight, native-unit, database]
     uses: ./.github/workflows/android-foundation.yml
   ci-required:
     name: ci-required

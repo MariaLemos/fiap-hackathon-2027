@@ -1,4 +1,4 @@
-"""Synthetic raw artifact transport proof. No application, provider secret or deployment."""
+"""Real isolated BOA raw transfer proof. No provider credential or deployment."""
 import argparse
 import hashlib
 import io
@@ -8,6 +8,12 @@ from pathlib import Path
 import re
 import tarfile
 import urllib.request
+import tempfile
+import sys
+from importlib.util import spec_from_file_location, module_from_spec
+
+spec=spec_from_file_location("prebuilt",Path(__file__).with_name("preview-prebuilt.py"))
+prebuilt=module_from_spec(spec);sys.modules[spec.name]=prebuilt;spec.loader.exec_module(prebuilt)
 
 REPO="MariaLemos/fiap-hackathon-2027"
 LIMIT=1024*1024
@@ -27,11 +33,23 @@ def context(env):
             and env.get("GITHUB_BASE_REF")=="main", "Proof is restricted to dedicated PR.")
     require(not env.get("VERCEL_TOKEN") and not env.get("SUPABASE_ACCESS_TOKEN"),"Provider credential present.")
     require(SHA.fullmatch(env["EXPECTED_SHA"]) and SHA.fullmatch(env["GITHUB_SHA"]), "Missing expected SHA.")
-    return {"format":"synthetic-raw-tar-proof-v1","run":decimal(env["GITHUB_RUN_ID"]),
+    target=env["PROOF_TARGET"];require(target in ("preview","production"),"Unexpected proof target.")
+    return {"format":"isolated-boa-real-proof-v1","target":target,"run":decimal(env["GITHUB_RUN_ID"]),
             "attempt":decimal(env["GITHUB_RUN_ATTEMPT"]),"prHead":env["EXPECTED_SHA"],"workflowSha":env["GITHUB_SHA"]}
 
+def artifact_manifest(identity):
+    common={"sha":identity["prHead"],"main":identity["workflowSha"],"run":identity["run"],"attempt":identity["attempt"],
+            "foundationRun":1,"foundationAttempt":1}
+    # Proof only: actual transfer context is verified independently. These
+    # placeholder identifiers intentionally do NOT certify a remote schema or Foundation.
+    if identity["target"]=="preview":
+        return {"format":prebuilt.FORMAT,"pr":"29",**common}
+    require(identity["target"]=="production","Unexpected artifact proof target.")
+    return {"format":"boa-v3-production-1",**common,"backendRun":1,"backendAttempt":1,
+            "triggerRun":1,"triggerAttempt":1}
+
 def artifact_name(identity):
-    return f"crescedia-preview-{identity['run']}-{identity['attempt']}.tar"
+    return f"crescedia-{identity['target']}-{identity['run']}-{identity['attempt']}.tar"
 
 def fixture(identity):
     data=json.dumps(identity,sort_keys=True,separators=(",",":")).encode()
@@ -67,20 +85,15 @@ def verify_metadata(identity,ident,digest,run,artifact,size):
             and run["head_sha"] in (identity["prHead"],identity["workflowSha"]), "Workflow run identity mismatch.")
     actual=artifact.get("workflow_run") or {}
     require(artifact["id"]==ident and artifact["name"]==artifact_name(identity) and artifact["expired"] is False
-            and artifact["size_in_bytes"]==size and 0<size<LIMIT
+            and artifact["size_in_bytes"]==size and 0<size<=prebuilt.MAX_ARCHIVE
             and artifact["digest"]=="sha256:"+digest and actual["id"]==identity["run"]
             and actual["head_sha"]==run["head_sha"],"Raw artifact API metadata differs from expected shape.")
 
 def run(mode,env):
     identity=context(env)
     name=artifact_name(identity)
-    raw=fixture(identity);hash_value=hashlib.sha256(raw).hexdigest()
     temp=Path(env["RUNNER_TEMP"])
-    if mode=="create":
-        path=temp/name
-        with path.open("xb") as stream:stream.write(raw)
-        print("Created synthetic raw tar: name="+name+" bytes="+str(len(raw))+" sha256="+hash_value)
-        return
+    require(mode=="verify","Only transfer verification is supported; archive is produced by actual build.")
     ident=decimal(env["ARTIFACT_ID"]);digest=env["ARTIFACT_DIGEST"]
     token=env.get("GH_READ_TOKEN","");require(bool(token),"Read-only GitHub token unavailable.")
     run_data=get(f"/actions/runs/{identity['run']}/attempts/{identity['attempt']}",token)
@@ -96,24 +109,26 @@ def run(mode,env):
         "sameRun":actual_run.get("id")==identity["run"],"artifactHeadMatchesRun":actual_run.get("head_sha")==run_head,
         "runHeadRelation":relation,"expired":artifact.get("expired") if type(artifact.get("expired")) is bool else None}),flush=True)
     require(DIGEST.fullmatch(digest),"Unexpected upload action digest shape.")
-    verify_metadata(identity,ident,digest,run_data,artifact,len(raw))
     folder=temp/"crescedia-preview-download";path=folder/name
-    require(folder.is_dir() and not folder.is_symlink(),"Raw artifact download folder absent.")
-    names=sorted(p.name if re.fullmatch(r"[A-Za-z0-9_.-]{1,200}",p.name) else "<unexpected>" for p in folder.iterdir())
-    print("Actual raw download filenames:",json.dumps(names),flush=True)
-    require(set(folder.iterdir())=={path} and path.is_file() and not path.is_symlink()
-            and path.stat().st_size==len(raw),"Unexpected raw artifact file or size.")
-    result=path.read_bytes()
-    require(result==raw and hashlib.sha256(result).hexdigest()==digest==hash_value,
-            "Downloaded raw tar bytes/digest differ.")
-    with tarfile.open(fileobj=io.BytesIO(result),mode="r:") as archive:
-        require(archive.getnames()==["manifest.json","synthetic.txt"]
-                and json.load(archive.extractfile("manifest.json"))==identity,"Raw artifact manifest mismatch.")
-    print("RAW TRANSFER PROOF PASS: exact name, same run, authoritative head, API digest, size, bytes and manifest.")
+    require(folder.is_dir() and not folder.is_symlink() and set(folder.iterdir())=={path}
+            and path.is_file() and not path.is_symlink(),"Unexpected raw artifact file.")
+    verify_metadata(identity,ident,digest,run_data,artifact,path.stat().st_size)
+    require(prebuilt.file_digest(path)==digest,"Raw transfer bytes/digest differ.")
+    with tempfile.TemporaryDirectory(prefix="crescedia-proof-unpack-") as tmp:
+        output=Path(tmp)/"output";output.mkdir()
+        prebuilt.unpack(path,output,artifact_manifest(identity))
+        prebuilt.release.build_scan([token],output)
+        config=json.loads((output/"config.json").read_text(encoding="utf-8"))
+        require(config.get("version")==3,"Actual BOA v3 config missing.")
+    print("REAL RAW TRANSFER PROOF PASS: exact name, same run, authoritative head, API digest, size, bytes, manifest, safe BOA extraction and rescan.")
 
 def self_test():
-    identity={"format":"synthetic-raw-tar-proof-v1","run":91,"attempt":2,"prHead":"a"*40,"workflowSha":"b"*40}
+    identity={"format":"isolated-boa-real-proof-v1","target":"preview","run":91,"attempt":2,"prHead":"a"*40,"workflowSha":"b"*40}
     raw=fixture(identity);assert raw==fixture(identity);digest=hashlib.sha256(raw).hexdigest()
+    assert artifact_manifest(identity)["format"]==prebuilt.FORMAT
+    other={**identity,"target":"production"}
+    assert artifact_manifest(other)["format"]=="boa-v3-production-1" and artifact_manifest(other)["backendRun"]==1
+    assert artifact_name(other)=="crescedia-production-91-2.tar"
     run={"id":91,"run_attempt":2,"event":"pull_request","head_repository":{"full_name":REPO},"head_sha":identity["prHead"]}
     artifact={"id":19,"name":artifact_name(identity),"expired":False,"workflow_run":{"id":91,"head_sha":run["head_sha"]},
               "size_in_bytes":len(raw),"digest":"sha256:"+digest}
@@ -128,10 +143,10 @@ def self_test():
     for k,v in (("run_attempt",1),("event","push"),("head_sha","c"*40),("head_repository",{"full_name":"fork/repo"})):
         reject({**run,k:v},artifact)
     assert digest_shape(digest)=="64-hex" and digest_shape("sha256:"+digest)=="sha256:64-hex"
-    print("Synthetic proof self-tests passed: deterministic tar, exact metadata and 11 negative cases.")
+    print("Transfer metadata self-tests passed: deterministic tar, exact metadata and 11 negative cases.")
 
 if __name__=="__main__":
-    parser=argparse.ArgumentParser();parser.add_argument("mode",nargs="?",choices=("create","verify"))
+    parser=argparse.ArgumentParser();parser.add_argument("mode",nargs="?",choices=("verify",))
     parser.add_argument("--self-test",action="store_true");args=parser.parse_args()
     try:
         if args.self_test:self_test()
