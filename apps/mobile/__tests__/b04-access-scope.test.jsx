@@ -133,3 +133,32 @@ test('autorização mede início da requisição e identifica respostas anterior
     await waitFor(()=>expect(scope.verifiedAttempt).toBe(fence));
   } finally { time.mockRestore(); }
 });
+
+test('revalidação de retorno cancela contexto inicial sem cache e exige tentativa posterior mesmo em retornos repetidos', async () => {
+  const pending=[];
+  let scope;
+  const port={subscribeIdentityChange:()=>()=>{},getContext:jest.fn(()=>new Promise(resolve=>pending.push(resolve)))};
+  function Probe(){scope=useFamilyAccess();return <Text>{scope.state.status==='ready'?scope.state.context.kind:scope.state.status}</Text>;}
+  await render(<UIProvider><FamilyAccessProvider port={port} deviceLabel="Navegador"><Probe/></FamilyAccessProvider></UIProvider>);
+  await waitFor(()=>expect(pending).toHaveLength(1));
+  const firstFence=scope.latestVerificationAttempt();
+  expect(screen.getByText('checking')).toBeTruthy();
+  await act(async()=>{void scope.refreshForeground();});
+  await waitFor(()=>expect(pending).toHaveLength(2));
+  const secondFence=scope.latestVerificationAttempt();
+  expect(secondFence).toBeGreaterThan(firstFence);
+  // A second hide/return while still checking must not deduplicate attempt 2.
+  await act(async()=>{void scope.refreshForeground();});
+  await waitFor(()=>expect(pending).toHaveLength(3));
+  await act(async()=>{
+    pending[0]({ok:true,data:guardian});
+    pending[1]({ok:true,data:child});
+  });
+  expect(screen.getByText('checking')).toBeTruthy();
+  expect(screen.queryByText('guardian')).toBeNull();
+  expect(screen.queryByText('child')).toBeNull();
+  expect(scope.verifiedAttempt).toBe(0);
+  await act(async()=>{pending[2]({ok:true,data:{kind:'revoked'}});});
+  expect(await screen.findByText('revoked')).toBeTruthy();
+  expect(scope.verifiedAttempt).toBeGreaterThan(secondFence);
+});

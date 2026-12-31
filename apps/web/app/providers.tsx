@@ -1,5 +1,5 @@
 'use client';
-import { useEffect, useRef, useState, type PropsWithChildren } from 'react';
+import { useEffect, useLayoutEffect, useRef, useState, type PropsWithChildren } from 'react';
 import { flushSync } from 'react-dom';
 import { WebNavigation } from './navigation';
 import { useServerInsertedHTML } from 'next/navigation';
@@ -46,33 +46,47 @@ async function acquireTabScope(storage: Storage, cancelled: () => boolean): Prom
 // while a fresh context is being checked. The five-second freshness window
 // matches the shared provider's periodic authorization revalidation.
 function WebForegroundGuard({ children }: PropsWithChildren) {
-  const { state, verifiedAt, verifiedAttempt, latestVerificationAttempt, refresh } = useFamilyAccess();
+  const { state, verifiedAt, verifiedAttempt, latestVerificationAttempt, refreshForeground } = useFamilyAccess();
   const hadHidden = useRef(false);
   const [verificationFence, setVerificationFence] = useState<number>();
+  const fenceRef = useRef<number|undefined>(undefined);
   const privateContext = state.status === 'ready' &&
-    (state.context.kind === 'guardian' || state.context.kind === 'child');
+    (state.context.kind === 'guardian' || state.context.kind === 'unbound-guardian' || state.context.kind === 'child');
+  // Keep the subscription stable even when an authorization response arrives
+  // while hidden. Visibility handlers read the most recent committed scope;
+  // the attempt getter itself also includes requests not yet rendered.
+  const current = useRef({status:state.status,privateContext,verifiedAt,verifiedAttempt,latestVerificationAttempt,refreshForeground});
+  useLayoutEffect(() => {
+    current.current={status:state.status,privateContext,verifiedAt,verifiedAttempt,latestVerificationAttempt,refreshForeground};
+  }, [state.status,privateContext,verifiedAt,verifiedAttempt,latestVerificationAttempt,refreshForeground]);
   useEffect(() => {
     if (document.visibilityState !== 'visible') hadHidden.current = true;
     const onVisibility = () => {
       if (document.visibilityState !== 'visible') { hadHidden.current = true; return; }
       if (!hadHidden.current) return;
       hadHidden.current = false;
-      const age = Date.now() - verifiedAt;
-      const alreadyConcealed = verificationFence !== undefined && verifiedAttempt <= verificationFence;
-      if (privateContext && (alreadyConcealed || age < 0 || age >= 5000)) {
-        // Conceal expired private data before the browser paints the returned tab.
-        // A request started before this return, even if its response arrives
-        // afterward, cannot lift the fence. The sequence also handles clock changes.
-        const fence = latestVerificationAttempt();
+      const scope=current.current;
+      const age = Date.now() - scope.verifiedAt;
+      const alreadyConcealed = fenceRef.current !== undefined && scope.verifiedAttempt <= fenceRef.current;
+      const unresolved = scope.status !== 'ready';
+      if (unresolved || (scope.privateContext && (alreadyConcealed || age < 0 || age >= 5000))) {
+        // Conceal before the browser paints the returned tab. No request
+        // started before this return may lift the fence, irrespective of
+        // when it finishes or whether the system clock changes.
+        const fence = scope.latestVerificationAttempt();
+        fenceRef.current=fence;
         flushSync(() => setVerificationFence(fence));
-      } else setVerificationFence(undefined);
-      // Active invalidation cancels an older in-flight refetch when data exists.
-      // TanStack's own visibility handler also refetches; it deduplicates this request.
-      if (state.status === 'ready') void refresh();
+      } else {
+        fenceRef.current=undefined;
+        setVerificationFence(undefined);
+      }
+      // Initial no-data requests must be canceled explicitly; ordinary
+      // invalidation deduplicates them instead of starting new authorization.
+      void scope.refreshForeground();
     };
     document.addEventListener('visibilitychange', onVisibility);
     return () => document.removeEventListener('visibilitychange', onVisibility);
-  }, [privateContext, verifiedAt, verifiedAttempt, verificationFence, latestVerificationAttempt, refresh, state.status]);
+  }, []);
   const concealed = privateContext && verificationFence !== undefined && verifiedAttempt <= verificationFence;
   return <>
     {concealed && <div role="status" style={{ padding: 16 }}>Verificando acesso…</div>}

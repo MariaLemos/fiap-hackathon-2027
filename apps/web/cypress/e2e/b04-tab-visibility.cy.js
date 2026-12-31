@@ -114,13 +114,15 @@ describe('Web — revalidação de acesso ao retornar à mesma aba', () => {
         res.setDelay(1600);
       });
     }).as('childContext');
+    // Freeze the AUT clock before any old request starts so its recorded
+    // start and cached authorization age use the same clock.
+    cy.window().then(win=>{cy.clock(win.Date.now(),['Date']);});
     cy.then(()=>{holdOld=true;});
     setVisibility('hidden');
     setVisibility('visible');
     cy.wrap(null,{timeout:5000}).should(()=>expect(oldResponses.length).to.be.greaterThan(0));
     // Advance only Date; real networking/timeouts stay live. The captured old
     // successful response remains pending while the freshness window expires.
-    cy.clock(Date.now(),['Date']);
     setVisibility('hidden');
     cy.tick(5300);
     cy.then(()=>{holdOld=false;holdRevoked=true;});
@@ -137,23 +139,89 @@ describe('Web — revalidação de acesso ao retornar à mesma aba', () => {
       cy.window().then(win=>new Cypress.Promise(resolve=>win.requestAnimationFrame(()=>win.requestAnimationFrame(resolve))));
       cy.contains('Olá, Criança visibilidade!').should('exist');
     }
-    setVisibility('visible');
-    // Hold the real post-revocation result until we've checked the fence,
-    // independent of network speed. Neither a canceled nor a late old
-    // response is allowed to reveal the child profile.
+    // The protected route may retain its old DOM behind the fence, or
+    // authorization cancellation may already have removed that DOM. Both
+    // are fail-closed, but a retained snapshot requires the visible fence.
+    const assertNoPrivate = win => {
+      const exact = value => Array.from(win.document.querySelectorAll('main *, [role="status"]'))
+        .filter(el=>el.textContent.trim()===value);
+      const shown = el => el.getClientRects().length>0 &&
+        win.getComputedStyle(el).visibility!=='hidden' && win.getComputedStyle(el).display!=='none';
+      const privateGreeting=exact('Olá, Criança visibilidade!');
+      const privateHeading=exact('Meu dia');
+      expect(privateGreeting.some(shown),'private greeting visible').to.eq(false);
+      expect(privateHeading.some(shown),'private heading visible').to.eq(false);
+      if(privateGreeting.length||privateHeading.length){
+        expect(exact('Verificando acesso…').some(shown),'retained snapshot must be fenced').to.eq(true);
+      }else{
+        const safeState=['Carregando…','Verificando acesso…','Não foi possível verificar o acesso com segurança.','O acesso deste aparelho terminou'];
+        expect(safeState.some(value=>exact(value).some(shown)),'visible fail-closed feedback').to.eq(true);
+      }
+    };
+    // Check synchronously after the visibility handler, not only after a
+    // network wait; this catches an old snapshot becoming visible on return.
+    cy.window().then(win=>{visibility(win,'visible');assertNoPrivate(win);});
     cy.wrap(null,{timeout:10000}).should(()=>expect(revokedResponses.length).to.be.greaterThan(0));
-    cy.contains('Verificando acesso…',{timeout:4000}).should('be.visible');
-    cy.contains('Olá, Criança visibilidade!',{timeout:4000}).should('not.be.visible');
+    cy.window().then(assertNoPrivate);
     if (!releaseBeforeReturn) {
       cy.then(()=>oldResponses.forEach(response=>response.release()));
       cy.window().then(win=>new Cypress.Promise(resolve=>win.requestAnimationFrame(()=>win.requestAnimationFrame(resolve))));
-      cy.contains('Verificando acesso…').should('be.visible');
-      cy.contains('Olá, Criança visibilidade!').should('not.be.visible');
+      cy.window().then(assertNoPrivate);
     }
     cy.then(()=>{holdRevoked=false;revokedResponses.forEach(release=>release());});
     cy.contains('O acesso deste aparelho terminou',{timeout:20000}).should('be.visible');
     cy.contains('Olá, Criança visibilidade!').should('not.exist');
     cy.contains('Meu dia').should('not.exist');
+    cy.location('pathname').should('eq','/parear');
+  });
+
+  it('retorno durante verificação inicial sem cache cancela a resposta anterior e solicita nova autorização', { defaultCommandTimeout: 20000 }, () => {
+    let email;
+    prepare('initial-pending').then(value=>{
+      email=value;
+      fixture(email,'issue',{password,childName:'Criança visibilidade'}).then(result=>{
+        cy.visit('/parear');
+        input('Código de acesso').type(result.code,{log:false});
+        button('Entrar no meu perfil').click();
+      });
+    });
+    cy.location('pathname',{timeout:20000}).should('eq','/crianca');
+    cy.contains('Olá, Criança visibilidade!',{timeout:20000}).should('be.visible');
+    let captureOld=false, captureRevoked=false;
+    const oldResponses=[], revokedResponses=[];
+    cy.intercept('POST',contextRpc,req=>{
+      const old=captureOld;
+      req.continue(res=>{
+        const kind=res.body?.data?.kind;
+        if(old&&kind==='child'){
+          expect(res.statusCode).to.eq(200);
+          return new Cypress.Promise(resolve=>oldResponses.push(resolve));
+        }
+        if(captureRevoked&&kind==='revoked'){
+          return new Cypress.Promise(resolve=>revokedResponses.push(resolve));
+        }
+      });
+    });
+    // Reload restores the local session but creates a fresh QueryClient.
+    // Its first authorization has no cached context and is held in transport.
+    cy.visit('/crianca',{onBeforeLoad:()=>{captureOld=true;}});
+    cy.wrap(null,{timeout:10000}).should(()=>expect(oldResponses.length).to.be.greaterThan(0));
+    cy.contains('Olá, Criança visibilidade!').should('not.exist');
+    setVisibility('hidden');
+    cy.then(()=>{captureOld=false;captureRevoked=true;});
+    cy.then(()=>fixture(email,'revoke',{password,childName:'Criança visibilidade',deviceLabel:'Navegador'}));
+    setVisibility('visible');
+    // A distinct authorization must reach the real server while the
+    // previous successful response is still pending, not after it resolves.
+    cy.wrap(null,{timeout:10000}).should(()=>expect(revokedResponses.length).to.be.greaterThan(0));
+    cy.contains('Olá, Criança visibilidade!').should('not.exist');
+    cy.then(()=>oldResponses.forEach(release=>release()));
+    cy.window().then(win=>new Cypress.Promise(resolve=>win.requestAnimationFrame(()=>win.requestAnimationFrame(resolve))));
+    cy.contains('Olá, Criança visibilidade!').should('not.exist');
+    cy.contains('Meu dia').should('not.exist');
+    cy.then(()=>{captureRevoked=false;revokedResponses.forEach(release=>release());});
+    cy.contains('O acesso deste aparelho terminou',{timeout:20000}).should('be.visible');
+    cy.contains('Olá, Criança visibilidade!').should('not.exist');
     cy.location('pathname').should('eq','/parear');
   });
 });

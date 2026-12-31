@@ -19,7 +19,7 @@ type AccessScope = {
   verifiedAttempt: number;
   latestVerificationAttempt: () => number;
   state: AccessScopeState; port: FamilyAccessPort | null; guardianInvites?: GuardianInvitePort; taskDefinitions?: TaskDefinitionPort; routineRead?:RoutineReadPort; guidedTask?:GuidedTaskPort; timerStore?:TimerStore; epoch: number; deviceLabel: string; active: boolean;
-  refresh: () => Promise<void>; signOut: () => Promise<void>;
+  refresh: () => Promise<void>; refreshForeground: () => Promise<void>; signOut: () => Promise<void>;
   taskEditorMemory: { current: TaskEditorMemory | undefined };
   deniedChildRoute: boolean; setDeniedChildRoute: (denied: boolean) => void;
 };
@@ -102,6 +102,18 @@ function AccessScopeProvider({ children, port: rawPort, deviceLabel, active, tim
     if (!port || leaving) return;
     await queryClient.invalidateQueries({ queryKey: ['family-access-context', epochRef.current], exact: true });
   }, [port, leaving, queryClient]);
+  // Invalidation alone deduplicates an in-flight query with no cached data.
+  // On a visibility return, explicitly cancel that attempt before starting
+  // authorization again; an uncancellable transport may finish, but its
+  // canceled Query retryer cannot publish that obsolete snapshot.
+  const refreshForeground = useCallback(async () => {
+    if (!port || !active || leaving || leavingError) return;
+    const currentEpoch=epochRef.current;
+    const queryKey=['family-access-context',currentEpoch] as const;
+    await queryClient.cancelQueries({ queryKey, exact:true });
+    if (currentEpoch!==epochRef.current) return;
+    await queryClient.invalidateQueries({ queryKey, exact:true });
+  }, [port, active, leaving, leavingError, queryClient]);
   const wasActive = useRef(active);
   useEffect(() => {
     if (!active && wasActive.current) retireIdentity();
@@ -141,7 +153,7 @@ function AccessScopeProvider({ children, port: rawPort, deviceLabel, active, tim
   const recover = useCallback(async () => {
     if (leavingError) await signOut(); else await refresh();
   }, [leavingError, signOut, refresh]);
-  return <ScopeContext.Provider value={{ state, verifiedAt: query.data?.startedAt ?? 0, verifiedAttempt: query.data?.attempt ?? 0, latestVerificationAttempt, port, guardianInvites, taskDefinitions, routineRead, guidedTask, timerStore, epoch, deviceLabel, active, refresh: recover, signOut, taskEditorMemory, deniedChildRoute, setDeniedChildRoute }}>
+  return <ScopeContext.Provider value={{ state, verifiedAt: query.data?.startedAt ?? 0, verifiedAttempt: query.data?.attempt ?? 0, latestVerificationAttempt, port, guardianInvites, taskDefinitions, routineRead, guidedTask, timerStore, epoch, deviceLabel, active, refresh: recover, refreshForeground, signOut, taskEditorMemory, deniedChildRoute, setDeniedChildRoute }}>
     {children}
   </ScopeContext.Provider>;
 }
