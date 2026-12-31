@@ -6,7 +6,7 @@ import { buttonInteraction } from './button-interaction';
 
 type ButtonCommon = {
  onPress:()=>void; disabled?:boolean; testID?:string; expanded?:boolean;
- focusRef?:(instance:unknown)=>void; compact?:boolean; flex?:boolean;
+ focusRef?:(instance:unknown)=>void; compact?:boolean; flex?:boolean; flush?:boolean;
 };
 export type ButtonProps = ButtonCommon & (
  { variant:'icon'; label:string; icon:string; onDark?:boolean; children?:never } |
@@ -23,7 +23,7 @@ export function Button(props:ButtonProps){
   {...buttonInteraction({label,onPress,disabled,expanded})}
   minHeight={48} minWidth={48} height="auto" maxWidth="100%" flexShrink={1}
   flexGrow={flex?1:compact?0:undefined} flexBasis={flex?100:undefined}
-  paddingVertical={compact?8:12} paddingHorizontal={iconOnly?12:compact?12:16}
+  paddingVertical={compact?8:12} paddingHorizontal={variant==='link'&&props.flush?0:iconOnly?12:compact?12:16}
   borderRadius={compact?12:16} backgroundColor={fill}
   borderWidth={variant==='link'||iconOnly?2:compact?1:2}
   borderColor={{default:iconOnly||variant==='link'?'transparent':brand.primary,'focus-visible':onDark?brand.surface:brand.ink}}

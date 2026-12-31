@@ -2,6 +2,7 @@
 import React from 'react';
 import { mount } from 'cypress/react';
 import 'cypress-axe';
+import { reportSafeAxe } from '../support/assert-safe-axe';
 import { UIProvider } from '@hackathon/ui';
 import { GroupEditor,GroupTemplateEditor } from '@hackathon/presentation';
 const id=(n:number)=>'00000000-0000-4000-8000-'+String(n).padStart(12,'0');
@@ -29,21 +30,26 @@ describe('B09 — grupos de escolha, fixtures explícitas',()=>{
   cy.get('button[aria-label="Organizar mochila"]').should('have.attr','aria-pressed','true');
   cy.get('body').then(body=>expect(body[0].scrollWidth).to.be.at.most(320));
   cy.get('[data-testid="group-editor"]').should(editor=>{const {left,right}=editor[0].getBoundingClientRect();expect(left).to.be.at.least(0);expect(right).to.be.at.most(320);});
-  cy.injectAxe();cy.checkA11y('main');
+  cy.injectAxe();cy.checkA11y('main',undefined,reportSafeAxe);
  });
  it('modelo independente salva etapas e confirmação sem inventar programação',()=>{
   cy.viewport(320,640);
   const execute=cy.stub().as('save');execute.resolves({ok:false,error:'unavailable'});
   mount(<UIProvider><main><GroupTemplateEditor execute={execute} onSaved={()=>{throw Error('unexpected success');}} onCancel={()=>{}}/></main></UIProvider>);
   cy.get('input[aria-label="Título"]').type('Modelo exemplar');
+  cy.get('[data-testid="task-difficulty-selector"]').should(button=>{expect(button.attr('aria-label')).to.equal('Dificuldade: Simples 2 pontos');expect(button.text()).to.include('Simples 2 pontos');});
+  cy.get('[data-testid="task-category-selector"]').click();cy.contains('button','Escola').click();cy.get('[data-testid="task-difficulty-selector"]').click();cy.contains('button','Intermediária · 5').click();
+  cy.get('input[aria-label="Instruções (opcional)"]').should('not.exist');
+  cy.get('[data-testid="group-template-customize"]').click();
   cy.get('button[aria-label="Adicionar etapa"]').click();
-  cy.get('input[aria-label="Instrução da etapa 1"]').type('Preparar');
+  cy.get('[data-testid="group-template-customize"]').click();cy.get('button[aria-label="Salvar modelo"]').click();
+  cy.get('input[aria-label="Instrução da etapa 1"]').should('be.focused').type('Preparar');
   cy.get('input[aria-label="Minutos da etapa 1 (opcional)"]').type('3');
   cy.get('button[aria-label="Salvar modelo"]').click();
-  cy.get('@save').should('have.been.calledOnceWith',{title:'Modelo exemplar',description:null,category:'routine',iconKey:'star',durationMinutes:null,points:0,confirmationMode:'guardian',steps:[{instruction:'Preparar',durationMinutes:3}]});
+  cy.get('@save').should('have.been.calledOnceWith',{title:'Modelo exemplar',description:null,category:'school',iconKey:'book',durationMinutes:null,points:5,confirmationMode:'guardian',steps:[{instruction:'Preparar',durationMinutes:3}]});
   cy.contains('Não foi possível concluir agora.').should('be.visible');
   cy.get('body').then(body=>expect(body[0].scrollWidth).to.be.at.most(320));
   cy.get('[data-testid="group-template-editor"]').should(editor=>{const {left,right}=editor[0].getBoundingClientRect();expect(left).to.be.at.least(0);expect(right).to.be.at.most(320);});
-  cy.injectAxe();cy.checkA11y('main');
+  cy.injectAxe();cy.checkA11y('main',undefined,reportSafeAxe);
  });
 });

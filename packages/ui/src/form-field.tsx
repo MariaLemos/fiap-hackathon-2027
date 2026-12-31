@@ -11,8 +11,8 @@ export type FieldControl = {
   error?: string;
 };
 type FieldKind = 'text' | 'email' | 'password' | 'new-password' | 'code' | 'numeric';
-export function FormField({ label, hint, field, kind = 'text', disabled = false, onSubmit, testID, required = false, autoFocus = false }: {
-  label: string; hint?: string; field: FieldControl; kind?: FieldKind; disabled?: boolean; onSubmit?: () => void; testID?: string; required?: boolean; autoFocus?: boolean;
+export function FormField({ label, hint, placeholder, field, kind = 'text', disabled = false, onSubmit, testID, required = false, autoFocus = false }: {
+  label: string; hint?: string; placeholder?:string; field: FieldControl; kind?: FieldKind; disabled?: boolean; onSubmit?: () => void; testID?: string; required?: boolean; autoFocus?: boolean;
 }) {
   const id = useId();
   const labelId = id + '-label';
@@ -25,7 +25,7 @@ export function FormField({ label, hint, field, kind = 'text', disabled = false,
     <Text id={labelId} fontFamily="brand" fontSize={16} lineHeight={1.5} fontWeight="700" color={brand.ink}>{label}</Text>
     {hint && <Text id={hintId} fontFamily="brand" fontSize={14} lineHeight={1.5} color={brand.muted}>{hint}</Text>}
     <Input
-      testID={testID} ref={field.inputRef} autoFocus={autoFocus} value={field.value} onChangeText={field.onChange} onBlur={field.onBlur}
+      testID={testID} placeholder={placeholder} ref={field.inputRef} autoFocus={autoFocus} value={field.value} onChangeText={field.onChange} onBlur={field.onBlur}
       type={password ? 'password' : kind === 'email' ? 'email' : 'text'}
       onSubmitEditing={onSubmit && !disabled ? onSubmit : undefined} enterKeyHint={onSubmit ? 'done' : undefined}
       disabled={disabled} secureTextEntry={password} autoComplete={autocomplete}

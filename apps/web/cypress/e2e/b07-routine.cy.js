@@ -19,9 +19,33 @@ describe('B07 — rotina diária e semana local por criança',()=>{
   cy.viewport(320,640);button(childB).click();button(childB).should('have.attr','aria-pressed','true');
   cy.contains('Rotina do irmão').should('exist');cy.contains('Leitura da manhã').should('not.exist');cy.get('[data-testid="routine-count-pending"]').within(()=>{cy.contains(/^1$/).should('exist');cy.contains(/^Pendentes$/).should('exist');});
   cy.get('body').then(body=>expect(body[0].scrollWidth).to.be.at.most(320));
-  cy.get('button[aria-label="Semana anterior"]').click();cy.contains('Nenhuma atividade nesta semana.').should('exist');
+  cy.get('button[aria-label="Semana anterior"]').click();cy.contains('Nenhuma atividade nesta semana para '+childB+'.').should('exist');
   button('Semana atual').click();cy.contains('Rotina do irmão').should('exist');
   cy.checkA11y('main');cy.screenshot('b07-semana-320');
+  cy.get('button[aria-label="Semana anterior"]').click();cy.contains('Nenhuma atividade nesta semana para '+childB+'.').should('exist');
+  cy.get('[data-testid="routine-week-range"]').invoke('text').as('weekBeforeEditor',{type:'static'});
+  cy.get('[data-testid="routine-week-new-task"]').should('have.attr','aria-label','Nova tarefa').should(control=>{
+   const rect=control[0].getBoundingClientRect();expect(rect.width).to.be.at.least(48);expect(rect.height).to.be.at.least(48);
+  }).click();cy.location('pathname').should('eq','/adulto/tarefas');
+  cy.contains('Nova tarefa').should('be.visible');button(childB).should('have.attr','aria-pressed','true');
+  button('Cancelar').click();cy.location('pathname').should('eq','/adulto/semana');
+  button(childB).should('have.attr','aria-pressed','true');
+  cy.get('@weekBeforeEditor').then(range=>cy.get('[data-testid="routine-week-range"]').should('have.text',range));
+  cy.contains('Nenhuma atividade nesta semana para '+childB+'.').should('exist');
+  // Cancel popped the known editor entry: Back must reach the family, not a duplicate week.
+  cy.go('back');cy.location('pathname').should('eq','/adulto/familia');
+  button('Painel semanal').click();cy.location('pathname').should('eq','/adulto/semana');
+  button(childB).should('have.attr','aria-pressed','true');
+  cy.get('@weekBeforeEditor').then(range=>cy.get('[data-testid="routine-week-range"]').should('have.text',range));
+  cy.get('[data-testid="routine-week-new-task"]').click();cy.location('pathname').should('eq','/adulto/tarefas');
+  input('Título').type('Rascunho abandonado');
+  cy.go('back');cy.location('pathname').should('eq','/adulto/semana');
+  button(childB).should('have.attr','aria-pressed','true');
+  cy.get('@weekBeforeEditor').then(range=>cy.get('[data-testid="routine-week-range"]').should('have.text',range));
+  cy.get('[data-testid="routine-week-manage-tasks"]').click();cy.location('pathname').should('eq','/adulto/tarefas');
+  cy.contains('Tarefas de Família B07').should('exist');input('Título').should('not.exist');
+  cy.contains('Rascunho abandonado').should('not.exist');
+  cy.go('back');cy.location('pathname').should('eq','/adulto/semana');
   button('Voltar para família').click();cy.get('[data-testid="family-signout"]').click();
   cy.location('pathname',{timeout:20000}).should('eq','/entrar');
   cy.task('b04Fixture',{action:'issue',email,password,childName:childA},{log:false,timeout:60000}).then(({code})=>{

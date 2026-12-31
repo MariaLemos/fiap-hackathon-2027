@@ -44,6 +44,30 @@ describe('B04 — componentes de acesso familiar com fixtures explícitas', () =
     cy.contains('button[type="button"]', 'Criar conta').click();
     cy.get('@submit').should('have.callCount', 4);
   });
+  it('login sem cartão externo mantém foco, erro, ação principal e links compactos',()=>{
+    cy.viewport(320,640);
+    const onSwitch=cy.stub().as('switchMode'), invite=cy.stub().as('invite'), cancel=cy.stub().as('cancel');
+    function LoginFixture(){
+      const fields=useGuardianAccessForm({execute:async()=>({ok:false,error:'unavailable'} as const),onSuccess:noop});
+      return <GuardianAccessView logo={logo} mode="login" {...fields} onSwitchMode={onSwitch} onInvite={invite} onCancel={cancel}/>;
+    }
+    mount(<UIProvider><main><LoginFixture/></main></UIProvider>);
+    cy.get('body').invoke('css','margin','0');
+    cy.contains('button','Entrar').should('have.css','background-color','rgb(80, 64, 176)').click();
+    cy.get('input[aria-label="E-mail"]').should('have.attr','aria-invalid','true').should('be.focused');
+    cy.contains('Informe um e-mail válido.').should('be.visible');
+    for(const label of ['Criar uma conta','Recebi um convite','Voltar ao início']){
+      cy.contains('button',label).should(button=>{
+        const rect=button[0].getBoundingClientRect();expect(rect.height).to.be.at.least(48);expect(rect.width).to.be.at.least(48);
+        const underlined=Array.from(button[0].querySelectorAll('*')).some(node=>getComputedStyle(node).textDecorationLine.includes('underline'));
+        expect(underlined,label+' underline').to.eq(true);
+      });
+    }
+    cy.contains('button','Criar uma conta').focus().should('be.focused');cy.press(Cypress.Keyboard.Keys.ENTER);cy.get('@switchMode').should('have.been.calledOnce');
+    cy.contains('button','Recebi um convite').click();cy.get('@invite').should('have.been.calledOnce');
+    cy.contains('button','Voltar ao início').click();cy.get('@cancel').should('have.been.calledOnce');
+    cy.get('body').then(body=>expect(body[0].scrollWidth).to.be.at.most(320));cy.injectAxe();cy.checkA11y('main');
+  });
   it('adulto escolhe filho certo, código e revogação não são simulados', () => {
     cy.viewport(1280, 900);
     const open = cy.stub().as('open');

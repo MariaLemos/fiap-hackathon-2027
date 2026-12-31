@@ -1,5 +1,5 @@
 'use client';
-import { useState } from 'react';
+import { useEffect,useState } from 'react';
 import { useQueries } from '@tanstack/react-query';
 import { addLocalDays,type FamilySummary,type ChildWeek } from '@hackathon/core';
 import { AccessNotice,Feedback,brand,useRoutineWide,RoutineText,RoutineBox,RoutineStack,RoutineRow,RoutineFlex,RoutineAction,RoutineSegment } from '@hackathon/ui';
@@ -7,9 +7,21 @@ import { useFamilyAccess } from '../family-access-provider';
 import { weekRange } from './routine-format';
 import { WeekContent } from './week-content';
 import { WeekHeader } from './week-header';
+import { routes,useAppNavigation } from '../navigation';
+import { newTaskMemory } from '../tasks/task-editor-form';
+import { restoreWeeklySelection,type WeeklySelection } from './weekly-selection-memory';
 export function WeeklyScope({families,profileId}:{families:readonly FamilySummary[];profileId:string}){
- const wide=useRoutineWide(),{epoch,routineRead}=useFamilyAccess();
- const [selection,setSelection]=useState<{familyId?:string;childId?:string;weekStart?:string}>({});
+ const wide=useRoutineWide(),{epoch,port,routineRead,taskEditorMemory,weeklySelectionMemory}=useFamilyAccess(),navigation=useAppNavigation();
+ const [selection,setLocalSelection]=useState<WeeklySelection>(()=>restoreWeeklySelection(weeklySelectionMemory.current,port,epoch,profileId,families));
+ const rememberSelection=(next:WeeklySelection)=>{
+  if(port&&next.familyId&&families.some(f=>f.id===next.familyId&&(!next.childId||f.children.some(c=>c.id===next.childId))))
+   weeklySelectionMemory.current={ownerPort:port,epoch,profileId,selection:{...next,familyId:next.familyId}};
+ };
+ const setSelection=(next:WeeklySelection)=>{rememberSelection(next);setLocalSelection(next);};
+ // Membership can be revoked without an identity epoch change while this screen is mounted.
+ useEffect(()=>{
+  if(selection.familyId&&!families.some(f=>f.id===selection.familyId&&(!selection.childId||f.children.some(c=>c.id===selection.childId))))setLocalSelection({});
+ },[families,selection.familyId,selection.childId]);
  const family=families.find(f=>f.id===selection.familyId)??(families.length===1?families[0]:undefined);
  const selectedChildId=selection.familyId===family?.id?selection.childId:undefined;
  const child=family?.children.find(c=>c.id===selectedChildId)??(family?.children.length===1?family.children[0]:undefined);
@@ -31,6 +43,16 @@ export function WeeklyScope({families,profileId}:{families:readonly FamilySummar
  const range=week?weekRange(week.weekStart,week.weekEnd):undefined;
  const refresh=()=>{queries.forEach(q=>{void q.refetch();});};
  const hasChildren=selectedChildren.length>0;
+ const createTask=family&&family.children.length>0?()=>{rememberSelection({familyId:family.id,childId:child?.id,weekStart});taskEditorMemory.current=newTaskMemory(epoch,profileId,family,child?.id);navigation.push(routes.tasks);}:undefined;
+ const manageTasks=family?()=>{
+  rememberSelection({familyId:family.id,childId:child?.id,weekStart});
+  const draft=taskEditorMemory.current;
+  // System/browser Back bypasses the quick editor's explicit close callback.
+  // Manage opens the selected family: discard abandoned direct-create drafts
+  // and drafts from a different selected family, but retain same-family edit recovery.
+  if(draft&&draft.epoch===epoch&&draft.profileId===profileId&&(draft.returnToWeek||draft.familyId!==family.id))taskEditorMemory.current=undefined;
+  navigation.push(routes.tasks);
+ }:undefined;
  const dateControl=<RoutineBox padding={4}><RoutineRow gap={4}>
   <RoutineAction kind="plain" label="Semana anterior" display="" icon="left" disabled={!week||busy} onPress={()=>{if(week)selectWeek(addLocalDays(week.weekStart,-7));}} testID="routine-week-prev"/>
   <RoutineFlex testID="routine-week-range"><RoutineText bold center size={14}>{range?.range??'—'}</RoutineText>{range&&<RoutineText bold center size={14}>{range.year}</RoutineText>}</RoutineFlex>
@@ -40,7 +62,7 @@ export function WeeklyScope({families,profileId}:{families:readonly FamilySummar
  const navControls=wide?<RoutineRow gap={8}><RoutineFlex basis={220}>{dateControl}</RoutineFlex>{currentAction}</RoutineRow>:<RoutineStack gap={6}>{dateControl}{currentAction}</RoutineStack>;
  // Keep selectors mounted (and focusable) while only the selected query changes.
  // A new verified identity/epoch resets this whole scope at the route entry.
- return <WeekHeader refresh={hasChildren?refresh:undefined} busy={busy} controls={hasChildren?navControls:undefined}>
+ return <WeekHeader refresh={hasChildren?refresh:undefined} createTask={createTask} busy={busy} controls={hasChildren?navControls:undefined}>
   {families.length>1&&<RoutineSegment>{families.map(f=><RoutineAction key={f.id} kind="segment" flex label={f.name} selected={family?.id===f.id} onPress={()=>{if(family?.id!==f.id)setSelection({familyId:f.id});}}/>)}</RoutineSegment>}
   {family?<>
    {family.children.length===0?<AccessNotice kind="info">Cadastre uma criança para acompanhar a rotina.</AccessNotice>:family.children.length===1&&child?
@@ -49,8 +71,9 @@ export function WeeklyScope({families,profileId}:{families:readonly FamilySummar
      <RoutineSegment><RoutineAction kind="segment" flex label="Toda a família" selected={!child} onPress={()=>{if(child)setSelection({familyId:family.id,weekStart});}}/>{family.children.map(c=><RoutineAction key={c.id} kind="segment" flex label={c.displayName} selected={child?.id===c.id} onPress={()=>{if(child?.id!==c.id)setSelection({familyId:family.id,childId:c.id,weekStart});}}/>)}</RoutineSegment>
     </RoutineStack>}
   </>:<RoutineText>Escolha a família.</RoutineText>}
+  {manageTasks&&<RoutineAction kind="plain" label="Gerenciar tarefas" onPress={manageTasks} testID="routine-week-manage-tasks"/>}
   {family&&hasChildren?<>
-   {failed||mismatch?<Feedback state="error" retry={refresh}/>:week?<WeekContent key={family.id+':'+(child?.id??'all')+':'+(weekStart??'current')} week={week} childNames={childNames}/>:<Feedback state="loading"/>}
+   {failed||mismatch?<Feedback state="error" retry={refresh}/>:week?<WeekContent key={family.id+':'+(child?.id??'all')+':'+(weekStart??'current')} week={week} childNames={childNames} childName={child?.displayName}/>:<Feedback state="loading"/>}
   </>:null}
  </WeekHeader>;
 }

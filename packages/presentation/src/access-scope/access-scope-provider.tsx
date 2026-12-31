@@ -5,6 +5,7 @@ import { createFamilyAccessUseCases,createTaskDefinitionUseCases,createRoutineRe
 import type { TimerStore } from '../execution-timer';
 import type { GroupEditorMemory } from '../task-groups/editor-form';
 import type { TaskEditorMemory } from '../tasks/task-editor-form';
+import { restoreWeeklySelection,type WeeklySelectionMemory } from '../routine/weekly-selection-memory';
 import { ScopeContext,type AccessScopeState } from './access-context';
 import { isFreshAuthorization } from './authorization-freshness';
 class AccessFailure extends Error { constructor(readonly code: AccessError) { super(code); } }
@@ -23,6 +24,7 @@ export function AccessScopeProvider({ children, port: rawPort, deviceLabel, acti
   const epochRef = useRef(0);
   // Only unsaved task form values; never persisted or rendered without current access.
   const taskEditorMemory = useRef<TaskEditorMemory | undefined>(undefined);
+  const weeklySelectionMemory = useRef<WeeklySelectionMemory | undefined>(undefined);
   const groupEditorMemory = useRef<GroupEditorMemory | undefined>(undefined);
   const [epoch, setEpoch] = useState(0);
   const signOutBusy = useRef(false);
@@ -32,6 +34,7 @@ export function AccessScopeProvider({ children, port: rawPort, deviceLabel, acti
   const retireIdentity = useCallback(() => {
     const next = ++epochRef.current;
     taskEditorMemory.current = undefined;
+    weeklySelectionMemory.current = undefined;
     groupEditorMemory.current = undefined;
     setDeniedChildRoute(false);
     // A new scope cannot observe delayed queries from the retired identity.
@@ -149,10 +152,20 @@ export function AccessScopeProvider({ children, port: rawPort, deviceLabel, acti
       groupEditorMemory.current=undefined;
     }
   }, [active,port,taskGroups,epoch,leaving,leavingError,state]);
+  useEffect(() => {
+    const remembered=weeklySelectionMemory.current;
+    if(!remembered)return;
+    if(!active||!port||remembered.ownerPort!==port||remembered.epoch!==epoch||leaving||leavingError||
+       (state.status==='error'&&state.error!=='unavailable')||
+       (state.status==='ready'&&(state.context.kind!=='guardian'||
+        !restoreWeeklySelection(remembered,port,epoch,state.context.profile.id,state.context.families).familyId))){
+      weeklySelectionMemory.current=undefined;
+    }
+  },[active,port,epoch,leaving,leavingError,state]);
   const recover = useCallback(async () => {
     if (leavingError) await signOut(); else await refresh();
   }, [leavingError, signOut, refresh]);
-  return <ScopeContext.Provider value={{ state, verifiedAt: query.data?.startedAt ?? 0, verifiedReceivedAt: query.data?.receivedAt ?? 0, verifiedAttempt: query.data?.attempt ?? 0, verifying:query.isFetching, latestVerificationAttempt, port, guardianInvites, taskDefinitions, routineRead, guidedTask, taskGroups, timerStore, epoch, deviceLabel, active, refresh: recover, refreshForeground, signOut, taskEditorMemory, groupEditorMemory, deniedChildRoute, setDeniedChildRoute }}>
+  return <ScopeContext.Provider value={{ state, verifiedAt: query.data?.startedAt ?? 0, verifiedReceivedAt: query.data?.receivedAt ?? 0, verifiedAttempt: query.data?.attempt ?? 0, verifying:query.isFetching, latestVerificationAttempt, port, guardianInvites, taskDefinitions, routineRead, guidedTask, taskGroups, timerStore, epoch, deviceLabel, active, refresh: recover, refreshForeground, signOut, taskEditorMemory, weeklySelectionMemory, groupEditorMemory, deniedChildRoute, setDeniedChildRoute }}>
     {children}
   </ScopeContext.Provider>;
 }

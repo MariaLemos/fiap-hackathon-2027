@@ -22,9 +22,9 @@ export const schema=z.object({
 });
 export type FormValues=z.infer<typeof schema>;
 /** One ephemeral unsaved editor, scoped to independently verified identity + family. */
-export type TaskEditorMemory={epoch:number;profileId:string;familyId:string;taskId:string|null;values:FormValues};
+export type TaskEditorMemory={epoch:number;profileId:string;familyId:string;taskId:string|null;values:FormValues;returnToWeek?:boolean};
 export function copyValues(v:FormValues):FormValues {return {...v,weekdays:[...v.weekdays],childIds:[...v.childIds],steps:v.steps.map(s=>({...s}))};}
-function todayInFamily(timezone:string) {
+export function todayInFamily(timezone:string) {
  // PostgreSQL accepts timezone names independently of the device ICU database.
  // Never substitute the device's own date if this family timezone cannot be formatted.
  try{
@@ -36,10 +36,16 @@ function todayInFamily(timezone:string) {
 }
 export function valuesFor(task:TaskDefinition|undefined,family:FamilySummary):FormValues {
  return {title:task?.title??'',description:task?.description??'',category:task?.category??'routine',iconKey:task?.iconKey??'star',
- durationMinutes:task?.durationMinutes?.toString()??'',points:task?.points?.toString()??'0',confirmationMode:task?.confirmationMode??'guardian',
+ durationMinutes:task?.durationMinutes?.toString()??'',points:task?.points?.toString()??'2',confirmationMode:task?.confirmationMode??'guardian',
  recurrence:task?.recurrence??'once',startsOn:task?.startsOn??todayInFamily(family.timezone),endsOn:task?.endsOn??'',weekdays:task?.weekdays??[],
  schedule:task?.scheduledTime?'time':'period',scheduledTime:task?.scheduledTime??'',dayPeriod:task?.dayPeriod??'morning',
  childIds:task?.childIds??[],steps:(task?.steps??[]).map(s=>({instruction:s.instruction,durationMinutes:s.durationMinutes?.toString()??''}))};
+}
+/** Launch the existing editor directly from a verified weekly family scope. */
+export function newTaskMemory(epoch:number,profileId:string,family:FamilySummary,childId?:string):TaskEditorMemory {
+ const values=valuesFor(undefined,family);
+ if(childId&&family.children.some(child=>child.id===childId))values.childIds=[childId];
+ return {epoch,profileId,familyId:family.id,taskId:null,values,returnToWeek:true};
 }
 export function toDraft(v:FormValues):TaskDraft {
  return {title:v.title.trim(),description:v.description.trim()||null,category:v.category,iconKey:v.iconKey,

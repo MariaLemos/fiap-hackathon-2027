@@ -6,9 +6,9 @@ import { buttonInteraction } from './button-interaction';
 
 /** Selectable options share semantics, not the four standalone action variants. */
 export function SegmentOption({label,display=label,children,icon,onPress,disabled=false,selected=false,testID,flex=false,
- appearance='segment',focusRef,expanded}:{
+ appearance='segment',focusRef,expanded,compact=false}:{
  label?:string;display?:ReactNode;children?:ReactNode;icon?:string;onPress:()=>void;disabled?:boolean;selected?:boolean;
- testID?:string;flex?:boolean;appearance?:'segment'|'outlined';focusRef?:(instance:unknown)=>void;expanded?:boolean;
+ testID?:string;flex?:boolean;appearance?:'segment'|'outlined';compact?:boolean;focusRef?:(instance:unknown)=>void;expanded?:boolean;
 }){
  // B06's outline choices deliberately retain their original white/roxo border,
  // while compact profile switches retain their existing lilac/purple appearance.
@@ -17,7 +17,7 @@ export function SegmentOption({label,display=label,children,icon,onPress,disable
  return <TamaguiButton testID={testID} ref={focusRef} onPress={onPress} disabled={disabled}
   {...buttonInteraction({label,onPress,disabled,selected,expanded})}
   minHeight={48} minWidth={48} height="auto" flexGrow={flex?1:outlined?undefined:0} flexBasis={flex?100:undefined} flexShrink={1} maxWidth="100%"
-  paddingVertical={outlined?12:8} paddingHorizontal={outlined?16:12} borderRadius={outlined?16:12}
+  paddingVertical={outlined?12:8} paddingHorizontal={outlined?(compact?8:16):12} borderRadius={outlined?16:12}
   backgroundColor={selected?brand.primary:outlined?brand.surface:brand.lavender}
   borderWidth={outlined?2:0} borderColor={{default:brand.primary,'focus-visible':brand.ink}}
   opacity={{default:1,press:.85,disabled:outlined?.65:.55}} alignItems="center" justifyContent="center">
