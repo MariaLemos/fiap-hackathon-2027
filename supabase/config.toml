@@ -47,6 +47,11 @@ enable_anonymous_sign_ins = true
 enable_refresh_token_rotation = true
 enable_manual_linking = false
 
+# Local hook exercises origin preservation; seed explicitly relaxes restriction.
+[auth.hook.before_user_created]
+enabled = true
+uri = "pg-functions://postgres/private/demo_before_user_created"
+
 # Local test limits only; verify ingress/CAPTCHA/anonymous signup limits before demo.
 [auth.rate_limit]
 email_sent = 10
