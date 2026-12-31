@@ -14,7 +14,7 @@ export function MyDayRoutine({profileId,familyId,displayName}:{profileId:string;
  },gcTime:0,refetchInterval:60000,refetchIntervalInBackground:false});
  const refresh=()=>{void query.refetch();},day=query.isError?undefined:query.data;
  return <RoutineFrame logo={nav.compactLogo??nav.logo} action={<RoutineAction label="Atualizar Meu dia" display="Atualizar" icon="refresh" disabled={query.isFetching} onPress={refresh} testID="routine-day-refresh"/>}>
-  <RoutineStack gap={4}><RoutineText heading size={wide?32:28} bold color={brand.primary}>Meu dia</RoutineText><RoutineRow gap={6} wrap><RoutineText color={brand.muted}>Olá, {displayName}!</RoutineText>{day&&<RoutineText color={brand.muted}>· {routineDateLabel(day.localDate)}</RoutineText>}</RoutineRow></RoutineStack>
+  <RoutineStack gap={4}><RoutineText heading level={1} size={wide?32:28} bold color={brand.primary}>Meu dia</RoutineText><RoutineRow gap={6} wrap><RoutineText color={brand.muted}>Olá, {displayName}!</RoutineText>{day&&<RoutineText color={brand.muted}>· {routineDateLabel(day.localDate)}</RoutineText>}</RoutineRow></RoutineStack>
   {deniedChildRoute&&<><AccessNotice kind="info">Você só pode acessar seu perfil.</AccessNotice><AccessAction secondary onPress={()=>setDeniedChildRoute(false)}>Entendi</AccessAction></>}
   {query.isError?<RoutineBox><RoutineText size={18} bold heading>Seu próximo passo</RoutineText><Feedback state="error" retry={refresh}/></RoutineBox>:day?<DayContent day={day} refresh={refresh} busy={query.isFetching} showRefresh={false} shortcuts={<Shortcuts wide={wide}/>} onOpenTask={id=>nav.push(routes.task(id))}/>:<RoutineBox><RoutineText size={18} bold heading>Seu próximo passo</RoutineText><Feedback state="loading"/></RoutineBox>}
   {!day&&<Shortcuts wide={false}/>}

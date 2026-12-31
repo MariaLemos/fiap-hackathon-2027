@@ -49,7 +49,7 @@ export function TaskEditor({family,task,memory,onSaved,onCancel}:{family:FamilyS
  <BrandText>Os pontos só são concedidos quando a conclusão é confirmada.</BrandText></Surface>
  <Choice compact label="Categoria" values={taskCategories} selected={v.category} labels={categoryLabels} pending={pending} onChange={x=>form.setValue('category',x)}/>
  <Choice compact label="Ícone" values={taskIcons} selected={v.iconKey} labels={iconLabels} pending={pending} onChange={x=>form.setValue('iconKey',x)}/>
- <Surface tone="support"><BrandText title size={20}>Crianças atribuídas</BrandText>
+ <Surface tone="support"><BrandText title level={2} size={20}>Crianças atribuídas</BrandText>
  <AccessChoiceGrid label="Crianças atribuídas" error={form.formState.errors.childIds?.message} compact={false}>{family.children.map((c,i)=><AccessAction key={c.id} focusRef={i===0?rememberFocus(firstChild):undefined} selected={v.childIds.includes(c.id)} secondary={!v.childIds.includes(c.id)} disabled={pending} onPress={()=>form.setValue('childIds',v.childIds.includes(c.id)?v.childIds.filter(id=>id!==c.id):[...v.childIds,c.id],{shouldValidate:true})}>{v.childIds.includes(c.id)?'Selecionado: ':''}{c.displayName}</AccessAction>)}</AccessChoiceGrid>
  </Surface>
  <Choice label="Recorrência" values={taskRecurrences} selected={v.recurrence} labels={recurrenceLabels} pending={pending} onChange={x=>form.setValue('recurrence',x)}/>
@@ -60,7 +60,7 @@ export function TaskEditor({family,task,memory,onSaved,onCancel}:{family:FamilyS
  <Choice label="Programação" values={['period','time'] as const} selected={v.schedule} labels={{period:'Período do dia',time:'Horário específico'}} pending={pending} onChange={x=>form.setValue('schedule',x)}/>
  {v.schedule==='period'?<Choice label="Período" values={taskPeriods} selected={v.dayPeriod} labels={periodLabels} pending={pending} onChange={x=>form.setValue('dayPeriod',x)}/>:<Surface>{field('scheduledTime','Horário local','HH:MM')}</Surface>}
  <Choice label="Confirmação" values={taskConfirmations} selected={v.confirmationMode} labels={confirmationLabels} pending={pending} onChange={x=>form.setValue('confirmationMode',x)}/>
- <Surface><BrandText title size={20}>Etapas opcionais</BrandText>{steps.fields.map((s,i)=><Surface key={s.id}>
+ <Surface><BrandText title level={2} size={20}>Etapas opcionais</BrandText>{steps.fields.map((s,i)=><Surface key={s.id}>
  <BrandText>Etapa {i+1}</BrandText>{field(`steps.${i}.instruction`,`Instrução da etapa ${i+1}`)}{field(`steps.${i}.durationMinutes`,`Minutos da etapa ${i+1} (opcional)`)}
  <AccessAction secondary disabled={pending} onPress={()=>steps.remove(i)}>Remover etapa {i+1}</AccessAction></Surface>)}
  <AccessAction secondary disabled={pending||steps.fields.length>=50} onPress={()=>steps.append({instruction:'',durationMinutes:''})}>Adicionar etapa</AccessAction></Surface>

@@ -6,7 +6,7 @@ export function WeekHeader({refresh,busy=false,controls,children}:{refresh?:()=>
  const nav=useAppNavigation(),wide=useRoutineWide();
  return <RoutineFrame logo={nav.compactLogo??nav.logo} action={<RoutineAction label="Atualizar painel semanal" display="Atualizar" icon="refresh" disabled={busy||!refresh} onPress={()=>refresh?.()} testID="routine-week-refresh"/>}>
   <RoutineRow wrap gap={12} testID="routine-week-header">
-   <RoutineFlex basis={250}><RoutineText heading size={wide?32:28} bold color={brand.primary}>Painel semanal</RoutineText><RoutineText color={brand.muted}>Acompanhe a rotina da família</RoutineText></RoutineFlex>
+   <RoutineFlex basis={250}><RoutineText heading level={1} size={wide?32:28} bold color={brand.primary}>Painel semanal</RoutineText><RoutineText color={brand.muted}>Acompanhe a rotina da família</RoutineText></RoutineFlex>
    {wide&&controls&&<RoutineFlex basis={400}>{controls}</RoutineFlex>}
   </RoutineRow>
   {!wide&&controls}

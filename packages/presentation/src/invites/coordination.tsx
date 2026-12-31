@@ -35,12 +35,12 @@ export function Coordination({family,port}:{family:FamilySummary;port:GuardianIn
     <AccessAction secondary onPress={()=>{void list.refetch();}} disabled={list.isFetching||action.pending}>Atualizar responsáveis e convites</AccessAction>
     {list.isError?<AccessNotice kind="error">Não foi possível consultar responsáveis. Atualize e tente novamente.</AccessNotice>:!list.data?<Feedback state="loading"/>:
     <RoutineColumns wide={wide}>
-      <RoutineFlex><Surface tone="support"><BrandText title size={20}>Responsáveis ativos</BrandText>
+      <RoutineFlex><Surface tone="support"><BrandText title level={2} size={20}>Responsáveis ativos</BrandText>
         {list.data.members.map(member=><Surface key={member.id}><BrandText>{member.displayName}{member.isSelf?' (você)':''}</BrandText>
           {list.data.members.length>1&&<AccessAction secondary disabled={action.pending} onPress={()=>setConfirm({kind:'member',id:member.id,label:member.displayName})}>Remover acesso de {member.displayName}</AccessAction>}</Surface>)}
         {list.data.members.length===1&&<BrandText>É necessário manter pelo menos um responsável ativo.</BrandText>}
       </Surface></RoutineFlex>
-      <RoutineFlex><Surface><BrandText title size={20}>Convites</BrandText>{list.data.invitations.length===0&&<BrandText>Nenhum convite registrado.</BrandText>}
+      <RoutineFlex><Surface><BrandText title level={2} size={20}>Convites</BrandText>{list.data.invitations.length===0&&<BrandText>Nenhum convite registrado.</BrandText>}
         {list.data.invitations.map(invitation=><Surface key={invitation.id}><BrandText>{invitation.email}</BrandText><BrandText>{statusLabel[invitation.status]} · {deliveryLabel[invitation.delivery]}</BrandText>
           {(invitation.status==='pending'||invitation.status==='expired')&&<>
             <AccessAction secondary disabled={action.pending} onPress={()=>{void action.run(()=>port.resendGuardianInvite({familyId:family.id,invitationId:invitation.id}),data=>{setNotice(data.delivery==='sent'?'Novo envio registrado. O código anterior deixou de valer.':'Envio não confirmado.');update();});}}>Reenviar convite para {invitation.email}</AccessAction>
@@ -49,7 +49,7 @@ export function Coordination({family,port}:{family:FamilySummary;port:GuardianIn
         </Surface>)}
       </Surface></RoutineFlex>
     </RoutineColumns>}
-    {confirm&&<Surface tone="support"><BrandText title size={20}>Confirme a alteração</BrandText><BrandText>{confirm.kind==='member'?'Remover acesso de ':'Revogar convite de '}{confirm.label}?</BrandText>
+    {confirm&&<Surface tone="support"><BrandText title level={2} size={20}>Confirme a alteração</BrandText><BrandText>{confirm.kind==='member'?'Remover acesso de ':'Revogar convite de '}{confirm.label}?</BrandText>
       <AccessAction disabled={action.pending} onPress={()=>{const target=confirm;void action.run(()=>target.kind==='member'?port.revokeGuardianMembership({familyId:family.id,membershipId:target.id}):port.revokeGuardianInvite({familyId:family.id,invitationId:target.id}),()=>{setConfirm(undefined);setNotice('Acesso atualizado.');update();void refresh();});}}>Confirmar alteração</AccessAction>
       <AccessAction secondary disabled={action.pending} onPress={()=>setConfirm(undefined)}>Cancelar alteração</AccessAction>
     </Surface>}

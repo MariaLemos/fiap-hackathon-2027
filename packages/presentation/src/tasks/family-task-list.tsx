@@ -36,16 +36,16 @@ export function FamilyTaskList({family,profileId}:{family:FamilySummary;profileI
  const busy=archiveMutation.isPending||refreshMutation.isPending;
  return <ScreenFrame logo={navigation.logo}><AccessPanel wide>
  <BrandText title>Tarefas de {family.name}</BrandText>
- <Surface><BrandText title size={18}>Filtrar por criança</BrandText><AccessChoiceGrid label="Filtrar por criança"><AccessAction selected={childId===undefined} secondary={childId!==undefined} onPress={()=>setChildId(undefined)}>Todas as crianças</AccessAction>
+ <Surface><BrandText title level={2} size={18}>Filtrar por criança</BrandText><AccessChoiceGrid label="Filtrar por criança"><AccessAction selected={childId===undefined} secondary={childId!==undefined} onPress={()=>setChildId(undefined)}>Todas as crianças</AccessAction>
  {family.children.map(c=><AccessAction key={c.id} selected={childId===c.id} secondary={childId!==c.id} onPress={()=>setChildId(c.id)}>{childId===c.id?'Selecionado: ':''}{c.displayName}</AccessAction>)}</AccessChoiceGrid></Surface>
  <AccessAction disabled={busy||!family.children.length} onPress={()=>openEditor()}>Nova tarefa</AccessAction>
  {!family.children.length&&<AccessNotice kind="info">Cadastre uma criança antes de criar tarefas.</AccessNotice>}
  {query.isPending?<Feedback state="loading"/>:query.isError?<Feedback state="error" retry={()=>{void query.refetch();}}/>:query.data?.length===0?<Feedback state="empty"/>:query.data?.map(task=><Surface key={task.id} tone="support">
- <BrandText title size={20}>{iconLabels[task.iconKey]} {task.title}</BrandText><BrandText>{categoryLabels[task.category]} · {recurrenceLabels[task.recurrence]} · {task.points} pontos</BrandText>
+ <BrandText title level={2} size={20}>{iconLabels[task.iconKey]} {task.title}</BrandText><BrandText>{categoryLabels[task.category]} · {recurrenceLabels[task.recurrence]} · {task.points} pontos</BrandText>
  <BrandText>{task.childIds.map(id=>family.children.find(c=>c.id===id)?.displayName??'Perfil indisponível').join(', ')}</BrandText>
  <AccessChoiceGrid label="Ações da tarefa"><AccessAction secondary disabled={busy} onPress={()=>openEditor(task)}>Editar {task.title}</AccessAction>
  <AccessAction secondary disabled={busy} onPress={()=>setArchive(task)}>Arquivar {task.title}</AccessAction></AccessChoiceGrid></Surface>)}
- {archive&&<Surface tone="attention"><BrandText title size={20}>Arquivar {archive.title}?</BrandText><BrandText>As oportunidades futuras ainda não iniciadas serão canceladas. O histórico será preservado.</BrandText>
+ {archive&&<Surface tone="attention"><BrandText title level={2} size={20}>Arquivar {archive.title}?</BrandText><BrandText>As oportunidades futuras ainda não iniciadas serão canceladas. O histórico será preservado.</BrandText>
  <AccessAction disabled={busy} onPress={async()=>{setError(undefined);try{const result=await archiveMutation.mutateAsync(archive.id);if(result.ok){setArchive(undefined);invalidate();}else setError(result.error);}catch{setError('unavailable');}}}>Confirmar arquivamento</AccessAction><AccessAction secondary disabled={busy} onPress={()=>setArchive(undefined)}>Manter tarefa</AccessAction></Surface>}
  <AccessAction secondary disabled={busy} onPress={async()=>{setRefreshed(false);setError(undefined);try{const result=await refreshMutation.mutateAsync();if(result.ok){setRefreshed(true);invalidate();}else setError(result.error);}catch{setError('unavailable');}}}>Atualizar programação</AccessAction>
  {refreshed&&<AccessNotice kind="success">Programação atualizada pelo servidor.</AccessNotice>}

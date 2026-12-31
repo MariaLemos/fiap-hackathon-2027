@@ -48,7 +48,7 @@ export function GuidedTaskRoute({occurrenceId,profileId,familyId}:{occurrenceId:
  }
  const back=()=>nav.replace(routes.child);
  if(!task)return <RoutineFrame logo={nav.compactLogo??nav.logo} action={<RoutineAction kind="soft" label="Voltar para Meu dia" display="Meu dia" icon="left" onPress={back}/>}>
-  <RoutineText heading size={24} bold>Detalhes da atividade</RoutineText>
+  <RoutineText heading level={1} size={24} bold>Detalhes da atividade</RoutineText>
   <Feedback state={query.isError?'error':'loading'} retry={()=>{void query.refetch();}}/>
  </RoutineFrame>;
  const clockScope={profileId,familyId,occurrenceId,stepId:current?.id??null};

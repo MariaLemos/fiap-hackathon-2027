@@ -18,7 +18,7 @@ export function FamilyOverviewBanner({name,guardianName,actions}:{name:string;gu
  const greeting=<YStack flexGrow={wide||large?undefined:1} flexShrink={wide||large?undefined:1} flexBasis={wide||large?undefined:0} minWidth={0} gap={4}>
   <RoutineText color={brand.surface} size={16}>Olá, {guardianName}! Vamos celebrar os pequenos passos de cada dia.</RoutineText>
  </YStack>;
- const titleText=<RoutineText heading bold size={wide?38:title.length>24?22:28} color={brand.surface} testID="family-overview-title">{title}</RoutineText>;
+ const titleText=<RoutineText heading level={1} bold size={wide?38:title.length>24?22:28} color={brand.surface} testID="family-overview-title">{title}</RoutineText>;
  return <YStack testID="family-banner" minWidth={0} minHeight={wide?158:170} position="relative"
    backgroundColor={brand.primary} borderRadius={22} padding={wide?20:16} gap={wide?12:10} justifyContent="center">
   <BrandBackdrop tone="banner" radius={22}/>

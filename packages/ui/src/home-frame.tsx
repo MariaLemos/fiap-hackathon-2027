@@ -12,7 +12,7 @@ export function HomeFrame({logo,children}:{logo:ReactNode;children:ReactNode}){
    <YStack width="100%" maxWidth={940} alignSelf="center" position="relative" zIndex={1} paddingHorizontal={wide?36:20} paddingVertical={wide?52:20} gap={wide?30:20}>
     <YStack alignItems="center" gap={wide?14:10}>
      {logo}
-     <RoutineText heading bold center color={brand.primary} size={wide?40:28} testID="home-title">Pequenos passos, grandes conquistas</RoutineText>
+     <RoutineText heading level={1} bold center color={brand.primary} size={wide?40:28} testID="home-title">Pequenos passos, grandes conquistas</RoutineText>
      <RoutineText center size={wide?18:16} color={brand.muted}>Uma rotina mais leve para crescer em família.</RoutineText>
     </YStack>
     {children}

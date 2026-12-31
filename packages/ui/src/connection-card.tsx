@@ -22,8 +22,8 @@ export interface ConnectionCardProps {
 export function ConnectionCard({ confirmed, onConfirm, backendStatus, onProbe }: ConnectionCardProps) {
   return (
     <BrandCanvas><YStack testID="foundation-card" position="relative" zIndex={1} flex={1} width="100%" maxWidth={560} alignSelf="center" justifyContent="center" padding={24} gap={20} backgroundColor="background">
-      <Heading>Hackathon 2027</Heading>
-      <BodyText>Componente compartilhado entre Web e Mobile.</BodyText>
+      <Heading color="color" level={1} testID="foundation-title">Hackathon 2027</Heading>
+      <BodyText color="color" testID="foundation-description">Componente compartilhado entre Web e Mobile.</BodyText>
       <Button variant="primary" onPress={onConfirm} label="Testar interação">
         Testar interação
       </Button>
