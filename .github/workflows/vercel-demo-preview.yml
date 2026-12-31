@@ -1,0 +1,93 @@
+name: Vercel demo isolated branch preview (manual)
+on:
+  workflow_dispatch:
+    inputs:
+      expected_sha:
+        description: Exact reviewed same-repository PR head SHA
+        required: true
+        type: string
+      pr_number:
+        description: Open same-repository PR targeting main
+        required: true
+        type: string
+      backend_validated_sha:
+        description: Exact SHA whose backend compatibility and remote readiness were reviewed
+        required: true
+        type: string
+      preview_confirmation:
+        description: Exactly PUBLISH_CRESCEDIA_PREVIEW after maintainer review
+        required: true
+        type: string
+      public_supabase_key:
+        description: Approved browser-publishable demo key (not a secret)
+        required: true
+        type: string
+      credential_source:
+        description: Protected environment token or explicitly approved temporary repository token
+        required: true
+        type: choice
+        default: environment
+        options:
+          - environment
+          - repository-temporary
+permissions:
+  contents: read
+  actions: read
+  pull-requests: read
+concurrency:
+  group: crescedia-vercel-demo
+  cancel-in-progress: false
+jobs:
+  preview:
+    if: ${{ github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/main' && github.ref_protected }}
+    environment: crescedia-vercel-preflight
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          ref: ${{ github.sha }}
+          persist-credentials: false
+      - name: Offline trusted preview self-tests
+        run: python3 scripts/preview-vercel-demo.py --self-test
+      - name: Publish isolated preview via environment credential
+        if: success() && inputs.credential_source == 'environment'
+        env:
+          EXPECTED_SHA: ${{ inputs.expected_sha }}
+          PR_NUMBER: ${{ inputs.pr_number }}
+          BACKEND_VALIDATED_SHA: ${{ inputs.backend_validated_sha }}
+          PREVIEW_CONFIRMATION: ${{ inputs.preview_confirmation }}
+          PUBLIC_SUPABASE_KEY: ${{ inputs.public_supabase_key }}
+          CREDENTIAL_SOURCE: ${{ inputs.credential_source }}
+          REF_PROTECTED: ${{ github.ref_protected }}
+          GH_READ_TOKEN: ${{ github.token }}
+          VERCEL_TOKEN: ${{ secrets.CRESCEDIA_VERCEL_TOKEN }}
+        run: python3 scripts/preview-vercel-demo.py
+      - name: Publish isolated preview via explicitly approved temporary credential
+        if: success() && inputs.credential_source == 'repository-temporary'
+        env:
+          EXPECTED_SHA: ${{ inputs.expected_sha }}
+          PR_NUMBER: ${{ inputs.pr_number }}
+          BACKEND_VALIDATED_SHA: ${{ inputs.backend_validated_sha }}
+          PREVIEW_CONFIRMATION: ${{ inputs.preview_confirmation }}
+          PUBLIC_SUPABASE_KEY: ${{ inputs.public_supabase_key }}
+          CREDENTIAL_SOURCE: ${{ inputs.credential_source }}
+          REF_PROTECTED: ${{ github.ref_protected }}
+          GH_READ_TOKEN: ${{ github.token }}
+          VERCEL_TOKEN: ${{ secrets.VERCEL_TOKEN }}
+        run: python3 scripts/preview-vercel-demo.py
+  require-preview:
+    if: always()
+    needs: [preview]
+    runs-on: ubuntu-latest
+    timeout-minutes: 2
+    steps:
+      - name: Reject skipped or failed preview
+        env:
+          RESULT: ${{ needs.preview.result }}
+          SOURCE: ${{ inputs.credential_source }}
+        run: |
+          case "$SOURCE" in
+            environment|repository-temporary) test "$RESULT" = success ;;
+            *) exit 1 ;;
+          esac
