@@ -1,13 +1,10 @@
 'use client';
-import Link from 'next/link';
 import Image from 'next/image';
 import { useRouter } from 'next/navigation';
-import { NavigationProvider, type RouteLinkProps } from '@hackathon/presentation';
+import { NavigationProvider } from '@hackathon/presentation';
 import type { PropsWithChildren } from 'react';
+import { RouteLink } from './route-link';
 
-function RouteLink({ to, label, children, tone }: RouteLinkProps) {
-  return <Link href={to} aria-label={label} className={tone==='home'?'route-link home-action':tone==='section-action'?'route-link section-action':tone?'route-link routine-shortcut routine-shortcut-'+tone:'route-link'}>{children}</Link>;
-}
 export function WebNavigation({ children }: PropsWithChildren) {
   const router = useRouter();
   return <NavigationProvider navigation={{

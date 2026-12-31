@@ -249,9 +249,9 @@ def check_sources():
                    "apply-supabase-demo.py", "release-vercel-demo.py", "verify-android-demo-private.py"):
         subprocess.run([sys.executable, str(ROOT / "scripts" / script), "--self-test"],
                        cwd=ROOT, check=True, env={}, timeout=20)
-    sources = "\n".join(path.read_text(encoding="utf-8") for package in ("presentation", "ui") for path in (ROOT / "packages" / package / "src").glob("*.tsx"))
+    sources = "\n".join(path.read_text(encoding="utf-8") for package in ("presentation", "ui") for path in sorted((ROOT / "packages" / package / "src").rglob("*.tsx")))
     static = explicit_test_ids(sources)
-    task_source = (ROOT / "packages/presentation/src/task-definition-screen.tsx").read_text(encoding="utf-8")
+    task_source = (ROOT / "packages/presentation/src/tasks/task-editor.tsx").read_text(encoding="utf-8")
     smoke = (ROOT / "scripts/android-foundation-smoke.sh").read_text(encoding="utf-8")
     # Extract explicit -e KEY=value bindings from the invocation of each flow.
     commands = re.sub(r"\\\n\s*", " ", smoke).splitlines()
