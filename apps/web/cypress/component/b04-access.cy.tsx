@@ -58,6 +58,8 @@ describe('B04 — componentes de acesso familiar com fixtures explícitas', () =
     }
     mount(<FamilyFixture/>);
     const geometry=(wide:boolean)=>{
+      cy.get('[data-testid="family-overview-title"]').should('have.attr','role','heading').and('have.attr','aria-level','1');
+      cy.contains('[role="heading"]','Perfis das crianças').should('have.attr','aria-level','2');
       cy.get('[data-testid="family-overview-columns"]').should(layout=>{
         const doc=layout[0].ownerDocument;
         const rect=(id:string)=>{const node=doc.querySelector('[data-testid="'+id+'"]');if(!node)throw Error('Missing '+id);return node.getBoundingClientRect();};

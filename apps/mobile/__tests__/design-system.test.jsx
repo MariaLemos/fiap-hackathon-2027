@@ -1,6 +1,6 @@
 import React from 'react';
 import { render,screen,fireEvent } from '@testing-library/react-native';
-import { UIProvider,Button,SegmentOption,Card,Heading,FormField,AccessAction,AccessChoiceGrid } from '@hackathon/ui';
+import { UIProvider,Button,SegmentOption,Card,Heading,FormField,AccessAction,AccessChoiceGrid,RoutineText,BrandText } from '@hackathon/ui';
 
 test('ações compartilhadas mantêm nome, estado e callback nativos',async()=>{
  const press=jest.fn(),disabled=jest.fn(),focus=jest.fn();
@@ -43,4 +43,14 @@ test('opção de formulário B06 mantém rótulo composto e selecionado nativo',
  await fireEvent.press(screen.getByTestId('ds-outline-choice'));
  expect(screen.getByRole('button',{name:'Quarta',selected:false})).toBeTruthy();
  expect(press).toHaveBeenCalledTimes(2);
+});
+
+
+test('nível visual não altera o papel de cabeçalho no Android',async()=>{
+ await render(<UIProvider><Card>
+  <Heading size={22} level={1}>Título compacto</Heading>
+  <RoutineText heading size={38} level={2}>Seção ampliada</RoutineText>
+  <BrandText title size={18} level={1}>Título do formulário</BrandText>
+ </Card></UIProvider>);
+ for(const name of ['Título compacto','Seção ampliada','Título do formulário'])expect(screen.getByRole('header',{name})).toBeTruthy();
 });
