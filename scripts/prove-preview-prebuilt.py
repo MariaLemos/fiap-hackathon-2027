@@ -72,12 +72,20 @@ def inspect_archive_paths(output):
            ".env.test",".env.development",".env.development.local"}
     context={"output","functions","static","node_modules",".next",".pnpm","server",
              "pages","app","assets","chunks","cache"}
-    rows=[]
+    rows=[];examples=[]
     def failed(error):raise release.ReleaseError("Unable to enumerate BOA path diagnostic.")
     for base,dirs,files in os.walk(output,followlinks=False,onerror=failed):
         for child in sorted(dirs+files):
             path=Path(base)/child
             relative="output/"+path.relative_to(output).as_posix()
+            if path.name==".env.example":
+                mode=path.lstat().st_mode;size=path.lstat().st_size
+                label="nonphysical-or-unrecognized-size"
+                if stat.S_ISREG(mode) and prebuilt.example_path(relative) and prebuilt.example_size(size):
+                    try:
+                        with path.open("rb") as f:label=prebuilt.check_example(relative,size,f)
+                    except release.ReleaseError:label="unrecognized-content"
+                examples.append({"size":size,"label":label,"digest":hashlib.sha256(os.fsencode(relative)).hexdigest()})
             try:prebuilt.safe_member(relative)
             except release.ReleaseError:
                 parts=relative.split("/")
@@ -91,6 +99,7 @@ def inspect_archive_paths(output):
                     "kind":"directory" if stat.S_ISDIR(mode) else "symlink" if stat.S_ISLNK(mode) else "file" if stat.S_ISREG(mode) else "other",
                     "knownContext":[[i,q.lower()] for i,q in enumerate(parts) if q.lower() in context],
                     "blocked":blocked or [{"category":"invalid-path-shape"}]})
+    print("BOA example template diagnostic (no contents):",json.dumps(examples[:30],sort_keys=True),flush=True)
     if rows:
         print("BOA archive path diagnostic (fixed categories, no filenames or values):",
               json.dumps({"count":len(rows),"sample":rows[:30]},sort_keys=True),flush=True)
