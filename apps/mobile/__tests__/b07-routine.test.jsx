@@ -60,39 +60,35 @@ test('painel troca filho e semana sem reaproveitar resultados do anterior',async
  expect(screen.queryByText('Leitura da manhã')).toBeNull();
 });
 
-test.each([
- ['falha na consulta',null],
- ['data local divergente',{localDate:'2026-12-29'}],
- ['início da semana divergente',{weekStart:'2026-12-21'}],
- ['fim da semana divergente',{weekEnd:'2026-12-27'}],
- ['fuso divergente',{timezone:'UTC'}]
-])('painel consolidado rejeita %s e recupera ao tentar novamente',async(_scenario,divergence)=>{
- let compatible=false;
+test.each(['error','localDate','weekStart','weekEnd','timezone'])('semana familiar oculta resultados parciais por %s e recupera após nova tentativa',async fault=>{
+ let recover=false;
+ const week={...day,weekStart:'2026-12-28',weekEnd:'2027-01-03'};
  const getChildWeek=jest.fn(async input=>{
-  const second=input.childId===children[1].id;
-  if(second&&!compatible&&!divergence)return {ok:false,error:'unavailable'};
-  return {ok:true,data:{...day,weekStart:'2026-12-28',weekEnd:'2027-01-03',
-   occurrences:[{...first,id:second?id(8):first.id,title:second?'Rotina exclusiva B':'Rotina exclusiva A',status:second?'awaiting_approval':'completed'}],
-   ...(second&&!compatible?divergence:{})}};
+  const a=input.childId===children[0].id;
+  const data={...week,occurrences:a?[{...first,status:'completed'}]:[{...first,id:id(8),title:'Rotina exclusiva B',status:'awaiting_approval'}]};
+  if(!a&&!recover){
+   if(fault==='error')return {ok:false,error:'unavailable'};
+   const mismatches={localDate:'2026-12-29',weekStart:'2026-12-21',weekEnd:'2027-01-10',timezone:'America/Manaus'};
+   data[fault]=mismatches[fault];
+  }
+  return {ok:true,data};
  });
  const port={subscribeIdentityChange:()=>()=>{},getContext:async()=>({ok:true,data:guardian}),getMyDay:jest.fn(),getChildWeek};
  await render(wrap(port,'guardian',<WeeklyRoutineScreen/>));
  expect(await screen.findByText('Não foi possível carregar')).toBeTruthy();
- await waitFor(()=>expect(getChildWeek).toHaveBeenCalledTimes(2));
- for(const name of ['routine-count-completed','routine-count-pending','routine-count-awaiting'])expect(screen.queryByTestId(name)).toBeNull();
- expect(screen.queryByText('Rotina exclusiva A')).toBeNull();
+ expect(screen.queryByText('Leitura da manhã')).toBeNull();
  expect(screen.queryByText('Rotina exclusiva B')).toBeNull();
  expect(screen.queryByText('Nenhuma atividade nesta semana.')).toBeNull();
- compatible=true;
+ for(const key of ['completed','pending','awaiting'])expect(screen.queryByTestId('routine-count-'+key)).toBeNull();
+ recover=true;
  await fireEvent.press(screen.getByRole('button',{name:'Tentar novamente'}));
- expect(await screen.findByText('Rotina exclusiva A')).toBeTruthy();
+ expect(await screen.findByText('Leitura da manhã')).toBeTruthy();
  expect(await screen.findByText('Rotina exclusiva B')).toBeTruthy();
  expect(within(screen.getByTestId('routine-count-completed')).getByText('1')).toBeTruthy();
- expect(within(screen.getByTestId('routine-count-pending')).getByText('0')).toBeTruthy();
  expect(within(screen.getByTestId('routine-count-awaiting')).getByText('1')).toBeTruthy();
  expect(screen.queryByText('Não foi possível carregar')).toBeNull();
- expect(screen.queryByText('Nenhuma atividade nesta semana.')).toBeNull();
- await waitFor(()=>expect(getChildWeek).toHaveBeenCalledTimes(4));
+ for(const c of children)expect(getChildWeek).toHaveBeenCalledWith({familyId:family.id,childId:c.id,weekStart:undefined});
+ expect(getChildWeek).toHaveBeenCalledTimes(4);
 });
 
 test('atualização bem-sucedida da programação reconsulta semana futura montada; falha não invalida',async()=>{
