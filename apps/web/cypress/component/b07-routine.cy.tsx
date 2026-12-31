@@ -2,7 +2,7 @@
 import React from 'react';
 import { mount } from 'cypress/react';
 import 'cypress-axe';
-import { UIProvider, ScreenFrame, BrandText, RoutineAction } from '@hackathon/ui';
+import { UIProvider, ScreenFrame, BrandText, RoutineAction, RoutineStatus } from '@hackathon/ui';
 import { DayContent, WeekContent, FamilyAccessProvider, NavigationProvider, AccessRouteBoundary, WeeklyRoutineScreen } from '@hackathon/presentation';
 type ChildDay=React.ComponentProps<typeof DayContent>['day'];
 type ChildWeek=React.ComponentProps<typeof WeekContent>['week'];
@@ -62,6 +62,24 @@ describe('B07 componentes universais com estados sintéticos explícitos',()=>{
    expect(Math.abs(a.top-b.top)).to.be.at.most(1);
    expect(Math.abs(a.top-c.top)).to.be.at.most(1);
   });
+ });
+ it('amarelo identifica atraso, nunca andamento ou espera de confirmação',()=>{
+  const statuses:ChildWeek={...week,localDate:'2026-12-30',occurrences:[
+   {...first,status:'pending',scheduledDate:'2026-12-29',title:'Atividade atrasada'},
+   {...first,id:'00000000-0000-4000-8000-000000000008',status:'in_progress',scheduledDate:'2026-12-30',title:'Atividade em andamento'},
+   {...first,id:'00000000-0000-4000-8000-000000000009',status:'awaiting_approval',scheduledDate:'2026-12-30',title:'Aguardando confirmação'}
+  ]};
+  cy.viewport(1280,900);
+  mount(<UIProvider><main><ScreenFrame logo={<BrandText>Fixture CresceDia</BrandText>}><WeekContent week={statuses}/></ScreenFrame></main></UIProvider>);
+  cy.get('[data-testid="routine-status-overdue"]').should('have.css','background-color','rgb(255, 243, 216)').and('contain.text','Atrasada');
+  cy.get('[data-testid="routine-status-in_progress"]').should('have.css','background-color','rgb(228, 220, 250)');
+  cy.get('[data-testid="routine-status-awaiting_approval"]').should('have.css','background-color','rgb(232, 240, 252)');
+ });
+ it('pendente tem selo branco contornado e cancelada cinza preenchido',()=>{
+  mount(<UIProvider><main><RoutineStatus kind="pending" label="Pendente"/><RoutineStatus kind="cancelled" label="Cancelada"/></main></UIProvider>);
+  cy.get('[data-testid="routine-status-pending"]').should('have.css','background-color','rgb(255, 255, 255)').and('have.css','border-top-width','1px').and('have.css','border-top-color','rgb(80, 64, 176)');
+  cy.get('[data-testid="routine-status-cancelled"]').should('have.css','background-color','rgb(102, 106, 117)').and('have.css','border-top-width','0px');
+  cy.injectAxe();cy.checkA11y('main');
  });
  it('rótulo multilinha de ação mantém centro vertical e alvo mínimo',()=>{
   cy.viewport(320,640);

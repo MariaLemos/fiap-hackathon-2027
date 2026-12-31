@@ -1,7 +1,7 @@
 'use client';
 import { useQueries } from '@tanstack/react-query';
 import { occurrencePeriod, taskPeriods, type ChildWeek, type OccurrenceSummary } from '@hackathon/core';
-import { AccessNotice, RoutineAction, RoutineFlex, RoutineIconTile, RoutineRow, RoutineStack, RoutineText, brand, routineTone } from '@hackathon/ui';
+import { AccessNotice, RoutineAction, RoutineFlex, RoutineIconTile, RoutineRow, RoutineStack, RoutineStatus, RoutineText, brand } from '@hackathon/ui';
 import { useFamilyAccess } from './family-access-provider';
 
 const periodLabels={morning:'Manhã',afternoon:'Tarde',evening:'Noite'};
@@ -53,12 +53,12 @@ export function FamilyTodayPreview({familyId}:{familyId:string}){
   {children.length===0?<RoutineText size={14} color={brand.muted}>Cadastre uma criança para acompanhar a rotina de hoje.</RoutineText>:<>
    {items.slice(0,3).map(({childName,task})=><RoutineStack key={task.id} gap={4}>
     <RoutineRow gap={10}>
-     <RoutineIconTile name={task.iconKey} fill={task.status==='in_progress'?routineTone.honey:routineTone.lavender} color={brand.primary} size={36}/>
+     <RoutineIconTile name={task.iconKey} fill={brand.iconLavender} color={brand.primary} size={36}/>
      <RoutineFlex>
       <RoutineText bold size={15}>{task.title}</RoutineText>
       <RoutineText size={13} color={brand.muted}>{childName} · {task.scheduledTime??periodLabels[occurrencePeriod(task)]}</RoutineText>
-      {task.status==='in_progress'&&<RoutineText size={12} bold color={brand.primary}>Em andamento</RoutineText>}
-      {task.status==='returned'&&<RoutineText size={12} bold color={brand.primary}>Nova tentativa</RoutineText>}
+      {task.status==='in_progress'&&<RoutineStatus label="Em andamento" kind="in_progress" compact/>}
+      {task.status==='returned'&&<RoutineStatus label="Nova tentativa" kind="returned" compact/>}
      </RoutineFlex>
     </RoutineRow>
    </RoutineStack>)}

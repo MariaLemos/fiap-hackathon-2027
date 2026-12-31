@@ -114,7 +114,7 @@ export function FamilyOverviewView({ logo, familyName, guardianName, children, c
   </RoutineBox>;
   const create=<RoutineBox padding={wide?20:16} fill={brand.panelLavender} testID="family-create-panel">
     {todayPreview??<RoutineText heading bold size={20} color={brand.primary}>Em família</RoutineText>}
-    {onWeek&&<RoutineAction kind="soft" label="Painel semanal" icon="calendar" disabled={pending} onPress={onWeek}/>}
+    {onWeek&&<RoutineAction kind="outline" label="Painel semanal" icon="calendar" disabled={pending} onPress={onWeek}/>}
     {onChooseFamily&&<RoutineAction kind="outline" label="Escolher outra família" disabled={pending} onPress={onChooseFamily}/>}
   </RoutineBox>;
   return <RoutineFrame logo={logo}>

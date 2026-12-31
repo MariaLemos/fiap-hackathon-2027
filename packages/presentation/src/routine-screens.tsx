@@ -20,7 +20,7 @@ function TaskMeta({task,today,hero=false}:{task:OccurrenceSummary;today:string;h
  return <RoutineStack gap={4}>
   <RoutineText size={hero?20:16} bold color={hero?brand.surface:brand.ink}>{task.title}</RoutineText>
   <RoutineText size={14} color={hero?brand.surface:brand.muted}>{categories[task.category]} · {task.scheduledTime??periods[occurrencePeriod(task)]}</RoutineText>
-  <RoutineStatus label={status[task.status]+(late?' · Atrasada':'')} kind={task.status} hero={hero}/>
+  <RoutineStatus label={status[task.status]+(late?' · Atrasada':'')} kind={task.status} overdue={late}/>
  </RoutineStack>;
 }
 function taskAction(task:OccurrenceSummary){return task.status==='pending'?'Abrir atividade':task.status==='in_progress'?'Continuar atividade':'Ver atividade';}
@@ -55,7 +55,7 @@ export function MyDayRoutine({profileId,familyId,displayName}:{profileId:string;
 }
 export function DayContent({day,refresh,busy=false,showRefresh=true,shortcuts,onOpenTask}:{day:ChildDay;refresh:()=>void;busy?:boolean;showRefresh?:boolean;shortcuts?:ReactNode;onOpenTask?:(id:string)=>void}){
  const wide=useRoutineWide(),ordered=orderedOccurrences(day.occurrences),featured=highlightedOccurrence(ordered);
- const hero=<RoutineHero wide={wide}>{featured?<><RoutineIconTile name={featured.iconKey} size={52} fill={brand.honey}/><RoutineFlex><TaskMeta task={featured} today={day.localDate} hero/>{onOpenTask&&<RoutineAction kind="soft" label={taskAction(featured)+' '+featured.title} display={taskAction(featured)} onPress={()=>onOpenTask(featured.id)} testID="routine-open-featured"/>}</RoutineFlex></>:<RoutineFlex><RoutineText color={brand.surface}>{ordered.length?'Nenhuma atividade para iniciar agora.':'Nenhuma atividade programada para hoje.'}</RoutineText></RoutineFlex>}</RoutineHero>;
+ const hero=<RoutineHero wide={wide}>{featured?<><RoutineIconTile name={featured.iconKey} size={52} fill={brand.iconLavender}/><RoutineFlex><TaskMeta task={featured} today={day.localDate} hero/>{onOpenTask&&<RoutineAction kind="soft" label={taskAction(featured)+' '+featured.title} display={taskAction(featured)} onPress={()=>onOpenTask(featured.id)} testID="routine-open-featured"/>}</RoutineFlex></>:<RoutineFlex><RoutineText color={brand.surface}>{ordered.length?'Nenhuma atividade para iniciar agora.':'Nenhuma atividade programada para hoje.'}</RoutineText></RoutineFlex>}</RoutineHero>;
  return <>
   {showRefresh&&<RoutineAction label="Atualizar Meu dia" icon="refresh" disabled={busy} onPress={refresh} testID="routine-day-refresh"/>}
   {wide&&shortcuts?<RoutineColumns wide testID="routine-day-top"><RoutineFlex grow={2}>{hero}</RoutineFlex><RoutineFlex>{shortcuts}</RoutineFlex></RoutineColumns>:hero}
@@ -89,7 +89,7 @@ export function WeekContent({week,childNames}:{week:ChildWeek;childNames?:Readon
   <RoutineCountRow>
    <RoutineCountCard testID="routine-count-completed" value={counts.completed} label="Concluídas" tone="support" wide={wide}/>
    <RoutineCountCard testID="routine-count-pending" value={counts.pending} label="Pendentes" wide={wide}/>
-   <RoutineCountCard testID="routine-count-awaiting" value={counts.awaiting} label="Aguardando confirmação" tone="reward" wide={wide}/>
+   <RoutineCountCard testID="routine-count-awaiting" value={counts.awaiting} label="Aguardando confirmação" tone="waiting" wide={wide}/>
   </RoutineCountRow>
   <RoutineText size={22} bold heading>Atividades da semana</RoutineText>
   {items.length===0?<AccessNotice kind="info">Nenhuma atividade nesta semana.</AccessNotice>:null}

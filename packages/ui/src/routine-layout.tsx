@@ -1,11 +1,11 @@
 import type { ReactNode,KeyboardEvent } from 'react';
 import { Button, Text, XStack, YStack, ScrollView, isWeb } from 'tamagui';
 import { useWindowDimensions } from 'react-native';
-import { brand } from './brand';
+import { brand,taskStatusColors } from './brand';
 import { BrandCanvas } from './brand-backdrop';
 
 export const routineTone={line:'#DDD7EA',mint:'#E8F6F0',honey:'#FFF3D8',lavender:'#F4F0FF',violet:'#5040B0'} as const;
-type RoutineColor=typeof brand[keyof typeof brand]|typeof routineTone[keyof typeof routineTone]|'transparent';
+type RoutineColor=typeof brand[keyof typeof brand]|typeof routineTone[keyof typeof routineTone]|(typeof taskStatusColors)[keyof typeof taskStatusColors]['fill'|'text']|'transparent';
 export function useRoutineWide(){const {width,fontScale}=useWindowDimensions();return width>=768&&(fontScale??1)<=1.3;}
 export function useRoutineCompactScale(){const {fontScale}=useWindowDimensions();return (fontScale??1)>1.3;}
 export function RoutineText({children,size=16,bold=false,color=brand.ink,heading=false,testID,center=false}:{children:ReactNode;size?:number;bold?:boolean;color?:RoutineColor;heading?:boolean;testID?:string;center?:boolean}){
@@ -82,23 +82,23 @@ export function RoutineAction({label,display=label,icon,onPress,disabled=false,k
   </XStack>
  </Button>;
 }
-export function RoutineStatus({label,kind,hero=false}:{label:string;kind:string;hero?:boolean}){
- const fill=hero?brand.surface:kind==='completed'?routineTone.mint:kind==='awaiting_approval'?routineTone.honey:kind==='returned'?'#FCE7E8':routineTone.lavender;
- return <YStack alignSelf="flex-start" maxWidth="100%" backgroundColor={fill} borderRadius={20} paddingHorizontal={10} paddingVertical={4}>
-  <RoutineText size={12} bold color={hero?brand.ink:kind==='returned'?brand.error:brand.primary}>{label}</RoutineText>
+export function RoutineStatus({label,kind,overdue=false,compact=false}:{label:string;kind:Exclude<keyof typeof taskStatusColors,'overdue'>;overdue?:boolean;compact?:boolean}){
+ const state=overdue?'overdue':kind,{fill,text,outlined}=taskStatusColors[state];
+ return <YStack testID={'routine-status-'+state} alignSelf="flex-start" maxWidth="100%" backgroundColor={fill} borderRadius={20} borderWidth={outlined?1:0} borderColor={text} paddingHorizontal={compact?8:10} paddingVertical={compact?2:4}>
+  <RoutineText size={12} bold color={text}>{label}</RoutineText>
  </YStack>;
 }
 export function RoutineHero({children,wide}:{children:ReactNode;wide:boolean}){return <YStack testID="routine-hero" minWidth={0} flexGrow={1} backgroundColor={brand.primary} borderRadius={20} padding={16} gap={12}><RoutineText size={12} bold color={brand.surface}>Seu próximo passo</RoutineText><XStack alignItems="center" gap={12} minWidth={0}>{children}{wide&&<RoutineSparkles/>}</XStack></YStack>;}
 export function RoutinePeriodHeader({name,label}:{name:string;label:string}){
- const fill=name==='morning'?routineTone.honey:name==='afternoon'?routineTone.mint:routineTone.lavender;
+ const fill=name==='afternoon'?routineTone.mint:routineTone.lavender;
  return <RoutineRow gap={12} testID={'routine-period-'+name+'-header'}><RoutineIconTile name={name} fill={fill} testID={'routine-period-'+name+'-icon'}/><RoutineFlex><RoutineText size={18} bold heading testID={'routine-period-'+name+'-label'}>{label}</RoutineText></RoutineFlex></RoutineRow>;
 }
 export function RoutineSegment({children}:{children:ReactNode}){return <XStack alignSelf="flex-start" width="100%" maxWidth={440} minWidth={0} backgroundColor={routineTone.lavender} borderRadius={14} padding={3} gap={4} flexWrap="wrap">{children}</XStack>;}
-export function RoutineCountCard({value,label,testID,tone='neutral',wide=false}:{value:number;label:string;testID:string;tone?:'neutral'|'support'|'reward';wide?:boolean}){
+export function RoutineCountCard({value,label,testID,tone='neutral',wide=false}:{value:number;label:string;testID:string;tone?:'neutral'|'support'|'waiting';wide?:boolean}){
  const large=useRoutineCompactScale();
- const name=tone==='support'?'check':tone==='reward'?'hourglass':'clock',fill=tone==='support'?routineTone.mint:tone==='reward'?routineTone.honey:routineTone.lavender;
- return <YStack flexGrow={1} flexBasis={large?280:tone==='reward'&&!wide?250:128} minWidth={128} maxWidth="100%" testID={testID} backgroundColor={brand.surface} borderColor={routineTone.line} borderWidth={1} padding={12} gap={6} borderRadius={14}>
-  {wide||tone==='reward'?<RoutineRow gap={10}><RoutineIconTile name={name} fill={fill}/><RoutineFlex><RoutineText size={25} bold>{value}</RoutineText><RoutineText size={14} bold color={brand.muted}>{label}</RoutineText></RoutineFlex></RoutineRow>:<><RoutineRow gap={8}><RoutineIconTile name={name} fill={fill} size={30}/><RoutineText size={25} bold>{value}</RoutineText></RoutineRow><RoutineText size={14} bold color={brand.muted}>{label}</RoutineText></>}
+ const name=tone==='support'?'check':tone==='waiting'?'hourglass':'clock',palette=taskStatusColors[tone==='support'?'completed':tone==='waiting'?'awaiting_approval':'pending'];
+ return <YStack flexGrow={1} flexBasis={large?280:tone==='waiting'&&!wide?250:128} minWidth={128} maxWidth="100%" testID={testID} backgroundColor={brand.surface} borderColor={routineTone.line} borderWidth={1} padding={12} gap={6} borderRadius={14}>
+  {wide||tone==='waiting'?<RoutineRow gap={10}><RoutineIconTile name={name} fill={palette.fill} color={palette.text}/><RoutineFlex><RoutineText size={25} bold>{value}</RoutineText><RoutineText size={14} bold color={brand.muted}>{label}</RoutineText></RoutineFlex></RoutineRow>:<><RoutineRow gap={8}><RoutineIconTile name={name} fill={palette.fill} color={palette.text} size={30}/><RoutineText size={25} bold>{value}</RoutineText></RoutineRow><RoutineText size={14} bold color={brand.muted}>{label}</RoutineText></>}
  </YStack>;
 }
 export function RoutineCountRow({children}:{children:ReactNode}){return <XStack gap={8} flexWrap="wrap" width="100%">{children}</XStack>;}
@@ -123,7 +123,7 @@ export function RoutineClockFace({label,remainingRatio}:{label:string;remainingR
  </YStack>;
 }
 
-export function GuidedProgress({done,total,current}:{done:number;total:number;current:number}){return <YStack gap={4}><XStack gap={4} width="100%" {...(isWeb?{'aria-hidden':true}:{accessible:false,importantForAccessibility:'no-hide-descendants' as const})}>{Array.from({length:total},(_,i)=><YStack key={i} flexGrow={1} flexBasis={0} minWidth={0} height={5} borderRadius={3} backgroundColor={i<done?brand.honey:i===current?brand.surface:brand.lavender} opacity={i>current?0.45:1}/>)}</XStack><RoutineText size={12} color={brand.surface}>{done} de {total} etapas feitas</RoutineText></YStack>;}
+export function GuidedProgress({done,total,current}:{done:number;total:number;current:number}){return <YStack gap={4}><XStack gap={4} width="100%" {...(isWeb?{'aria-hidden':true}:{accessible:false,importantForAccessibility:'no-hide-descendants' as const})}>{Array.from({length:total},(_,i)=><YStack key={i} flexGrow={1} flexBasis={0} minWidth={0} height={5} borderRadius={3} backgroundColor={i<done?brand.mint:i===current?brand.surface:brand.lavender} opacity={i>current?0.45:1}/>)}</XStack><RoutineText size={12} color={brand.surface}>{done} de {total} etapas feitas</RoutineText></YStack>;}
 
 /** Align the icon with the first text line, not the whole instruction/status block. */
 export function GuidedStepRow({icon,children,first,last,testID}:{icon:ReactNode;children:ReactNode;first:boolean;last:boolean;testID:string}){
