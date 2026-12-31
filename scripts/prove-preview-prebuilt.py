@@ -61,6 +61,45 @@ def artifact_manifest(identity):
     return {"format":"boa-v3-production-1",**common,"backendRun":1,"backendAttempt":1,
             "triggerRun":1,"triggerAttempt":1}
 
+def inspect_archive_paths(output):
+    # Diagnostic only: never weaken shared safe_member and never print arbitrary
+    # path names or contents. Report fixed enums, type, depth and path digest.
+    import hashlib
+    import json
+    import stat
+    known={".git",".vercel",".npmrc",".netrc",".ssh",".aws",".pypirc",".env",
+           ".env.local",".env.preview.local",".env.production.local",".env.example",
+           ".env.test",".env.development",".env.development.local"}
+    context={"output","functions","static","node_modules",".next",".pnpm","server",
+             "pages","app","assets","chunks","cache"}
+    rows=[]
+    def failed(error):raise release.ReleaseError("Unable to enumerate BOA path diagnostic.")
+    for base,dirs,files in os.walk(output,followlinks=False,onerror=failed):
+        for child in sorted(dirs+files):
+            path=Path(base)/child
+            relative="output/"+path.relative_to(output).as_posix()
+            try:prebuilt.safe_member(relative)
+            except release.ReleaseError:
+                parts=relative.split("/")
+                blocked=[{"index":i,"category":q.lower() if q.lower() in known else
+                    "dotenv-prefix" if q.lower().startswith(".env") else
+                    "invalid-component"}
+                    for i,q in enumerate(parts) if q in ("",".","..") or q.lower() in prebuilt.DENIED or q.lower().startswith(".env")]
+                mode=path.lstat().st_mode
+                rows.append({"digest":hashlib.sha256(os.fsencode(relative)).hexdigest(),
+                    "depth":len(parts),"length":len(relative),
+                    "kind":"directory" if stat.S_ISDIR(mode) else "symlink" if stat.S_ISLNK(mode) else "file" if stat.S_ISREG(mode) else "other",
+                    "knownContext":[[i,q.lower()] for i,q in enumerate(parts) if q.lower() in context],
+                    "blocked":blocked or [{"category":"invalid-path-shape"}]})
+    if rows:
+        print("BOA archive path diagnostic (fixed categories, no filenames or values):",
+              json.dumps({"count":len(rows),"sample":rows[:30]},sort_keys=True),flush=True)
+    else:print("All BOA physical paths pass exact archive path policy.",flush=True)
+
+def pack_with_diagnostic(builder,output,destination,evidence):
+    inspect_archive_paths(output)
+    builder.pack(output,destination,evidence)
+
 def run():
     env=dict(os.environ);expected=identity(env);key=env.get("PUBLIC_SUPABASE_KEY","")
     prebuilt.approved_key(key)
@@ -72,7 +111,7 @@ def run():
         prod=module_from_spec(prod_spec);sys.modules[prod_spec.name]=prod;prod_spec.loader.exec_module(prod)
         # This is the exact real production build entry point, not the deployment gate.
         try:
-            prod.build_inputs(env,expected["prHead"],lambda output:prod.prebuilt.pack(output,destination,evidence))
+            prod.build_inputs(env,expected["prHead"],lambda output:pack_with_diagnostic(prod.prebuilt,output,destination,evidence))
         except prod.release.ReleaseError as exc:
             raise release.ReleaseError(str(exc)) from None
     else:
@@ -81,7 +120,7 @@ def run():
         with tempfile.TemporaryDirectory(prefix="crescedia-proof-") as tmp:
             source=Path(tmp)/"source";source.mkdir()
             home=Path(tmp)/"home";home.mkdir()
-            prebuilt.probe(source,home,files,key,env["PATH"],[],lambda output:prebuilt.pack(output,destination,evidence))
+            prebuilt.probe(source,home,files,key,env["PATH"],[],lambda output:pack_with_diagnostic(prebuilt,output,destination,evidence))
     print("Proof-only synthetic Foundation/backend IDs; no remote schema or provider assertion.")
     print("REAL ISOLATED BOA PROOF PASS: "+expected["target"]+", host/network isolation, pinned tools, frozen lock, actual build and bounded archive.")
 
