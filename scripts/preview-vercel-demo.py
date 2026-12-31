@@ -362,8 +362,11 @@ def main(env=None, gate_check=gate, reuse=None):
     def fetch(path): return release.api_get(path, token, TEAM)
     verify_hobby(lambda path: release.api_get(path, token), env["CREDENTIAL_SOURCE"])
     before = binding(fetch)
-    gate_check(env, foundation.get)  # recheck stale branch/main immediately before mutation
     result = reuse(fetch, sha, env["PR_NUMBER"], before[0]) if reuse else None
+    # Reuse can paginate provider history for a while. Recheck the exact PR,
+    # current main, review/CI and backend gates *after* those reads, immediately
+    # before the create decision. A stale head must not be published.
+    gate_check(env, foundation.get)
     created = result is None
     if created:
         result = api_post(body, token)
@@ -412,6 +415,47 @@ def self_test():
     reject(lambda: read_archive(archive("safe"), {"safe":"b"*40}, []))
     reject(lambda: read_archive(archive("safe"), {"safe":digest,"extra":digest}, []))
     reject(lambda: payload({}, "private", sha, "1"))
+    # Exact orchestration regression: reuse may take many pages while main/PR
+    # changes. Final gate must run after reuse and before any create call.
+    from contextlib import ExitStack
+    from unittest.mock import patch
+    fixture_key="sb_publishable_fixture_only"
+    fixture_env={"PUBLIC_SUPABASE_KEY":fixture_key,"VERCEL_TOKEN":"synthetic",
+                 "GH_READ_TOKEN":"synthetic-gh","PR_NUMBER":"1","GITHUB_SHA":"b"*40,
+                 "CREDENTIAL_SOURCE":"environment"}
+    def orchestration(stale=False,reused=False):
+        events=[]
+        def gate_fixture(*_):
+            events.append("gate")
+            if stale and len([e for e in events if e=="gate"])>1:
+                raise release.ReleaseError("Fixture stale PR after reuse")
+            return sha
+        def reuse_fixture(*_):
+            events.append("reuse")
+            return {"id":"dpl_preview"} if reused else None
+        def create_fixture(*_):
+            events.append("create")
+            return {"id":"dpl_preview"}
+        with ExitStack() as stack:
+            for name,value in (
+                ("PUBLIC_KEY_DIGEST",hashlib.sha256(fixture_key.encode()).hexdigest()),
+                ("candidate_source",lambda *a:{}),("scan_candidate",lambda *a:None),
+                ("verify_hobby",lambda *a:None),("binding",lambda *a:("dpl_prod",{})),
+                ("api_post",create_fixture),("check_preview",lambda *a:"https://crescedia-demo-test.vercel.app"),
+                ("https_status",lambda *a:"fixture HTTPS")):
+                stack.enter_context(patch(__name__+"."+name,value))
+            stack.enter_context(patch.object(release,"check_public",lambda *a:None))
+            stack.enter_context(patch.object(release,"api_get",lambda *a:{"readyState":"READY","alias":[]}))
+            if stale:
+                reject(lambda: main(fixture_env,gate_fixture,reuse_fixture))
+            else:
+                assert main(fixture_env,gate_fixture,reuse_fixture)==("https://crescedia-demo-test.vercel.app","fixture HTTPS")
+        return events
+    assert orchestration(stale=True)==["gate","reuse","gate"]
+    assert orchestration(stale=True,reused=True)==["gate","reuse","gate"]
+    assert orchestration()==["gate","reuse","gate","create"]
+    assert orchestration(reused=True)==["gate","reuse","gate"]
+
     # Scanner command/environment is independently exercised against materialized
     # exact source bytes. A real pinned-binary positive/negative probe is also
     # run separately during implementation validation; CI self-tests stay offline.

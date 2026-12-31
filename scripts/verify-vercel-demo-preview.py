@@ -43,7 +43,7 @@ def verify(workflow):
            and source["type"] == "choice" and source["default"] == "environment"
            and source["options"] == ["environment", "repository-temporary"])
     expect(workflow["permissions"] == {"contents": "read", "actions": "read", "pull-requests": "read"})
-    expect(workflow["concurrency"] == {"group": "crescedia-vercel-demo", "cancel-in-progress": "false"})
+    expect(workflow["concurrency"] == {"group": "crescedia-vercel-demo", "cancel-in-progress": "false", "queue": "max"})
     jobs = workflow["jobs"]
     expect(set(jobs) == {"preview", "require-preview"})
     job = jobs["preview"]
@@ -86,6 +86,8 @@ def self_test(workflow):
     reject(lambda w: w["permissions"].update({"contents": "write"}))
     reject(lambda w: w["concurrency"].update({"group": "different"}))
     reject(lambda w: w["concurrency"].update({"cancel-in-progress": "true"}))
+    reject(lambda w: w["concurrency"].pop("queue"))
+    reject(lambda w: w["concurrency"].update({"queue": "single"}))
     reject(lambda w: w["on"]["workflow_dispatch"]["inputs"]["credential_source"].update({"default": "repository-temporary"}))
     reject(lambda w: w["jobs"]["preview"].update({"if": "true"}))
     reject(lambda w: w["jobs"]["preview"].pop("environment"))
