@@ -23,7 +23,7 @@ describe('B07 — rotina diária e semana local por criança',()=>{
   button('Semana atual').click();cy.contains('Rotina do irmão').should('exist');
   cy.checkA11y('main');cy.screenshot('b07-semana-320');
   cy.get('button[aria-label="Semana anterior"]').click();cy.contains('Nenhuma atividade nesta semana para '+childB+'.').should('exist');
-  cy.get('[data-testid="routine-week-range"]').invoke('text').as('weekBeforeEditor');
+  cy.get('[data-testid="routine-week-range"]').invoke('text').as('weekBeforeEditor',{type:'static'});
   cy.get('[data-testid="routine-week-new-task"]').should('have.attr','aria-label','Nova tarefa').should(control=>{
    const rect=control[0].getBoundingClientRect();expect(rect.width).to.be.at.least(48);expect(rect.height).to.be.at.least(48);
   }).click();cy.location('pathname').should('eq','/adulto/tarefas');
