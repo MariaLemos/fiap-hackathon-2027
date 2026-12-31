@@ -21,7 +21,7 @@ export function GuardianCompletionAction({task,familyId,childId,childName,weekSt
  const locked=useRef(false),mounted=useRef(false),openedAttempt=useRef<string|undefined>(undefined);
  const triggerRef=useRef<{focus?:()=>void}|null>(null),returnTriggerRef=useRef<{focus?:()=>void}|null>(null),confirmRef=useRef<{focus?:()=>void}|null>(null),feedbackRef=useRef<{focus?:()=>void}|null>(null);
  const pendingFocus=useRef<'confirm'|'trigger'|'return-trigger'|'feedback'|null>(null);
- const successOrigin=useRef<{origin:Element;scope:string;id:string;attemptId?:string;status:'completed'|'returned'}|null>(null);
+ const successOrigin=useRef<{origin:Element;scope:string;id:string;attemptId?:string;fromStatus:OccurrenceSummary['status'];status:'completed'|'returned'}|null>(null);
  useEffect(()=>{mounted.current=true;return()=>{mounted.current=false;};},[]);
  const applicable=(mode:Operation|undefined)=>mode===operation||mode==='return'&&canReturn;
  useEffect(()=>{if(confirm&&(!applicable(confirm)||openedAttempt.current!==task.attemptId)){setConfirm(undefined);setError(undefined);setFeedback('');}},[operation,canReturn,confirm,task.attemptId]);
@@ -35,14 +35,30 @@ export function GuardianCompletionAction({task,familyId,childId,childName,weekSt
   else if(target==='trigger'&&confirm===undefined)triggerRef.current?.focus?.();
   else if(target==='return-trigger'&&confirm===undefined)returnTriggerRef.current?.focus?.();
  },[allowed,taskCompletion,operation,canReturn,confirm,busy]);
+ // A proven mutation can finish before the query observer commits its new
+ // snapshot. Preserve its focus intent across that old-status render, but
+ // discard it on any scope/token mismatch or an actual focus move.
+ useEffect(()=>{
+  if(typeof document==='undefined'||!busy&&!successOrigin.current)return;
+  const abandon=(event:FocusEvent)=>{
+   const success=successOrigin.current;
+   if(success&&event.target!==success.origin&&event.target!==document.body)successOrigin.current=null;
+  };
+  document.addEventListener('focusin',abandon);
+  return()=>document.removeEventListener('focusin',abandon);
+ },[busy,task.status,task.attemptId,scopeKey]);
  useEffect(()=>{
   const success=successOrigin.current;
-  if(!success||busy)return;
-  successOrigin.current=null;
-  if(!allowed||scopeRef.current!==success.scope||task.id!==success.id||task.attemptId!==success.attemptId||
-   task.status!==success.status||typeof document==='undefined')return;
+  if(!success)return;
+  if(!allowed||scopeRef.current!==success.scope||task.id!==success.id||task.attemptId!==success.attemptId||typeof document==='undefined'){
+   successOrigin.current=null;return;
+  }
   const focused=document.activeElement;
-  if(focused===success.origin||focused===document.body)document.querySelector<HTMLElement>('[data-testid="routine-task-title-'+task.id+'"]')?.focus();
+  if(focused!==success.origin&&focused!==document.body){successOrigin.current=null;return;}
+  if(task.status!==success.status&&task.status!==success.fromStatus){successOrigin.current=null;return;}
+  if(busy||task.status!==success.status)return;
+  successOrigin.current=null;
+  document.querySelector<HTMLElement>('[data-testid="routine-task-title-'+task.id+'"]')?.focus();
  },[task.status,task.attemptId,task.id,allowed,busy,scopeKey]);
  const open=(mode:Operation)=>{openedAttempt.current=task.attemptId;pendingFocus.current=mode==='return'?'feedback':'confirm';setError(undefined);setFeedback('');setConfirm(mode);};
  const cancel=()=>{pendingFocus.current=confirm==='return'?'return-trigger':'trigger';setConfirm(undefined);setError(undefined);setFeedback('');};
@@ -57,7 +73,7 @@ export function GuardianCompletionAction({task,familyId,childId,childName,weekSt
     client.invalidateQueries({queryKey:['points-wallet',epoch]}),client.invalidateQueries({queryKey:['guided-task',epoch]}),
     client.invalidateQueries({queryKey:['task-groups-child',epoch]})]);
  const rememberSuccess=(origin:Element|null,result:{id:string;attemptId?:string;status:'completed'|'returned'})=>{
-  if(origin&&scopeKey&&typeof document!=='undefined'&&(document.activeElement===origin||document.activeElement===document.body))successOrigin.current={origin,scope:scopeKey,id:result.id,attemptId:result.attemptId,status:result.status};
+  if(origin&&scopeKey&&typeof document!=='undefined'&&(document.activeElement===origin||document.activeElement===document.body))successOrigin.current={origin,scope:scopeKey,id:result.id,attemptId:result.attemptId,fromStatus:task.status,status:result.status};
   pendingFocus.current=null;setConfirm(undefined);setFeedback('');setError(undefined);
  };
  // A lost response is not a successful write. Re-read exactly the displayed
