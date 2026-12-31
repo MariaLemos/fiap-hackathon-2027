@@ -47,14 +47,64 @@ describe('B04 — componentes de acesso familiar com fixtures explícitas', () =
   it('adulto escolhe filho certo, código e revogação não são simulados', () => {
     cy.viewport(1280, 900);
     const open = cy.stub().as('open');
-    mount(<UIProvider><main><FamilyOverviewView logo={logo} familyName="Família exemplo" guardianName="Responsável exemplo"
-      children={[{ id: 'a', displayName: 'Criança A' }, { id: 'b', displayName: 'Criança B' }]}
-      childName={{ value: '', onChange: noop }} onSubmit={noop} onOpenPairing={open} onSignOut={noop} /></main></UIProvider>);
-    cy.contains('button, [role="button"]', 'Acesso de Criança B').click();
-    cy.get('@open').should('have.been.calledWith', 'b');
-    cy.injectAxe();
+    function FamilyFixture({familyName='Família exemplo'}:{familyName?:string}){
+      const [expanded,setExpanded]=React.useState(false);
+      const [name,setName]=React.useState('');
+      return <UIProvider><main><FamilyOverviewView logo={logo} familyName={familyName} guardianName="Responsável exemplo"
+        children={[{id:'a',displayName:'Criança A'},{id:'b',displayName:'Criança B'},{id:'c',displayName:'Criança com nome mais comprido para validar a quebra de linha'}]}
+        childName={{value:name,onChange:setName}} onSubmit={noop} onOpenPairing={open} onSignOut={noop}
+        childFormOpen={expanded} onOpenChildForm={()=>setExpanded(true)} onCancelChildForm={()=>{setName('');setExpanded(false);}} onWeek={noop} onSettings={noop}/>
+      </main></UIProvider>;
+    }
+    mount(<FamilyFixture/>);
+    const geometry=(wide:boolean)=>{
+      cy.get('[data-testid="family-overview-columns"]').should(layout=>{
+        const doc=layout[0].ownerDocument;
+        const rect=(id:string)=>{const node=doc.querySelector('[data-testid="'+id+'"]');if(!node)throw Error('Missing '+id);return node.getBoundingClientRect();};
+        const list=rect('family-profiles-column'),create=rect('family-create-column'),title=rect('family-overview-title'),settings=rect('family-settings'),exit=rect('family-signout'),banner=rect('family-banner'),photo=rect('family-polaroid');
+        expect(banner.height).to.be.at.least(wide?158:170);
+        expect(photo.left).to.be.at.least(banner.left);expect(photo.right).to.be.at.most(banner.right);
+        if(wide){expect(photo.right).to.be.lessThan(title.left);expect(Math.abs(photo.top-title.top)).to.be.at.most(8);}
+        else expect(photo.top).to.be.greaterThan(settings.bottom);expect(photo.bottom).to.be.at.most(banner.bottom);
+        expect(banner.bottom).to.be.lessThan(list.top);const add=rect('family-add-child'),last=rect('family-profile-row-2');expect(add.top).to.be.greaterThan(last.bottom-1);expect(add.left).to.be.at.least(list.left);expect(add.right).to.be.at.most(list.right);
+        expect(title.right).to.be.at.most(settings.left);expect(exit.left).to.be.greaterThan(settings.right);
+        expect(Math.abs((title.top+title.bottom-settings.top-settings.bottom)/2)).to.be.at.most(wide?5:2);
+        for(const control of [settings,exit]){expect(control.width).to.be.at.least(48);expect(control.height).to.be.at.least(48);}
+        expect(exit.right).to.be.at.most(create.right+1);
+        if(wide){expect(Math.abs(list.top-create.top)).to.be.at.most(2);expect(create.left).to.be.greaterThan(list.right);expect(create.width).to.be.greaterThan(list.width);}
+        else expect(create.top).to.be.greaterThan(list.bottom);
+        for(let n=0;n<3;n++){
+          const row=rect('family-profile-row-'+n),identity=rect('family-profile-identity-'+n),button=rect('family-profile-access-'+n),avatar=rect('family-profile-avatar-'+n),name=rect('family-profile-name-'+n);
+          expect(name.left).to.be.greaterThan(avatar.right);expect(button.left).to.be.greaterThan(identity.right-1);
+          expect(Math.abs((identity.top+identity.bottom-button.top-button.bottom)/2)).to.be.at.most(2);
+          expect(button.height).to.be.at.least(48);expect(button.right).to.be.at.most(row.right);
+          if(n>0)expect(row.top).to.be.greaterThan(rect('family-profile-row-'+(n-1)).bottom);
+        }
+      });
+    };
+    geometry(true);
+    cy.get('[data-testid="family-overview-title"]').should('have.text','Família exemplo');
+    cy.get('button[aria-label="Acesso de Criança B"]').should('contain.text','Acesso').focus().should('be.focused');
+    cy.press(Cypress.Keyboard.Keys.ENTER);
+    cy.get('@open').should('have.been.calledOnceWith','b');
+    cy.get('[data-testid="family-add-child"]').should('have.attr','aria-expanded','false');
+    cy.get('input[aria-label="Nome da criança"]').should('not.exist');
+    cy.get('[data-testid="family-add-child"]').click().should('have.attr','aria-expanded','true');
+    cy.get('input[aria-label="Nome da criança"]').should('be.focused').type('Rascunho de teste');
+    cy.contains('button','Cancelar').click();
+    cy.get('input[aria-label="Nome da criança"]').should('not.exist');
+    cy.get('[data-testid="family-add-child"]').should('be.focused').should('have.attr','aria-expanded','false');
+    cy.get('[data-testid="family-add-child"]').click();
+    cy.get('input[aria-label="Nome da criança"]').should('have.value','');
+    cy.contains('button','Cancelar').click();
+    cy.injectAxe();cy.checkA11y('main');cy.screenshot('b04-fixture-familia');
+    cy.viewport(320,640);geometry(false);cy.get('body').then(body=>expect(body[0].scrollWidth).to.be.at.most(320));
+    cy.checkA11y('main');cy.screenshot('b04-fixture-familia-320');
+    mount(<FamilyFixture familyName="silva e sobrenome bastante comprido para testar a quebra"/>);
+    cy.get('[data-testid="family-overview-title"]').should('have.text','Família Silva e sobrenome bastante comprido para testar a quebra');
+    geometry(false);cy.get('body').then(body=>expect(body[0].scrollWidth).to.be.at.most(320));
     cy.checkA11y('main');
-    cy.screenshot('b04-fixture-familia');
+    cy.viewport(1280,900);
     const revoke = cy.stub().as('revoke');
     mount(<UIProvider><main><PairingAuthorizationView logo={logo} childName="Criança A"
       code={{ id: 'fake-code', code: 'EXEMPLO', expiresAtLabel: '20:00 (exemplo)' }}
@@ -79,7 +129,7 @@ describe('B04 — componentes de acesso familiar com fixtures explícitas', () =
     cy.screenshot('b04-fixture-parear');
     mount(<UIProvider><main><ChildSessionBlockedView logo={logo} reason="revoked" onPairAgain={noop} /></main></UIProvider>);
     cy.contains('O acesso deste aparelho terminou').should('be.visible');
-    cy.contains('Área dos responsáveis').should('not.exist');
+    cy.contains('Sou responsável').should('not.exist');
     cy.contains('Meu dia').should('not.exist');
   });
 });

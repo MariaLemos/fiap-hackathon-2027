@@ -26,7 +26,7 @@ jobs:
         env:
           REF_PROTECTED: ${{ github.ref_protected }}
           GH_READ_TOKEN: ${{ github.token }}
-          CREDENTIAL_SOURCE: ${{ vars.CRESCEDIA_PREVIEW_CREDENTIAL_SOURCE || 'environment' }}
+          CREDENTIAL_SOURCE: environment
         run: python3 scripts/auto-preview-vercel-demo.py prepare
   publish:
     needs: [prepare]
@@ -37,12 +37,13 @@ jobs:
     concurrency:
       group: crescedia-vercel-demo
       cancel-in-progress: false
+      queue: max
     permissions:
       contents: read
       actions: read
       pull-requests: read
     outputs:
-      url: ${{ steps.environment.outputs.url || steps.temporary.outputs.url }}
+      url: ${{ steps.environment.outputs.url }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
         with:
@@ -50,7 +51,6 @@ jobs:
           persist-credentials: false
       - name: Publish with designated team-read-capable environment credential
         id: environment
-        if: success() && (vars.CRESCEDIA_PREVIEW_CREDENTIAL_SOURCE == '' || vars.CRESCEDIA_PREVIEW_CREDENTIAL_SOURCE == 'environment')
         env:
           REF_PROTECTED: ${{ github.ref_protected }}
           GH_READ_TOKEN: ${{ github.token }}
@@ -60,29 +60,22 @@ jobs:
           CREDENTIAL_SOURCE: environment
           VERCEL_TOKEN: ${{ secrets.CRESCEDIA_VERCEL_TOKEN }}
         run: python3 scripts/auto-preview-vercel-demo.py publish
-      - name: Publish with explicitly selected temporary credential before cutoff
-        id: temporary
-        if: success() && vars.CRESCEDIA_PREVIEW_CREDENTIAL_SOURCE == 'repository-temporary'
-        env:
-          REF_PROTECTED: ${{ github.ref_protected }}
-          GH_READ_TOKEN: ${{ github.token }}
-          PR_NUMBER: ${{ needs.prepare.outputs.pr }}
-          EXPECTED_SHA: ${{ needs.prepare.outputs.sha }}
-          PUBLIC_SUPABASE_KEY: ${{ vars.CRESCEDIA_PREVIEW_PUBLIC_SUPABASE_KEY }}
-          CREDENTIAL_SOURCE: repository-temporary
-          VERCEL_TOKEN: ${{ secrets.VERCEL_TOKEN }}
-        run: python3 scripts/auto-preview-vercel-demo.py publish
       - name: Require one successful publication with verified URL
         env:
-          URL: ${{ steps.environment.outputs.url || steps.temporary.outputs.url }}
+          URL: ${{ steps.environment.outputs.url }}
         run: test -n "$URL"
   report:
     needs: [prepare, publish]
     if: ${{ always() && github.ref == 'refs/heads/main' && github.ref_protected && needs.prepare.outputs.pr != '' && needs.prepare.outputs.sha != '' }}
     runs-on: ubuntu-latest
     timeout-minutes: 5
+    concurrency:
+      group: crescedia-preview-report-${{ needs.prepare.outputs.pr }}
+      cancel-in-progress: false
+      queue: max
     permissions:
       contents: read
+      actions: read
       pull-requests: write
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1

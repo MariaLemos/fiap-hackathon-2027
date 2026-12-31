@@ -11,7 +11,7 @@ from pathlib import Path
 SCREENSHOTS = {
     "maestro": {"b04-inicio", "b04-familia-android", "b04-crianca-android", "b04-revogado-android",
                 "b05-aceito", "b06-tarefa-android", "b06-arquivado-android", "b07-meu-dia-android", "b07-semana-android", "b08-guiada-android", "b08-foco-android"},
-    "cypress": {"b03-entrada-crianca-320", "b04-familia-1280", "b04-crianca-320",
+    "cypress": {"b03-home-320", "b03-home-1280", "b03-entrada-crianca-320", "b04-familia-1280", "b04-familia-320", "b04-crianca-320",
                 "b04-revogado-320", "b06-lista-1280", "b07-semana-1280", "b07-semana-320",
                 "b07-meu-dia-320", "b07-meu-dia-1280", "b08-guiada-320", "b08-guiada-1280", "b08-foco-320", "b08-foco-1280"},
 }
@@ -21,6 +21,7 @@ IDS = {"guardian-email", "guardian-password", "child-code", "invite-email", "acc
        "accept-password", "accept-name", "accept-code", "invite-accept-submit", "task-title",
        "task-durationMinutes", "task-points", "task-scheduledTime", "task-steps-0-instruction",
        "task-steps-0-durationMinutes", "task-save-edit-shortcut",
+       "family-profile-access-0", "family-profile-access-1", "family-settings", "family-signout",
        "routine-open-featured", "guided-start", "guided-timer-start", "guided-timer-pause",
        "guided-timer-resume", "guided-focus-enter", "guided-focus-exit", "guided-step-done", "guided-clock-value"}
 COMMANDS = {"defineVariablesCommand", "applyConfigurationCommand", "launchAppCommand",
@@ -41,7 +42,7 @@ REASONS = {"adb-device-offline": r"device offline",
 # dynamic label containing email, UUID, code or token becomes withheld.
 LABELS = {"Hackathon 2027", "Aguardando interação.", "Testar interação",
           "Interação confirmada.", "Pequenos passos, grandes conquistas",
-          "Área dos responsáveis", "Área das crianças", "Bem-vindo de volta",
+          "Sou responsável", "Sou criança", "Bem-vindo de volta", "Acesso",
           "Entrar", "Vamos começar?", "Entrar no meu perfil", "Meu dia",
           "Agenda escolar", "Voltar à área principal", "Voltar ao início",
           "Configurações", "Gerenciar responsáveis", "Enviar convite",
@@ -69,7 +70,7 @@ CLASSES = {"android.view.View", "android.view.ViewGroup", "android.widget.TextVi
            "android.widget.RadioButton", "android.widget.ProgressBar",
            "androidx.recyclerview.widget.RecyclerView", "android.webkit.WebView",
            "TextView", "EditText", "View", "ViewGroup", "Button", "ScrollView"}
-BUTTON_IDS = {"invite-accept-submit", "task-save-edit-shortcut", "routine-open-featured", "guided-start", "guided-timer-start",
+BUTTON_IDS = {"family-profile-access-0", "family-profile-access-1", "family-settings", "family-signout", "invite-accept-submit", "task-save-edit-shortcut", "routine-open-featured", "guided-start", "guided-timer-start",
               "guided-timer-pause", "guided-timer-resume", "guided-focus-enter", "guided-focus-exit", "guided-step-done"}
 DYNAMIC_LABELS = {"Família Android": "[família fixture]",
                   "Tarefas de Família Android": "Tarefas de [família fixture]",

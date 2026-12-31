@@ -11,8 +11,8 @@ export type FieldControl = {
   error?: string;
 };
 type FieldKind = 'text' | 'email' | 'password' | 'new-password' | 'code' | 'numeric';
-export function AccessField({ label, hint, field, kind = 'text', disabled = false, onSubmit, testID, required = false }: {
-  label: string; hint?: string; field: FieldControl; kind?: FieldKind; disabled?: boolean; onSubmit?: () => void; testID?: string; required?: boolean;
+export function AccessField({ label, hint, field, kind = 'text', disabled = false, onSubmit, testID, required = false, autoFocus = false }: {
+  label: string; hint?: string; field: FieldControl; kind?: FieldKind; disabled?: boolean; onSubmit?: () => void; testID?: string; required?: boolean; autoFocus?: boolean;
 }) {
   const id = useId();
   const labelId = id + '-label';
@@ -25,7 +25,7 @@ export function AccessField({ label, hint, field, kind = 'text', disabled = fals
     <Text id={labelId} fontFamily="brand" fontSize={16} lineHeight={1.5} fontWeight="700" color={brand.ink}>{label}</Text>
     {hint && <Text id={hintId} fontFamily="brand" fontSize={14} lineHeight={1.5} color={brand.muted}>{hint}</Text>}
     <Input
-      testID={testID} ref={field.inputRef} value={field.value} onChangeText={field.onChange} onBlur={field.onBlur}
+      testID={testID} ref={field.inputRef} autoFocus={autoFocus} value={field.value} onChangeText={field.onChange} onBlur={field.onBlur}
       type={password ? 'password' : kind === 'email' ? 'email' : 'text'}
       onSubmitEditing={onSubmit && !disabled ? onSubmit : undefined} enterKeyHint={onSubmit ? 'done' : undefined}
       disabled={disabled} secureTextEntry={password} autoComplete={autocomplete}
@@ -49,11 +49,11 @@ export function AccessField({ label, hint, field, kind = 'text', disabled = fals
 }
 
 /** Pending actions remain visible and cannot be submitted twice. */
-export function AccessAction({ children, onPress, disabled = false, secondary = false, testID, selected, focusRef }: PropsWithChildren<{
-  onPress: () => void; disabled?: boolean; secondary?: boolean; testID?: string; selected?: boolean; focusRef?: (instance: unknown) => void;
+export function AccessAction({ children, onPress, disabled = false, secondary = false, testID, selected, focusRef, expanded }: PropsWithChildren<{
+  onPress: () => void; disabled?: boolean; secondary?: boolean; testID?: string; selected?: boolean; focusRef?: (instance: unknown) => void; expanded?: boolean;
 }>) {
   return <Button testID={testID} ref={focusRef} onPress={onPress} disabled={disabled}
-    {...(selected === undefined ? {} : isWeb ? {'aria-pressed': selected} : {accessibilityState:{selected,disabled}})}
+    {...(isWeb ? {...(selected===undefined?{}:{'aria-pressed':selected}),...(expanded===undefined?{}:{'aria-expanded':expanded})} : (selected===undefined&&expanded===undefined?{}:{accessibilityState:{...(selected===undefined?{}:{selected}),...(expanded===undefined?{}:{expanded}),disabled}}))}
     {...(isWeb ? { render: <button type="button" />, onKeyDown: (event: KeyboardEvent<HTMLElement>) => {
       // Explicit Enter activation also supports keyboard-only access in embedded views.
       // Prevent the browser's default click so the action cannot be submitted twice.
@@ -69,14 +69,14 @@ export function AccessAction({ children, onPress, disabled = false, secondary = 
 }
 
 export function AccessNotice({ kind, children }: PropsWithChildren<{ kind: 'error' | 'info' | 'success' }>) {
-  const background = kind === 'error' ? brand.errorSurface : kind === 'success' ? brand.mint : brand.lavender;
+  const background = kind === 'error' ? brand.errorSurface : kind === 'success' ? '#E8F6F0' : brand.lavender;
   return <YStack role={kind === 'error' ? 'alert' : 'status'} accessibilityLiveRegion="polite"
     backgroundColor={background} borderRadius={16} padding={14} gap={8}>
     <Text fontFamily="brand" fontSize={16} lineHeight={1.5} color={brand.ink}>{children}</Text>
   </YStack>;
 }
-export function AccessPanel({ children }: PropsWithChildren) {
-  return <YStack width="100%" maxWidth={560} alignSelf="center" gap={16}>
+export function AccessPanel({ children, wide=false }: PropsWithChildren<{wide?:boolean}>) {
+  return <YStack width="100%" maxWidth={wide?900:560} alignSelf="center" gap={16} minWidth={0}>
     {children}
   </YStack>;
 }

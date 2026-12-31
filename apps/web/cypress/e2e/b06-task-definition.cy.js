@@ -5,7 +5,7 @@ describe('B06 — definição real, atribuição múltipla e recorrência',()=>{
  it('cria, edita, filtra e arquiva tarefa com backend local',()=>{
   cy.task('b04Fixture',{action:'prepare',email,password,familyName:'Família B06',guardianName:'Responsável B06',children:['Criança B06 A','Criança B06 B']},{log:false,timeout:60000});
   cy.viewport(1280,900);cy.visit('/entrar');input('E-mail').type(email);input('Senha').type(password,{log:false});button('Entrar').click();
-  cy.location('pathname',{timeout:20000}).should('eq','/adulto/familia');button('Configurações').click();
+  cy.location('pathname',{timeout:20000}).should('eq','/adulto/familia');cy.get('[data-testid="family-settings"]').click();
   cy.get('a[aria-label="Gerenciar tarefas"]').click();cy.location('pathname').should('eq','/adulto/tarefas');
   button('Nova tarefa').click();cy.viewport(320,640);button('Salvar tarefa').click();cy.contains('Informe o título.').should('be.visible');
   input('Título').should('have.attr','aria-invalid','true').should('be.focused');

@@ -14,8 +14,8 @@ CHECKOUT={"uses":"actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1",
 READ={"contents":"read","actions":"read","pull-requests":"read"}
 GH={"REF_PROTECTED":"${{ github.ref_protected }}","GH_READ_TOKEN":"${{ github.token }}"}
 PR={"PR_NUMBER":"${{ needs.prepare.outputs.pr }}","EXPECTED_SHA":"${{ needs.prepare.outputs.sha }}"}
-SOURCE="${{ vars.CRESCEDIA_PREVIEW_CREDENTIAL_SOURCE || 'environment' }}"
-URL="${{ steps.environment.outputs.url || steps.temporary.outputs.url }}"
+SOURCE="environment"
+URL="${{ steps.environment.outputs.url }}"
 
 def expect(ok):
     if not ok:raise ValueError("Unsafe automatic PR Preview workflow contract")
@@ -41,21 +41,20 @@ def verify(w):
     expect(set(p)=={"needs","if","runs-on","environment","timeout-minutes","concurrency","permissions","outputs","steps"}
            and p["needs"]==["prepare"] and p["if"]=="${{ "+MAIN+" && needs.prepare.result == 'success' }}"
            and p["runs-on"]=="ubuntu-latest" and p["environment"]=="crescedia-vercel-preflight"
-           and p["timeout-minutes"]=="25" and p["concurrency"]=={"group":"crescedia-vercel-demo","cancel-in-progress":"false"}
-           and p["permissions"]==READ and p["outputs"]=={"url":URL} and len(p["steps"])==4 and p["steps"][0]==CHECKOUT)
-    for i,ident,condition,source,secret in (
-        (1,"environment","success() && (vars.CRESCEDIA_PREVIEW_CREDENTIAL_SOURCE == '' || vars.CRESCEDIA_PREVIEW_CREDENTIAL_SOURCE == 'environment')","environment","CRESCEDIA_VERCEL_TOKEN"),
-        (2,"temporary","success() && vars.CRESCEDIA_PREVIEW_CREDENTIAL_SOURCE == 'repository-temporary'","repository-temporary","VERCEL_TOKEN")):
-        step(p["steps"][i],"publish",{**GH,**PR,"PUBLIC_SUPABASE_KEY":"${{ vars.CRESCEDIA_PREVIEW_PUBLIC_SUPABASE_KEY }}",
-             "CREDENTIAL_SOURCE":source,"VERCEL_TOKEN":"${{ secrets."+secret+" }}"},condition,ident)
-        expect(str(w).count("${{ secrets."+secret+" }}")==1)
-    barrier=p["steps"][3]
+           and p["timeout-minutes"]=="25" and p["concurrency"]=={"group":"crescedia-vercel-demo","cancel-in-progress":"false","queue":"max"}
+           and p["permissions"]==READ and p["outputs"]=={"url":URL} and len(p["steps"])==3 and p["steps"][0]==CHECKOUT)
+    step(p["steps"][1],"publish",{**GH,**PR,"PUBLIC_SUPABASE_KEY":"${{ vars.CRESCEDIA_PREVIEW_PUBLIC_SUPABASE_KEY }}",
+         "CREDENTIAL_SOURCE":"environment","VERCEL_TOKEN":"${{ secrets.CRESCEDIA_VERCEL_TOKEN }}"},ident="environment")
+    expect(str(w).count("${{ secrets.CRESCEDIA_VERCEL_TOKEN }}")==1
+           and "secrets.VERCEL_TOKEN" not in str(w) and "vars.CRESCEDIA_PREVIEW_CREDENTIAL_SOURCE" not in str(w))
+    barrier=p["steps"][2]
     expect(set(barrier)=={"name","env","run"} and barrier["env"]=={"URL":URL} and barrier["run"].strip()=='test -n "$URL"')
     p=jobs["report"]
-    expect(set(p)=={"needs","if","runs-on","timeout-minutes","permissions","steps"}
+    expect(set(p)=={"needs","if","runs-on","timeout-minutes","concurrency","permissions","steps"}
            and p["needs"]==["prepare","publish"] and p["if"]=="${{ always() && "+MAIN+" && needs.prepare.outputs.pr != '' && needs.prepare.outputs.sha != '' }}"
            and p["runs-on"]=="ubuntu-latest" and p["timeout-minutes"]=="5"
-           and p["permissions"]=={"contents":"read","pull-requests":"write"} and len(p["steps"])==2 and p["steps"][0]==CHECKOUT)
+           and p["concurrency"]=={"group":"crescedia-preview-report-${{ needs.prepare.outputs.pr }}","cancel-in-progress":"false","queue":"max"}
+           and p["permissions"]=={"contents":"read","actions":"read","pull-requests":"write"} and len(p["steps"])==2 and p["steps"][0]==CHECKOUT)
     step(p["steps"][1],"report",{**GH,**PR,"PUBLISH_RESULT":"${{ needs.publish.result }}","PREVIEW_URL":"${{ needs.publish.outputs.url }}"})
 
 def self_test(w):
@@ -74,12 +73,20 @@ def self_test(w):
     reject(lambda c:c["jobs"]["publish"].update({"if":"true"}))
     reject(lambda c:c["jobs"]["publish"]["concurrency"].update({"group":"different"}))
     reject(lambda c:c["jobs"]["publish"]["steps"][1].update({"run":"vercel deploy --prod"}))
-    reject(lambda c:c["jobs"]["publish"]["steps"][2]["env"].update({"CREDENTIAL_SOURCE":"environment"}))
-    reject(lambda c:c["jobs"]["publish"]["steps"][3].update({"if":"false"}))
+    reject(lambda c:c["jobs"]["publish"]["steps"][1]["env"].update({"CREDENTIAL_SOURCE":"repository-temporary"}))
+    reject(lambda c:c["jobs"]["publish"]["steps"][2].update({"if":"false"}))
     reject(lambda c:c["jobs"]["report"]["steps"][1]["env"].update({"VERCEL_TOKEN":"${{ secrets.VERCEL_TOKEN }}"}))
     reject(lambda c:c["jobs"]["report"]["permissions"].update({"contents":"write"}))
     reject(lambda c:c["jobs"].pop("report"))
-    print("Automatic PR Preview workflow static contract and 14 negative tests passed.")
+    reject(lambda c:c["jobs"]["publish"]["concurrency"].pop("queue"))
+    reject(lambda c:c["jobs"]["report"].pop("concurrency"))
+    reject(lambda c:c["jobs"]["report"]["concurrency"].update({"group":"unrelated"}))
+    reject(lambda c:c["jobs"]["report"]["concurrency"].update({"queue":"single"}))
+    reject(lambda c:c["jobs"]["report"]["permissions"].pop("actions"))
+    reject(lambda c:c["jobs"]["publish"]["steps"][1]["env"].update({"VERCEL_TOKEN":"${{ secrets.VERCEL_TOKEN }}"}))
+    reject(lambda c:c["jobs"]["prepare"]["steps"][1]["env"].update({"CREDENTIAL_SOURCE":"${{ vars.CRESCEDIA_PREVIEW_CREDENTIAL_SOURCE }}"}))
+    reject(lambda c:c["jobs"]["publish"]["steps"][1]["env"].update({"PUBLIC_SUPABASE_KEY":"${{ secrets.SUPABASE_ACCESS_TOKEN }}"}))
+    print("Automatic PR Preview workflow static contract and 22 negative tests passed.")
 
 if __name__=="__main__":
     p=argparse.ArgumentParser();p.add_argument("--self-test",action="store_true");a=p.parse_args()

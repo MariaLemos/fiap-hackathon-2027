@@ -1,1 +1,16 @@
-<!doctype html><html lang="pt-BR"><head><meta charset="utf-8"><title>Teste de componentes</title></head><body><div data-cy-root></div></body></html>
+<!doctype html>
+<html lang="pt-BR">
+<head>
+  <meta charset="utf-8">
+  <title>Teste de componentes</title>
+  <style>
+    /* Keep the component root geometry in sync with app/global.css. In
+       production all route frames fill a flex main; the BrandCanvas and
+       ScrollView require the same containing block in isolated tests. */
+    html, body { margin: 0; min-height: 100%; font-family: Manrope, sans-serif; }
+    main { display: flex; min-height: 100dvh; }
+    * { box-sizing: border-box; }
+  </style>
+</head>
+<body><div data-cy-root></div></body>
+</html>

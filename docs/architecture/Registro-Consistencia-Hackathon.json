@@ -1,8 +1,8 @@
 {
   "schema": 1,
-  "review_date": "2026-12-29",
+  "review_date": "2026-12-30",
   "review_status": "revisado_documentalmente",
-  "approval_scope": "ADR-020 GitHub Actions e entrega automatizada após autorização explícita de release aprovada por Maria; preservar decisões anteriores e preservar o gate de release. Restrição adicional confirmada por Maria: nenhum serviço/assinatura/plano pago; no máximo um domínio opcional mediante aprovação de nome e preço, nenhuma aquisição autorizada. ADR-021 segue proposta. Subdecisão de e-mail da ADR-021 aprovada por Maria: Brevo Free, SMTP no Supabase Auth e API REST HTTPS via Edge Functions para e-mails próprios. Subdecisão Mobile aprovada por Maria: execução/validação em emulador e aparelho físico, Maestro/GitHub Actions, código público e vídeo; sem distribuição pública, lojas ou cadastro de distribuição; APK de distribuição e EAS Build opcionais. Vercel Hobby acadêmico não comercial (CLI externa, HTTPS, sem auto-deploy) e Supabase local dev/CI isolado + um único projeto remoto Free exclusivo de demo se houver vaga: decisões já tomadas, reafirmadas por Maria em 27/12/2026 às 14h39 BRT, sem alterar outros projetos, plano pago/trial/cartão/domínio pago obrigatório; elegibilidade, provisionamento e gates pendentes. Apenas agendamento permanece proposta. Nenhuma ADR integral adicional. TIMER-01 aprovado por Maria em 29/12/2026 às 12h00 BRT: somente §2 do documento Pendencias-Tecnicas-Hackathon-Propostas.md, sem aprovação de outras propostas nem confirmação de implementação ou teste B08/B16.",
+  "approval_scope": "ADR-020 GitHub Actions e entrega automatizada após autorização explícita de release aprovada por Maria; preservar decisões anteriores e preservar o gate de release. Restrição adicional confirmada por Maria: nenhum serviço/assinatura/plano pago; no máximo um domínio opcional mediante aprovação de nome e preço, nenhuma aquisição autorizada. ADR-021 segue proposta. Subdecisão de e-mail da ADR-021 aprovada por Maria: Brevo Free, SMTP no Supabase Auth e API REST HTTPS via Edge Functions para e-mails próprios. Subdecisão Mobile aprovada por Maria: execução/validação em emulador e aparelho físico, Maestro/GitHub Actions, código público e vídeo; sem distribuição pública, lojas ou cadastro de distribuição; APK de distribuição e EAS Build opcionais. Vercel Hobby acadêmico não comercial (CLI externa, HTTPS, sem auto-deploy) e Supabase local dev/CI isolado + um único projeto remoto Free exclusivo de demo se houver vaga: decisões já tomadas, reafirmadas por Maria em 27/12/2026 às 14h39 BRT, sem alterar outros projetos, plano pago/trial/cartão/domínio pago obrigatório; elegibilidade, provisionamento e gates pendentes. Apenas agendamento permanece proposta. Nenhuma ADR integral adicional. TIMER-01 aprovado por Maria em 29/12/2026 às 12h00 BRT: somente §2 do documento Pendencias-Tecnicas-Hackathon-Propostas.md, sem aprovação de outras propostas nem confirmação de implementação ou teste B08/B16. PREVIEW-01 aprovado por Maria em 30/12/2026 às 23h15 BRT: Preview Web automático para PR confiável do próprio repositório, URL distinta no Vercel Hobby e backend Supabase de demo compartilhado somente para validação sintética com Auth/RLS; sem promoção de entrega, migrations automáticas, forks, outros projetos ou gasto. Credencial automática do ambiente protegido requer escopo autorizado e leitura viva Hobby; autorização temporária manual anterior não se amplia ao fluxo automático. Aceite live pendente.",
   "adr": [
     {
       "id": "ADR-001",
@@ -884,7 +884,7 @@
     {
       "id": "ADR-021",
       "title": "Ambientes, deploy e agendamento",
-      "status": "proposta com aprovação parcial de e-mail, Mobile, Web e ambientes; mecanismo/parâmetros de agendamento pendentes",
+      "status": "proposta com aprovação parcial de e-mail, Mobile, Web, ambientes e exceção Preview-01; mecanismo/parâmetros de agendamento pendentes",
       "approved_parts": [
         {
           "id": "EMAIL-01",
@@ -909,6 +909,12 @@
           "date": "2026-12-27",
           "decision": "Supabase local dev/CI isolado e um único projeto remoto Free exclusivo de demo, se houver vaga gratuita; decisão já tomada, reafirmada por Maria às 14h39 BRT.",
           "implementation": "confirmar elegibilidade/vaga; não alterar outros projetos, não provisionar staging adicional, sem cobrança, segredos e dados reais fora dos bundles/repo; gates e autorização antes de release"
+        },
+        {
+          "id": "PREVIEW-01",
+          "date": "2026-12-30",
+          "decision": "Maria, 23h15 BRT: Preview Web automático por PR confiável do próprio repositório, URL HTTPS distinta no Vercel Hobby já existente, backend Supabase de demo único compartilhado para contas/dados sintéticos autorizados sob Auth/RLS; URLs distintas não isolam bancos. Gates main protegida, SHA revisado, Foundation verde, lineage de migrations compatível/readiness remota; não promover entrega, aplicar migrations/seed/reset/Edge/config/Cron automaticamente, criar projetos, incluir forks, expor credenciais administrativas ou gastar.",
+          "implementation": "Validar build HTTPS/permissões/aliases e Auth/RLS live antes de aceite. Credencial automática padrão de ambiente protegido, team-read Hobby e ativação de escopo autorizada. Token repo-level temporário anteriormente autorizado apenas para workflows manuais protegidos até 05/01/2027 00h BRT (03h UTC), sem ampliação automática; autorização explícita específica necessária para uso automático."
         }
       ]
     }
@@ -935,7 +941,7 @@
     "ADR-019-Estrategia-Testes-Hackathon.md": "ddac3929f7b86ad1b6798a8c20cde005af463b75a40d3c6473dc0753efb70025",
     "Modelo-Relacional-Hackathon.md": "625666b3c29994283d1d362436d2f5a5952a3b70bbd5023d1a83d5a9667813c3",
     "Diretriz-Avaliacao-Decisoes-Tecnicas.md": "e84445b97e3786a301b94269ac8b2851d1fe2d9cc3b101acb9f63fd9010d13c5",
-    "Indice-Decisoes-e-Rastreabilidade-Hackathon.md": "39230e2cb3c1419ca92574ad97a182e78dace1b0b2ca70736eceb2eacf20729f",
+    "Indice-Decisoes-e-Rastreabilidade-Hackathon.md": "3df32b4f66d0a03ffa710d7c3cd9e65867f11826f0fa6c27d625e9aa5cf26986",
     "verificar_documentacao_hackathon.py": "2bb0e0f2d332c8151f60add0f485a0512ce88f130e7b4b0b64a854fda144bde6",
     "ADR-020-CI-CD-Hackathon.md": "07b5ac21828f89e161389df7c60ea21a9eb851ee3e1770ef93c8045b8f858ac7"
   }

@@ -1,4 +1,4 @@
-import type { FamilyAccessPort, Result } from './family-access';
+import { isChildAvatarKey, type FamilyAccessPort, type Result } from './family-access';
 
 const invalid = <T>(): Result<T> => ({ ok: false, error: 'validation_error' });
 const nonempty = (value: string, max: number): boolean => typeof value === 'string' && value.trim().length >= 1 && value.trim().length <= max;
@@ -18,7 +18,9 @@ export function createFamilyAccessUseCases(port: FamilyAccessPort): FamilyAccess
     createFamily(input) { return nonempty(input.name,100) && nonempty(input.guardianName,100) && nonempty(input.timezone,64)
       ? port.createFamily({ name: input.name.trim(), guardianName: input.guardianName.trim(), timezone: input.timezone }) : Promise.resolve(invalid()); },
     createChild(input) { return uuid(input.familyId) && nonempty(input.displayName,100)
-      ? port.createChild({ familyId: input.familyId, displayName: input.displayName.trim() }) : Promise.resolve(invalid()); },
+      && (input.avatarKey == null || isChildAvatarKey(input.avatarKey))
+      ? port.createChild({ familyId: input.familyId, displayName: input.displayName.trim(),
+          ...(input.avatarKey === undefined ? {} : { avatarKey: input.avatarKey }) }) : Promise.resolve(invalid()); },
     generatePairingCode(input) { return uuid(input.childId) ? port.generatePairingCode(input) : Promise.resolve(invalid()); },
     // Invalid code attempts must be counted by the server; UI may show errors, but do not bypass limiter.
     pairChildDevice: input => port.pairChildDevice(input),
