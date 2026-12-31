@@ -6,17 +6,40 @@ describe('B06 — definição real, atribuição múltipla e recorrência',()=>{
  const input=label=>cy.get('input[aria-label="'+label+'"]');
  it('cria, edita, filtra e arquiva tarefa com backend local',()=>{
   cy.task('b04Fixture',{action:'prepare',email,password,familyName:'Família B06',guardianName:'Responsável B06',children:['Lia','Noah']},{log:false,timeout:60000});
-  const assertLoginWidth=()=>{
+  const assertLoginGeometry=(wide,comfortable)=>{
    cy.document().should(doc=>{
-    const width=doc.documentElement.clientWidth;
-    expect(doc.documentElement.scrollWidth,'document horizontal overflow').to.be.at.most(width+1);
-    expect(doc.body.scrollWidth,'body horizontal overflow').to.be.at.most(width+1);
-    for(const field of doc.querySelectorAll('input[aria-label="E-mail"],input[aria-label="Senha"]')){const rect=field.getBoundingClientRect();expect(rect.left).to.be.at.least(0);expect(rect.right).to.be.at.most(width+1);}
+    const html=doc.documentElement,width=html.clientWidth,height=html.clientHeight;
+    const fields=Array.from(doc.querySelectorAll('input[aria-label="E-mail"],input[aria-label="Senha"]'));
+    const links=['Criar uma conta','Recebi um convite','Voltar ao início'].map(label=>Array.from(doc.querySelectorAll('button')).find(el=>el.textContent.trim()===label));
+    expect(fields).to.have.length(2);links.forEach(link=>expect(link).to.exist);
+    const ancestors=new Set([html,doc.body]);
+    for(const el of [...fields,...links]){
+     const rect=el.getBoundingClientRect();expect(rect.left).to.be.at.least(0);expect(rect.right).to.be.at.most(width+1);expect(rect.height).to.be.at.least(48);
+     for(let ancestor=el.parentElement;ancestor;ancestor=ancestor.parentElement)ancestors.add(ancestor);
+    }
+    const horizontal=Array.from(ancestors).filter(el=>el===html||el===doc.body||['auto','scroll'].includes(doc.defaultView.getComputedStyle(el).overflowX));
+    const vertical=Array.from(ancestors).filter(el=>el===html||el===doc.body||['auto','scroll'].includes(doc.defaultView.getComputedStyle(el).overflowY));
+    horizontal.forEach(el=>expect(el.scrollWidth,'horizontal overflow').to.be.at.most(el.clientWidth+1));
+    const [create,invite,back]=links.map(el=>el.getBoundingClientRect());
+    if(wide){
+     expect(Math.abs(create.top-invite.top)).to.be.at.most(2);expect(invite.left).to.be.greaterThan(create.right);
+     expect(back.top).to.be.at.least(Math.max(create.bottom,invite.bottom));expect(Math.abs((back.left+back.right-create.left-invite.right)/2)).to.be.at.most(2);
+    }else{expect(invite.top).to.be.at.least(create.bottom);expect(back.top).to.be.at.least(invite.bottom);}
+    if(comfortable){
+     vertical.forEach(el=>expect(el.scrollHeight,'vertical overflow').to.be.at.most(el.clientHeight+1));
+     expect(back.bottom).to.be.at.most(height+1);
+    }else if(wide){expect(vertical.some(el=>el.scrollHeight>el.clientHeight+1),'short desktop remains scrollable').to.equal(true);}
    });
   };
+  const revealLastLoginLink=()=>{
+   cy.contains('button',/^Voltar ao início$/).then(link=>link[0].scrollIntoView({block:'end',behavior:'instant'}));
+   cy.contains('button',/^Voltar ao início$/).should(link=>{const rect=link[0].getBoundingClientRect();expect(rect.top).to.be.at.least(0);expect(rect.bottom).to.be.at.most(link[0].ownerDocument.documentElement.clientHeight+1);});
+  };
   cy.viewport(320,640);cy.visit('/entrar');input('E-mail').should('be.visible').should('have.value','');input('Senha').should('have.value','');
-  cy.document().then(doc=>doc.fonts.ready);assertLoginWidth();cy.screenshot('b03-login-320',{capture:'viewport'});
-  cy.viewport(1280,720);assertLoginWidth();cy.screenshot('b03-login-1280',{capture:'viewport'});
+  cy.document().then(doc=>doc.fonts.ready);assertLoginGeometry(false,false);cy.screenshot('b03-login-320',{capture:'viewport'});revealLastLoginLink();
+  cy.viewport(1280,720);input('E-mail').then(field=>field[0].scrollIntoView({block:'center',behavior:'instant'}));assertLoginGeometry(true,true);cy.screenshot('b03-login-1280',{capture:'viewport'});
+  cy.viewport(1280,400);assertLoginGeometry(true,false);revealLastLoginLink();
+  cy.viewport(1280,720);
   input('E-mail').type(email);input('Senha').type(password,{log:false});button('Entrar').click();
   cy.location('pathname',{timeout:20000}).should('eq','/adulto/familia');
   cy.contains('a,button','Painel semanal').click();cy.location('pathname').should('eq','/adulto/semana');
