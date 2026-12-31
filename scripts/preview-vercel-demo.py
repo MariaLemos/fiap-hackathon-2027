@@ -64,6 +64,15 @@ def gate(env, fetch, now=None):
             and base["repo"]["full_name"] == REPO and base["ref"] == "main"
             and name != "main" and re.fullmatch(r"[A-Za-z0-9._/-]{1,160}", name),
             "PR must be open, reviewed exact SHA, same repository, and target main.")
+    # Foundation pull_request builds GitHub's synthetic merge result, not
+    # necessarily the source head that is uploaded. Require current protected
+    # main to be an ancestor, and reject CI runs against an older main.
+    # https://docs.github.com/en/rest/commits/commits#compare-two-commits
+    comparison = fetch("/compare/" + main + "..." + sha + "?per_page=1")
+    require(comparison.get("status") == "ahead" and comparison.get("behind_by") == 0
+            and comparison.get("merge_base_commit", {}).get("sha") == main
+            and comparison.get("base_commit", {}).get("sha") == main,
+            "Candidate does not contain current protected main; rebase and rerun CI.")
     # A submitted exact-head Copilot review is stronger than a request alone.
     # Do not interpret comment bodies; an authorized maintainer separately reviews.
     reviews = fetch("/pulls/" + pr_id + "/reviews?per_page=100")
@@ -75,7 +84,8 @@ def gate(env, fetch, now=None):
     runs = fetch("/actions/workflows/foundation.yml/runs?" + query)["workflow_runs"]
     trusted = [r for r in runs if r["head_sha"] == sha and r["head_branch"] == name
                and r["event"] == "pull_request" and r["head_repository"]["full_name"] == REPO
-               and any(p.get("number") == int(pr_id) for p in r.get("pull_requests", []))]
+               and any(p.get("number") == int(pr_id) and p.get("head", {}).get("sha") == sha
+                       and p.get("base", {}).get("sha") == main for p in r.get("pull_requests", []))]
     require(bool(trusted), "PR-specific Foundation run missing.")
     run = max(trusted, key=lambda r: (r["run_number"], r["run_attempt"]))
     require(run["status"] == "completed" and run["conclusion"] == "success", "Foundation not green.")
@@ -99,6 +109,9 @@ def path_allowed(path):
             and p not in (".", "..") for p in parts), "Unsafe source path.")
     for part in parts:
         low = part.lower()
+        # Protected main has no repository-specific Gitleaks policy. Do not let
+        # candidate source override the pinned scanner config or ignore list.
+        require(not low.startswith(".gitleaks"), "Candidate-owned secret scan policy refused.")
         require(low not in {".git", ".gitmodules", ".vercel", ".now", ".next", "node_modules", ".npmrc",
                             ".netrc", ".ssh", ".aws", ".pypirc", ".temp", ".branches"}
                 and not low.endswith((".pem", ".key", ".jks", ".keystore", ".p12", ".pfx", ".mobileprovision")),
@@ -138,6 +151,8 @@ def read_archive(raw, tree, secrets):
 def candidate_source(sha, secrets, main):
     git("fetch", "--no-tags", "--no-write-fetch-head", "https://github.com/" + REPO + ".git", sha)
     require(git("rev-parse", sha + "^{commit}").decode().strip() == sha, "Candidate commit identity mismatch.")
+    # Independent local ancestry check; no source checkout or candidate execution.
+    git("merge-base", "--is-ancestor", main, sha)
     # Candidate may not substitute the required CI workflow or secret scanner.
     for path in (".github/workflows/foundation.yml", ".github/workflows/android-foundation.yml", "scripts/check-secrets.sh",
                  "scripts/check-preflight.py", "scripts/verify-vercel-demo-preview.py"):
@@ -248,6 +263,21 @@ def https_status(url):
         require(error.code == 401, "Unexpected preview HTTPS status.")
         return "HTTPS authentication required; Vercel member must sign in"
 
+def verify_hobby(fetch, source):
+    # A project-only credential cannot prove current team billing from historic
+    # project deployment metadata. Both credential modes require live Hobby
+    # read permission; no fallback to another token, paid plan or prior proof.
+    require(source in ("environment", "repository-temporary"), "Unknown credential source.")
+    try:
+        team = fetch("/v2/teams/" + TEAM)
+    except release.ReleaseError:
+        raise release.ReleaseError("Selected credential cannot verify live Hobby team. Use an authorized team-read-capable token; no project-only fallback.") from None
+    require(team.get("id") == TEAM and team.get("slug") == release.TEAM_SLUG
+            and team.get("billing", {}).get("plan") == "hobby"
+            and team.get("defaultContinuousUsageKind", "unmetered") in ("unmetered", "metered"),
+            "Exact Hobby team could not be verified; no paid fallback.")
+
+
 def main():
     env = os.environ
     sha = gate(env, foundation.get)
@@ -259,11 +289,7 @@ def main():
     files = candidate_source(sha, [token.encode(), env["GH_READ_TOKEN"].encode()], env["GITHUB_SHA"])
     body = payload(files, key, sha, env["PR_NUMBER"])
     def fetch(path): return release.api_get(path, token, TEAM)
-    team = release.api_get("/v2/teams/" + TEAM, token)
-    require(team.get("id") == TEAM and team.get("slug") == release.TEAM_SLUG
-            and team.get("billing", {}).get("plan") == "hobby"
-            and team.get("defaultContinuousUsageKind", "unmetered") in ("unmetered", "metered"),
-            "Exact Hobby team could not be verified; no paid fallback.")
+    verify_hobby(lambda path: release.api_get(path, token), env["CREDENTIAL_SOURCE"])
     before = binding(fetch)
     gate(env, foundation.get)  # recheck stale branch/main immediately before mutation
     result = api_post(body, token)
@@ -292,7 +318,7 @@ def self_test():
         except (release.ReleaseError, KeyError, ValueError): return
         raise AssertionError("Expected refusal")
     sha = "a"*40
-    for path in ("../a", "/a", "x/../a", ".git/config", "a/.env.production", "a/key.pem", "a/.npmrc", "a\\b"):
+    for path in ("../a", "/a", "x/../a", ".git/config", "a/.env.production", "a/key.pem", "a/.npmrc", "a\\b", ".gitleaks.toml", ".gitleaksignore", "a/.GITLEAKS.toml"):
         reject(lambda: path_allowed(path))
     for path in ("apps/web/.env.example", "apps/web/app/page.tsx", ".github/workflows/foundation.yml"):
         path_allowed(path)
@@ -323,11 +349,13 @@ def self_test():
     pr={"state":"open","draft":False,"merged":False,"head":{"sha":sha,"repo":{"full_name":REPO},"ref":"feature/ui"},
         "base":{"repo":{"full_name":REPO},"ref":"main"}}
     run={"head_sha":sha,"head_branch":"feature/ui","event":"pull_request","head_repository":{"full_name":REPO},
-         "pull_requests":[{"number":1}],"run_number":1,"run_attempt":1,"status":"completed","conclusion":"success","id":1}
-    def fixture(p=pr, r=run, review_sha=sha):
+         "pull_requests":[{"number":1,"head":{"sha":sha},"base":{"sha":main_sha}}],"run_number":1,"run_attempt":1,"status":"completed","conclusion":"success","id":1}
+    def fixture(p=pr, r=run, review_sha=sha, comparison=None):
         def fetch(path):
             if path=="/branches/main": return {"protected":True,"commit":{"sha":main_sha}}
             if path=="/pulls/1": return p
+            if path.startswith("/compare/"): return comparison if comparison is not None else {"status":"ahead","behind_by":0,
+                    "merge_base_commit":{"sha":main_sha},"base_commit":{"sha":main_sha}}
             if path.startswith("/pulls/1/reviews?"): return [{"user":{"login":COPILOT},"commit_id":review_sha,"state":"COMMENTED"}]
             if path.startswith("/actions/workflows/foundation.yml/runs?"): return {"workflow_runs":[r]}
             if path.startswith("/actions/runs/1/attempts/1/jobs?"): return {"jobs":[{"name":n,"status":"completed","conclusion":"success"} for n in foundation.REQUIRED]}
@@ -340,6 +368,17 @@ def self_test():
     reject(lambda: gate(env,fixture(p={**pr,"head":{**pr["head"],"repo":{"full_name":"fork/repo"}}})))
     reject(lambda: gate(env,fixture(r={**run,"conclusion":"failure"})))
     reject(lambda: gate(env,fixture(review_sha=main_sha)))
+    reject(lambda: gate(env,fixture(r={**run,"pull_requests":[{"number":1,"head":{"sha":sha},"base":{"sha":"c"*40}}]})))
+    reject(lambda: gate(env,fixture(r={**run,"pull_requests":[{"number":1}]})))
+    reject(lambda: gate(env,fixture(comparison={"status":"diverged","behind_by":1,"merge_base_commit":{"sha":"c"*40},"base_commit":{"sha":main_sha}})))
+    reject(lambda: gate(env,fixture(comparison={"status":"ahead","behind_by":0,"merge_base_commit":{"sha":"c"*40},"base_commit":{"sha":main_sha}})))
+    hobby={"id":TEAM,"slug":release.TEAM_SLUG,"billing":{"plan":"hobby"}}
+    for mode in ("environment","repository-temporary"):
+        verify_hobby(lambda _:hobby,mode)
+        reject(lambda: verify_hobby(lambda _:{**hobby,"billing":{"plan":"pro"}},mode))
+        reject(lambda: verify_hobby(lambda _:{**hobby,"id":"other"},mode))
+        def denied(_): raise release.ReleaseError("HTTP 403")
+        reject(lambda: verify_hobby(denied,mode))
     reject(lambda: gate({**env,"CREDENTIAL_SOURCE":"repository-temporary"},fixture(),foundation.TEMPORARY_CUTOFF))
     print("Preview offline self-tests passed.")
 

@@ -18,10 +18,16 @@ mkdir "$work/negative" "$work/clean"
 python3 - "$work/negative/probe.txt" <<'PY'
 import secrets, string, sys
 from pathlib import Path
-Path(sys.argv[1]).write_text("token=" + "gh" + "p_" + "".join(secrets.choice(string.ascii_letters + string.digits) for _ in range(36)))
+Path(sys.argv[1]).write_text("token=" + "gh" + "p_" + "".join(secrets.choice(string.ascii_letters + string.digits) for _ in range(36)) + " # gitleaks:allow")
 PY
 printf 'example: no credentials\n' > "$work/clean/probe.txt"
-flags=(--redact=100 --no-banner --exit-code=17 --log-level=error)
+# Do not let candidate-owned config or inline comments disable detection.
+# v8.28.0 uses embedded defaults when no config exists; use an empty trusted
+# ignore path and ignore inline suppression comments. Refuse tracked policy
+# below before scanning candidate files or introduced Git history.
+# https://github.com/gitleaks/gitleaks/blob/v8.28.0/cmd/root.go
+unset GITLEAKS_CONFIG GITLEAKS_CONFIG_TOML
+flags=(--redact=100 --no-banner --exit-code=17 --log-level=error --ignore-gitleaks-allow --gitleaks-ignore-path "$work/clean")
 "$scanner" dir "${flags[@]}" "$work/clean" > "$work/clean.log" 2>&1
 status=0
 "$scanner" dir "${flags[@]}" "$work/negative" > "$work/negative.log" 2>&1 || status=$?
@@ -45,7 +51,7 @@ paths = subprocess.check_output(["git", "ls-files", "-z"]).decode().split("\0")
 forbidden = []
 for path in filter(None, paths):
     name = PurePosixPath(path).name.lower()
-    if ((name == ".env" or name.startswith(".env.")) and not name.endswith(".example")) or name.endswith((".pem", ".key", ".jks", ".keystore", ".p12", ".mobileprovision")) or path.startswith(("supabase/.temp/", "supabase/.branches/")):
+    if any(part.lower().startswith(".gitleaks") for part in PurePosixPath(path).parts) or ((name == ".env" or name.startswith(".env.")) and not name.endswith(".example")) or name.endswith((".pem", ".key", ".jks", ".keystore", ".p12", ".mobileprovision")) or path.startswith(("supabase/.temp/", "supabase/.branches/")):
         forbidden.append(path)
 if forbidden:
     # Paths only, never file content.
