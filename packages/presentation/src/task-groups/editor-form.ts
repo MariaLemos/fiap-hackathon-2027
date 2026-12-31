@@ -45,7 +45,7 @@ export function toGroup(v:GroupValues):TaskGroupDraft{
 }
 export function templateValues(template?:TaskGroupTemplate):TemplateValues{
  return {title:template?.title??'',description:template?.description??'',category:template?.category??'routine',iconKey:template?.iconKey??'star',
- durationMinutes:template?.durationMinutes?.toString()??'',points:template?.points?.toString()??'0',confirmationMode:template?.confirmationMode??'guardian',
+ durationMinutes:template?.durationMinutes?.toString()??'',points:template?.points?.toString()??'2',confirmationMode:template?.confirmationMode??'guardian',
  steps:template?.steps.map(step=>({instruction:step.instruction,durationMinutes:step.durationMinutes?.toString()??''}))??[]};
 }
 export function toTemplate(v:TemplateValues):TaskGroupTemplateDraft{

@@ -1,8 +1,8 @@
 import React from 'react';
 import { Text } from 'react-native';
-import { render,screen,fireEvent,waitFor,within } from '@testing-library/react-native';
+import { render,screen,fireEvent,waitFor,within,act } from '@testing-library/react-native';
 import { UIProvider } from '@hackathon/ui';
-import { ChildScreen,WeekContent,WeeklyRoutineScreen,TaskDefinitionScreen,FamilyAccessProvider,NavigationProvider,AccessRouteBoundary } from '@hackathon/presentation';
+import { ChildScreen,WeekContent,WeeklyRoutineScreen,TaskDefinitionScreen,FamilyAccessProvider,NavigationProvider,AccessRouteBoundary,useFamilyAccess } from '@hackathon/presentation';
 const id=n=>'00000000-0000-4000-8000-00000000000'+n;
 const children=[{id:id(2),displayName:'Criança A',avatarKey:null},{id:id(3),displayName:'Criança B',avatarKey:null}];
 const family={id:id(1),name:'Família',timezone:'America/Sao_Paulo',children};
@@ -52,7 +52,7 @@ test('painel troca filho e semana sem reaproveitar resultados do anterior',async
  expect(awaiting.getByText('1',{exact:true})).toBeTruthy();
  expect(awaiting.getByText('Aguardando confirmação',{exact:true})).toBeTruthy();
  await fireEvent.press(screen.getByRole('button',{name:'Semana anterior'}));
- expect(await screen.findByText('Nenhuma atividade nesta semana.')).toBeTruthy();
+ expect(await screen.findByText('Nenhuma atividade nesta semana para Criança B.')).toBeTruthy();
  expect(screen.queryByText('Rotina exclusiva B')).toBeNull();
  await waitFor(()=>expect(getChildWeek).toHaveBeenLastCalledWith({familyId:family.id,childId:children[1].id,weekStart:'2026-12-21'}));
  await fireEvent.press(screen.getByRole('button',{name:'Criança A'}));
@@ -110,7 +110,7 @@ test('atualização bem-sucedida da programação reconsulta semana futura monta
  await waitFor(()=>expect(screen.getByRole('button',{name:'Próxima semana'})).toBeEnabled());
  await fireEvent.press(screen.getByRole('button',{name:'Próxima semana'}));
  expect(await screen.findByText('4 jan – 10 jan')).toBeTruthy();expect(within(screen.getByTestId('routine-week-range')).getByText('2027')).toBeTruthy();
- expect(screen.getByText('Nenhuma atividade nesta semana.')).toBeTruthy();
+ expect(screen.getByText('Nenhuma atividade nesta semana para Criança A.')).toBeTruthy();
  const before=getChildWeek.mock.calls.length;
  await fireEvent.press(screen.getByRole('button',{name:'Atualizar programação'}));
  expect(await screen.findByText('Não foi possível concluir agora. Confira sua conexão e tente novamente.')).toBeTruthy();
@@ -137,4 +137,142 @@ test('faixa semanal começa no dia local e permite alcançar os dois limites',as
  for(let i=0;i<6;i++)await fireEvent.press(next());
  expect(next()).toBeDisabled();
  for(const date of ['2026-12-28','2026-12-29','2026-12-30','2026-12-31','2027-01-01','2027-01-02','2027-01-03'])expect(screen.getByTestId('routine-calendar-'+date)).toBeTruthy();
+});
+
+
+test('mais do painel abre editor diretamente para criança selecionada e cancela de volta à semana',async()=>{
+ const getChildWeek=jest.fn(async()=>({ok:true,data:{...day,weekStart:'2026-12-28',weekEnd:'2027-01-03',occurrences:[]}}));
+ const saveTaskDefinition=jest.fn();
+ const port={subscribeIdentityChange:()=>()=>{},getContext:async()=>({ok:true,data:guardian}),getMyDay:jest.fn(),getChildWeek,
+  listTaskDefinitions:async()=>({ok:true,data:[]}),saveTaskDefinition,archiveTaskDefinition:jest.fn(),refreshTaskOccurrences:jest.fn()};
+ function Harness(){
+  const [route,setRoute]=React.useState('/adulto/semana');
+  const nav={...navigation,push:setRoute,replace:setRoute};
+  return <UIProvider><NavigationProvider navigation={nav}><FamilyAccessProvider port={port} deviceLabel="Fixture"><AccessRouteBoundary route="guardian">{route==='/adulto/tarefas'?<TaskDefinitionScreen/>:<WeeklyRoutineScreen/>}</AccessRouteBoundary></FamilyAccessProvider></NavigationProvider></UIProvider>;
+ }
+ await render(<Harness/>);
+ await fireEvent.press(await screen.findByRole('button',{name:'Criança B'}));
+ expect(await screen.findByText('Nenhuma atividade nesta semana para Criança B.')).toBeTruthy();
+ await fireEvent.press(screen.getByTestId('routine-week-new-task'));
+ expect(await screen.findByText('Nova tarefa')).toBeTruthy();
+ expect(screen.getByRole('button',{name:'Criança B',selected:true})).toBeTruthy();
+ expect(screen.getByRole('button',{name:'Criança A',selected:false})).toBeTruthy();
+ await fireEvent.press(screen.getByRole('button',{name:'Cancelar'}));
+ expect(await screen.findByText('Painel semanal')).toBeTruthy();
+ expect(screen.getByTestId('routine-week-new-task')).toBeTruthy();
+ expect(saveTaskDefinition).not.toHaveBeenCalled();
+ await fireEvent.press(screen.getByTestId('routine-week-manage-tasks'));
+ expect(await screen.findByText('Tarefas de Família')).toBeTruthy();
+ expect(await screen.findByText('Nada por aqui ainda')).toBeTruthy();
+ await fireEvent.press(screen.getByRole('button',{name:'Criança A'}));
+ expect(await screen.findByText('Nenhuma tarefa para Criança A.')).toBeTruthy();
+});
+
+
+test('volta do editor restaura família, criança e semana; nova identidade não herda seleção',async()=>{
+ const otherChild={id:id(8),displayName:'Criança C',avatarKey:null};
+ const other={id:id(9),name:'Outra família',timezone:family.timezone,children:[otherChild]};
+ let context={...guardian,families:[family,other]},identityChanged,systemBack;
+ const returnOrigins=[];
+ const getChildWeek=jest.fn(async input=>({ok:true,data:{...day,weekStart:input.weekStart??'2026-12-28',weekEnd:input.weekStart==='2026-12-21'?'2026-12-27':'2027-01-03',occurrences:[]}}));
+ const port={subscribeIdentityChange:callback=>{identityChanged=callback;return()=>{};},getContext:async()=>({ok:true,data:context}),getMyDay:jest.fn(),getChildWeek,
+  listTaskDefinitions:async()=>({ok:true,data:[]}),saveTaskDefinition:jest.fn(),archiveTaskDefinition:jest.fn(),refreshTaskOccurrences:jest.fn()};
+ function Harness(){
+  const [route,setRoute]=React.useState('/adulto/semana');
+  systemBack=()=>setRoute('/adulto/semana');
+  const nav={...navigation,push:setRoute,replace:setRoute,returnToWeek:fromWeekly=>{returnOrigins.push(fromWeekly);setRoute('/adulto/semana');}};
+  return <UIProvider><NavigationProvider navigation={nav}><FamilyAccessProvider port={port} deviceLabel="Fixture"><AccessRouteBoundary route="guardian">{route==='/adulto/tarefas'?<TaskDefinitionScreen/>:<WeeklyRoutineScreen/>}</AccessRouteBoundary></FamilyAccessProvider></NavigationProvider></UIProvider>;
+ }
+ await render(<Harness/>);
+ expect(await screen.findByText('Escolha a família.')).toBeTruthy();
+ expect(screen.getByTestId('routine-week-new-task')).toBeDisabled();
+ await fireEvent.press(screen.getByRole('button',{name:'Família'}));
+ await fireEvent.press(await screen.findByRole('button',{name:'Criança B'}));
+ expect(await screen.findByText('Nenhuma atividade nesta semana para Criança B.')).toBeTruthy();
+ await fireEvent.press(screen.getByRole('button',{name:'Semana anterior'}));
+ await waitFor(()=>expect(getChildWeek).toHaveBeenLastCalledWith({familyId:family.id,childId:children[1].id,weekStart:'2026-12-21'}));
+ await fireEvent.press(screen.getByTestId('routine-week-new-task'));
+ expect(await screen.findByText('Nova tarefa')).toBeTruthy();
+ expect(screen.getByRole('button',{name:'Criança B',selected:true})).toBeTruthy();
+ await fireEvent.press(screen.getByRole('button',{name:'Cancelar'}));
+ expect(returnOrigins).toEqual([true]);
+ expect(await screen.findByRole('button',{name:'Família',selected:true})).toBeTruthy();
+ expect(screen.getByRole('button',{name:'Criança B',selected:true})).toBeTruthy();
+ await waitFor(()=>expect(getChildWeek).toHaveBeenLastCalledWith({familyId:family.id,childId:children[1].id,weekStart:'2026-12-21'}));
+ await fireEvent.press(screen.getByTestId('routine-week-new-task'));
+ expect(await screen.findByText('Nova tarefa')).toBeTruthy();
+ await fireEvent.changeText(screen.getByLabelText('Título'),'Rascunho abandonado');
+ await act(async()=>systemBack());
+ expect(await screen.findByRole('button',{name:'Família',selected:true})).toBeTruthy();
+ expect(screen.getByRole('button',{name:'Criança B',selected:true})).toBeTruthy();
+ await waitFor(()=>expect(getChildWeek).toHaveBeenLastCalledWith({familyId:family.id,childId:children[1].id,weekStart:'2026-12-21'}));
+ await fireEvent.press(screen.getByTestId('routine-week-manage-tasks'));
+ expect(await screen.findByText('Tarefas de Família')).toBeTruthy();
+ expect(await screen.findByText('Nada por aqui ainda')).toBeTruthy();
+ expect(screen.queryByLabelText('Título')).toBeNull();
+ expect(port.saveTaskDefinition).not.toHaveBeenCalled();
+ // An ordinary same-family editor draft is still recoverable after Back.
+ await fireEvent.press(screen.getByRole('button',{name:'Nova tarefa'}));
+ await fireEvent.changeText(screen.getByLabelText('Título'),'Rascunho da lista');
+ await act(async()=>systemBack());
+ expect(await screen.findByRole('button',{name:'Criança B',selected:true})).toBeTruthy();
+ await fireEvent.press(screen.getByTestId('routine-week-manage-tasks'));
+ expect((await screen.findByLabelText('Título')).props.value).toBe('Rascunho da lista');
+ // Explicitly selecting a different family must take precedence over the draft.
+ await act(async()=>systemBack());
+ await fireEvent.press(await screen.findByRole('button',{name:'Outra família'}));
+ await fireEvent.press(screen.getByTestId('routine-week-manage-tasks'));
+ expect(await screen.findByText('Tarefas de Outra família')).toBeTruthy();
+ expect(screen.queryByLabelText('Título')).toBeNull();
+ expect(screen.queryByText('Criança B')).toBeNull();
+ expect(port.saveTaskDefinition).not.toHaveBeenCalled();
+ await fireEvent.press(screen.getByRole('button',{name:'Voltar ao painel semanal'}));
+ expect(returnOrigins).toEqual([true,false]);
+ await fireEvent.press(await screen.findByRole('button',{name:'Família'}));
+ await fireEvent.press(await screen.findByRole('button',{name:'Criança B'}));
+ await waitFor(()=>expect(getChildWeek).toHaveBeenLastCalledWith({familyId:family.id,childId:children[1].id,weekStart:undefined}));
+ await fireEvent.press(screen.getByTestId('routine-week-new-task'));
+ expect(await screen.findByText('Nova tarefa')).toBeTruthy();
+ expect(screen.getByLabelText('Título').props.value).toBe('');
+ // Simulate token/identity transition while the previous editor is mounted.
+ await act(async()=>{context={...guardian,profile:{id:id(0),displayName:'Outro guardião'},families:[other]};identityChanged();});
+ expect(await screen.findByText('Tarefas de Outra família')).toBeTruthy();
+ expect(screen.queryByText('Criança B')).toBeNull();
+ await fireEvent.press(screen.getByRole('button',{name:'Voltar ao painel semanal'}));
+ expect(await screen.findByText('Nenhuma atividade nesta semana para Criança C.')).toBeTruthy();
+ expect(screen.queryByText('Criança B')).toBeNull();
+ await waitFor(()=>expect(getChildWeek).toHaveBeenLastCalledWith({familyId:other.id,childId:otherChild.id,weekStart:undefined}));
+});
+
+test('perda de vínculo na mesma época revoga seleção semanal armazenada',async()=>{
+ const otherChild={id:id(8),displayName:'Criança C',avatarKey:null};
+ const other={id:id(9),name:'Outra família',timezone:family.timezone,children:[otherChild]};
+ let context={...guardian,families:[family,other]};
+ const getChildWeek=jest.fn(async input=>({ok:true,data:{...day,weekStart:input.weekStart??'2026-12-28',weekEnd:input.weekStart==='2026-12-21'?'2026-12-27':'2027-01-03',occurrences:[]}}));
+ const port={subscribeIdentityChange:()=>()=>{},getContext:async()=>({ok:true,data:context}),getMyDay:jest.fn(),getChildWeek,
+  listTaskDefinitions:async()=>({ok:true,data:[]}),saveTaskDefinition:jest.fn(),archiveTaskDefinition:jest.fn(),refreshTaskOccurrences:jest.fn()};
+ function RevalidateFixture(){const {refresh}=useFamilyAccess();return <Text onPress={()=>{void refresh();}}>Revalidar vínculo fixture</Text>;}
+ function Harness(){
+  const [route,setRoute]=React.useState('/adulto/semana');
+  const nav={...navigation,push:setRoute,replace:setRoute,returnToWeek:()=>setRoute('/adulto/semana')};
+  return <UIProvider><NavigationProvider navigation={nav}><FamilyAccessProvider port={port} deviceLabel="Fixture"><RevalidateFixture/><AccessRouteBoundary route="guardian">{route==='/adulto/tarefas'?<TaskDefinitionScreen/>:<WeeklyRoutineScreen/>}</AccessRouteBoundary></FamilyAccessProvider></NavigationProvider></UIProvider>;
+ }
+ await render(<Harness/>);
+ await fireEvent.press(await screen.findByRole('button',{name:'Família'}));
+ await fireEvent.press(await screen.findByRole('button',{name:'Criança B'}));
+ expect(await screen.findByText('Nenhuma atividade nesta semana para Criança B.')).toBeTruthy();
+ await fireEvent.press(screen.getByRole('button',{name:'Semana anterior'}));
+ await waitFor(()=>expect(getChildWeek).toHaveBeenLastCalledWith({familyId:family.id,childId:children[1].id,weekStart:'2026-12-21'}));
+ await fireEvent.press(screen.getByTestId('routine-week-new-task'));
+ expect(await screen.findByText('Nova tarefa')).toBeTruthy();
+ context={...guardian,families:[other]};
+ await fireEvent.press(screen.getByText('Revalidar vínculo fixture'));
+ expect(await screen.findByText('Tarefas de Outra família')).toBeTruthy();
+ // The old family's restored scope must remain erased even after reauthorization.
+ context={...guardian,families:[family,other]};
+ await fireEvent.press(screen.getByText('Revalidar vínculo fixture'));
+ expect(await screen.findByText('Escolha a família')).toBeTruthy();
+ await fireEvent.press(screen.getByRole('button',{name:'Voltar ao painel semanal'}));
+ expect(await screen.findByText('Escolha a família.')).toBeTruthy();
+ expect(screen.getByTestId('routine-week-new-task')).toBeDisabled();
 });

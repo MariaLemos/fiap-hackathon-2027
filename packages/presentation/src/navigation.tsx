@@ -23,9 +23,15 @@ export interface AppNavigation {
   push: (route: AppRoute) => void;
   replace: (route: AppRoute) => void;
   back: () => void;
+  /** Pop only a verified quick-editor origin; generic/deep-link entries use the known route. */
+  returnToWeek?: (fromWeekly?:boolean) => void;
   Link: ComponentType<RouteLinkProps>;
   logo: ReactNode;
   compactLogo?:ReactNode;
+}
+export function returnToWeeklyPanel(navigation:AppNavigation,fromWeekly=false):void {
+ if(navigation.returnToWeek)navigation.returnToWeek(fromWeekly);
+ else navigation.replace(routes.week);
 }
 const NavigationContext = createContext<AppNavigation | null>(null);
 export function NavigationProvider({ children, navigation }: PropsWithChildren<{ navigation: AppNavigation }>) {

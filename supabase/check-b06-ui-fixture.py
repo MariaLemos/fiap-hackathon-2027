@@ -34,7 +34,7 @@ def main():
     fixture.require(len(tasks)==1,"expected one actual UI-created task")
     t=tasks[0]
     fixture.require(t["title"]=="Rotina revisada" and t["archived_at"] and t["category"]=="school" and t["icon_key"]=="book"
-        and t["duration_minutes"]==10 and t["points"]==9 and t["confirmation_mode"]=="self" and t["recurrence"]=="weekly"
+        and t["duration_minutes"]==10 and t["points"]==10 and t["confirmation_mode"]=="self" and t["recurrence"]=="weekly"
         and t["weekdays"]==[1,3] and t["scheduled_time"].startswith("07:30"),"persisted edited definition fields")
     assignments=fixture.read(token,"task_assignments","select=child_profile_id,archived_at&task_id=eq."+t["id"])
     fixture.require(len(assignments)==2 and {a["child_profile_id"] for a in assignments}==children and all(a["archived_at"] for a in assignments),"two assigned children, archived")
@@ -42,7 +42,7 @@ def main():
     fixture.require(bool(occurrences) and {o["child_profile_id"] for o in occurrences}==children,"materialized both children")
     fixture.require(len({(o["child_profile_id"],o["scheduled_date"]) for o in occurrences})==len(occurrences),"unique opportunities")
     fixture.require(all(datetime.date.fromisoformat(o["scheduled_date"]).isoweekday() in (1,3) and o["title"]=="Rotina revisada"
-        and o["points"]==9 and o["status"]=="cancelled" and not any(o[k] for k in ("started_at","submitted_at","confirmed_at")) for o in occurrences),"eligible weekly future snapshots reconciled and cancelled, no completion")
+        and o["points"]==10 and o["status"]=="cancelled" and not any(o[k] for k in ("started_at","submitted_at","confirmed_at")) for o in occurrences),"eligible weekly future snapshots reconciled and cancelled, no completion")
     steps=fixture.read(token,"task_occurrence_steps","select=occurrence_id,instruction,duration_minutes,done_at")
     matching=[s for s in steps if s["occurrence_id"] in {o["id"] for o in occurrences}]
     fixture.require(len(matching)==len(occurrences) and all(s["instruction"]=="Separar mochila" and s["duration_minutes"]==5 and s["done_at"] is None for s in matching),"independent uncompleted step snapshots")

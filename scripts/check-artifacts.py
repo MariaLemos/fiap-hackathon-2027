@@ -9,17 +9,18 @@ import zlib
 from pathlib import Path
 
 SCREENSHOTS = {
-    "maestro": {"b04-inicio", "b04-familia-android", "b04-crianca-android", "b04-revogado-android",
-                "b05-aceito", "b06-tarefa-android", "b06-arquivado-android", "b07-meu-dia-android", "b07-semana-android", "b08-guiada-android", "b08-foco-android", "b09-escolha-android", "b09-ordem-android"},
-    "cypress": {"b03-home-320", "b03-home-1280", "b03-entrada-crianca-320", "b04-familia-1280", "b04-familia-320", "b04-crianca-320",
-                "b04-revogado-320", "b06-lista-1280", "b07-semana-1280", "b07-semana-320",
+    "maestro": {"b03-login-android", "b04-inicio", "b04-familia-android", "b04-crianca-android", "b04-revogado-android",
+                "b05-aceito", "b06-quick-form-android", "b06-tarefa-android", "b06-arquivado-android", "b07-meu-dia-android", "b07-semana-android", "b08-guiada-android", "b08-foco-android", "b09-escolha-android", "b09-ordem-android"},
+    "cypress": {"b03-login-320", "b03-login-1280", "b03-home-320", "b03-home-1280", "b03-entrada-crianca-320", "b04-familia-1280", "b04-familia-320", "b04-crianca-320",
+                "b04-revogado-320", "b06-quick-form-360", "b06-quick-form-360-bottom", "b06-quick-form-320", "b06-quick-form-320-bottom", "b06-lista-1280", "b06-lista-320", "b07-semana-1280", "b07-semana-320",
                 "b07-meu-dia-320", "b07-meu-dia-1280", "b08-guiada-320", "b08-guiada-1280", "b08-foco-320", "b08-foco-1280", "b09-grupos-1280", "b09-escolhas-320", "b09-escolhas-1280"},
 }
 FLOWS = {"foundation", "b04-revoked", "b05-issue", "b05-accept", "b06-task-definition", "b07-routine", "b08-guided", "b09-choices"}
 FLOW_DIRS = {"revoked": "b04-revoked", "b06": "b06-task-definition", "b07": "b07-routine", "b08": "b08-guided", "b09": "b09-choices"}
 IDS = {"guardian-email", "guardian-password", "child-code", "invite-email", "accept-email",
        "accept-password", "accept-name", "accept-code", "invite-accept-submit", "task-title",
-       "task-durationMinutes", "task-points", "task-scheduledTime", "task-steps-0-instruction",
+       "task-durationMinutes", "task-points", "task-scheduledTime",
+       "task-definition-edit", "task-definition-archive", "task-category-selector", "task-difficulty-selector", "task-date-toggle", "task-time-toggle", "task-repeat-toggle", "task-customize", "task-save-submit", "routine-week-new-task", "routine-week-manage-tasks", "task-steps-0-instruction",
        "task-steps-0-durationMinutes", "task-save-edit-shortcut",
        "family-profile-access-0", "family-profile-access-1", "family-settings", "family-signout",
        "routine-open-featured", "guided-start", "guided-timer-start", "guided-timer-pause",
@@ -50,12 +51,13 @@ LABELS = {"Hackathon 2027", "Aguardando interação.", "Testar interação",
           "Semana anterior", "Semana atual", "Nenhuma atividade nesta semana.", "Voltar para família", "Em destaque acima",
           "Salvar tarefa", "Confirmar arquivamento", "Nada por aqui ainda", "Voltar para Meu dia",
           "Recebi um convite", "Aceitar convite", "Confirmar aceite",
-          "Gerenciar tarefas", "Nova tarefa", "Salvar", "Salvar alterações",
-          "Arquivar", "Arquivar tarefa", "Entendi", "Informar novo código",
+          "Gerenciar tarefas", "Escolhas e grupos", "Nova tarefa", "Salvar", "Salvar alterações",
+          "Editar", "Arquivar", "Arquivar tarefa", "Entendi", "Informar novo código",
           "Sair da conta", "Sair do meu perfil", "Você só pode acessar seu perfil.",
           "O acesso deste aparelho terminou", "Não foi possível carregar",
           "Voltar para configurações", "Dias da semana", "Horário específico",
           "Autoconfirmação", "Adicionar etapa", "Escola", "📚 Livros", "Seg", "Qua",
+          "Personalizar tarefa", "Sem pontos · 0", "Simples · 2", "Intermediária · 5", "Complexa · 10", "Repetir · Uma vez", "Repetir · Todos os dias", "Repetir · Dias da semana",
           "Detalhes da atividade", "Verificar conexão", "Convite enviado.*",
           "Convite enviado. O acesso só será liberado quando aceito.",
           "Começar atividade", "ETAPA 1 DE 3", "ETAPA 2 DE 3", "Em andamento", "Pausado",
@@ -71,7 +73,8 @@ CLASSES = {"android.view.View", "android.view.ViewGroup", "android.widget.TextVi
            "androidx.recyclerview.widget.RecyclerView", "android.webkit.WebView",
            "TextView", "EditText", "View", "ViewGroup", "Button", "ScrollView"}
 BUTTON_IDS = {"family-profile-access-0", "family-profile-access-1", "family-settings", "family-signout", "invite-accept-submit", "task-save-edit-shortcut", "routine-open-featured", "guided-start", "guided-timer-start",
-              "guided-timer-pause", "guided-timer-resume", "guided-focus-enter", "guided-focus-exit", "guided-step-done"}
+              "guided-timer-pause", "guided-timer-resume", "guided-focus-enter", "guided-focus-exit", "guided-step-done",
+              "task-definition-edit", "task-definition-archive", "task-category-selector", "task-difficulty-selector", "task-date-toggle", "task-time-toggle", "task-repeat-toggle", "task-customize", "task-save-submit", "routine-week-new-task", "routine-week-manage-tasks"}
 DYNAMIC_LABELS = {"Família Android": "[família fixture]",
                   "Tarefas de Família Android": "Tarefas de [família fixture]",
                   "Responsáveis de Família Android": "Responsáveis de [família fixture]",
@@ -422,10 +425,10 @@ def self_test():
         (b09/"commands.json").write_text(json.dumps([{"command":{"assertConditionCommand":{"condition":{"visible":{"textRegex":"1. Guardar livros"}}}},"metadata":{"status":"COMPLETED"}}]))
         (b09/"b09-escolha-android.png").write_bytes(image)
         (b09/"b09-ordem-android.png").write_bytes(image)
-        for name in ("b04-familia-android.png","step-003-inputText-failed.png","b05-convite.png"):
+        for name in ("b03-login-android.png","b04-familia-android.png","b06-quick-form-android.png","step-003-inputText-failed.png","b05-convite.png"):
             (raw/name).write_bytes(image)
         sanitize(raw,safe,"maestro")
-        assert {p.name for p in safe.iterdir()} == {"foundation.commands.json","foundation.report.xml","diagnostic-categories.json","b04-familia-android.png","b05-accept.hierarchies.json", "b07-routine.report.xml", "b07-routine.commands.json", "b07-meu-dia-android.png", "b07-semana-android.png", "b08-guided.report.xml", "b08-guided.commands.json", "b08-guiada-android.png", "b08-foco-android.png", "b09-choices.report.xml", "b09-choices.commands.json", "b09-escolha-android.png", "b09-ordem-android.png"}
+        assert {p.name for p in safe.iterdir()} == {"foundation.commands.json","foundation.report.xml","diagnostic-categories.json","b03-login-android.png","b04-familia-android.png","b06-quick-form-android.png","b05-accept.hierarchies.json", "b07-routine.report.xml", "b07-routine.commands.json", "b07-meu-dia-android.png", "b07-semana-android.png", "b08-guided.report.xml", "b08-guided.commands.json", "b08-guiada-android.png", "b08-foco-android.png", "b09-choices.report.xml", "b09-choices.commands.json", "b09-escolha-android.png", "b09-ordem-android.png"}
         for path in safe.iterdir():
             assert all(value.encode() not in path.read_bytes() for value in values)
         result = json.loads((safe/"foundation.commands.json").read_bytes())
@@ -439,6 +442,13 @@ def self_test():
         assert scroll["children"][0]["label"] == "Confirmar aceite"
         assert scroll["children"][1]["editable"] is True and scroll["children"][1]["id"] == "accept-code" and "label" not in scroll["children"][1]
         assert "unknown" not in scroll and "label" not in scroll["children"][2]
+        # The nine new compact-form/navigation controls are not editable fields.
+        for button_id in ("task-definition-edit", "task-definition-archive", "task-category-selector","task-difficulty-selector","task-date-toggle","task-time-toggle","task-repeat-toggle","task-customize","task-save-submit","routine-week-new-task","routine-week-manage-tasks"):
+            control = hierarchy({"class":"android.widget.Button","resourceId":button_id,"text":"Personalizar tarefa"})
+            assert control["id"] == button_id and control["label"] == "Personalizar tarefa" and "editable" not in control
+            unknown = hierarchy({"class":"android.widget.Button","resourceId":button_id,"text":values[3]})
+            assert "label" not in unknown
+        assert hierarchy({"class":"android.widget.EditText","resourceId":"task-title","text":values[3]})["editable"] is True
         assert result[2]["failedSelectorIds"] == ["guardian-email"]
         assert result[3]["command"] == "scrollUntilVisible" and result[3]["failedSelectorLabels"] == ["Confirmar aceite"]
         b07_trace = json.loads((safe/"b07-routine.commands.json").read_bytes())
@@ -456,10 +466,10 @@ def self_test():
         assert clock_trace[1]["command"] == "evalScriptCommand" and clock_trace[2]["command"] == "assertTrueCommand"
         assert "FixturePassword-Example!" not in json.dumps(clock_trace)
         web = base/"web"; web.mkdir()
-        for name in ("b04-familia-1280.png","b05-aceite-erro-320.png","b05-coordenacao-1280.png","failed (failed).png","b07-semana-320.png","b07-meu-dia-1280.png","b07-login.png","b08-guiada-320.png","b08-foco-1280.png","b09-grupos-1280.png","b09-escolhas-320.png","b09-escolhas-1280.png"):
+        for name in ("b03-login-320.png","b03-login-1280.png","b04-familia-1280.png","b06-quick-form-360.png","b06-quick-form-360-bottom.png","b06-quick-form-320.png","b06-quick-form-320-bottom.png","b06-lista-320.png","b05-aceite-erro-320.png","b05-coordenacao-1280.png","failed (failed).png","b07-semana-320.png","b07-meu-dia-1280.png","b07-login.png","b08-guiada-320.png","b08-foco-1280.png","b09-grupos-1280.png","b09-escolhas-320.png","b09-escolhas-1280.png"):
             (web/name).write_bytes(image)
         sanitize(web,base/"web-safe","cypress")
-        assert {p.name for p in (base/"web-safe").iterdir()} == {"b04-familia-1280.png","b07-semana-320.png","b07-meu-dia-1280.png","b08-guiada-320.png","b08-foco-1280.png","b09-grupos-1280.png","b09-escolhas-320.png","b09-escolhas-1280.png"}
+        assert {p.name for p in (base/"web-safe").iterdir()} == {"b03-login-320.png","b03-login-1280.png","b04-familia-1280.png","b06-quick-form-360.png","b06-quick-form-360-bottom.png","b06-quick-form-320.png","b06-quick-form-320-bottom.png","b06-lista-320.png","b07-semana-320.png","b07-meu-dia-1280.png","b08-guiada-320.png","b08-foco-1280.png","b09-grupos-1280.png","b09-escolhas-320.png","b09-escolhas-1280.png"}
         (raw/"secret.env").write_text(values[1])
         try:
             sanitize(raw,base/"blocked","maestro")

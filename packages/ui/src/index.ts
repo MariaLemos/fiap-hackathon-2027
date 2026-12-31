@@ -22,3 +22,4 @@ export { Card } from './card';
 export { Heading } from './heading';
 export { BodyText } from './body-text';
 export { FormField } from './form-field';
+export { DisclosureField } from './disclosure-field';
