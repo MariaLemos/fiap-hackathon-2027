@@ -236,13 +236,47 @@ def provenance(env, event, fetch):
             "run": int(env["GITHUB_RUN_ID"]), "attempt": int(env["GITHUB_RUN_ATTEMPT"]),
             "foundationRun": trigger[0], "foundationAttempt": trigger[1]}
 
+# These are the exact two tracked, public-only local template files. Vercel's
+# real standalone BOA duplicates .env.example in function traces. No arbitrary
+# dotenv contents, links, directories, case variants, or other names allowed.
+APPROVED_EXAMPLES=(
+    (176,"ea9f638e904ddf38c5fa00ceee5ba406d1ad46984667c4d5fe122cffd8635c5c","web-local-template"),
+    (223,"d9cd49daea16c13cdb9f57a92d0445db81b29c09d361b79e748197a6d6a56dd6","mobile-local-template"),
+)
+
+def example_path(name):
+    parts=name.split("/")
+    return len(parts)>=4 and parts[:2]==["output","functions"] and parts[-1]==".env.example"
+
+def example_size(size):
+    return any(size==n for n,_,_ in APPROVED_EXAMPLES)
+
+def check_example(name,size,source):
+    if not example_path(name):return None
+    require(example_size(size),"Unexpected tracked dotenv template size in BOA.")
+    data=source.read(size+1)
+    digest=hashlib.sha256(data).hexdigest()
+    labels=[label for n,h,label in APPROVED_EXAMPLES if len(data)==size==n and digest==h]
+    require(len(labels)==1,"Unexpected tracked dotenv template bytes in BOA.")
+    return labels[0]
+
+def verify_archive_examples(archive,members):
+    counts={}
+    for name,m in members.items():
+        if not example_path(name):continue
+        with archive.extractfile(m) as stream:
+            label=check_example(name,m.size,stream)
+        counts[label]=counts.get(label,0)+1
+    print("Verified exact public-only BOA dotenv templates:",json.dumps(counts,sort_keys=True))
+
 def safe_member(name):
     require(isinstance(name,str) and 0 < len(name) <= 1024 and not name.startswith("/")
             and "\\" not in name and all(ord(c)>=32 and ord(c)!=127 for c in name),
             "Unsafe build archive path.")
     parts=name.split("/")
     require(all(p not in ("",".","..") and p.lower() not in DENIED
-                and not p.lower().startswith(".env") for p in parts),
+                and (not p.lower().startswith(".env") or example_path(name) and i==len(parts)-1)
+                for i,p in enumerate(parts)),
             "Unsafe or credential-bearing build archive path.")
     require(name=="manifest.json" or parts[0]=="output","Unexpected build archive root.")
 
@@ -264,6 +298,8 @@ def member_map(archive):
                 and (m.isfile() or m.size==0), "Invalid or oversized build archive member.")
         total+=m.size
         require(total<=MAX_ARCHIVE,"Build archive expansion exceeds limit.")
+        if example_path(m.name):
+            require(m.isfile() and example_size(m.size),"Dotenv template must be an exact-sized physical BOA file.")
         if m.issym(): safe_link(m)
         result[m.name]=m
     manifest=result.get("manifest.json")
@@ -287,6 +323,8 @@ def pack(output, destination, expected):
             safe_member(name); count+=1
             require(count<=MAX_COUNT,"Build archive member limit exceeded.")
             mode=path.lstat().st_mode
+            if example_path(name):
+                require(stat.S_ISREG(mode),"Dotenv template must be a physical BOA file.")
             info=tarfile.TarInfo(name)
             if stat.S_ISDIR(mode):
                 info.type=tarfile.DIRTYPE;info.mode=0o755;archive.addfile(info)
@@ -298,7 +336,10 @@ def pack(output, destination, expected):
                 info.size=path.stat().st_size;total+=info.size
                 require(info.size<=MAX_ENTRY and total<=MAX_ARCHIVE,"Build archive size limit exceeded.")
                 info.mode=0o755 if mode & 0o111 else 0o644
-                with path.open("rb") as source: archive.addfile(info,source)
+                with path.open("rb") as source:
+                    if example_path(name):
+                        check_example(name,info.size,source);source.seek(0)
+                    archive.addfile(info,source)
         emit(output,"output")
         def walk_error(_): raise release.ReleaseError("Unable to enumerate complete build output.")
         for folder,dirs,files in os.walk(output,followlinks=False,onerror=walk_error):
@@ -310,6 +351,7 @@ def pack(output, destination, expected):
     with tarfile.open(destination,mode="r:") as archive:
         members=member_map(archive)
         require(json.load(archive.extractfile(members["manifest.json"]))==expected,"Build archive manifest mismatch.")
+        verify_archive_examples(archive,members)
     print("Verified bounded raw prebuilt archive; files:",count,"bytes:",destination.stat().st_size)
 
 def file_digest(path):
@@ -347,6 +389,7 @@ def unpack(path, destination, expected):
     with tarfile.open(path,mode="r:") as archive:
         members=member_map(archive)
         require(json.load(archive.extractfile(members["manifest.json"]))==expected,"Build artifact context mismatch.")
+        verify_archive_examples(archive,members)
         items=[(name,m) for name,m in members.items() if name.startswith("output/")]
         for name,m in sorted(items,key=lambda item:item[0].count("/")):
             if m.isdir(): (destination / name.removeprefix("output/")).mkdir()
@@ -485,6 +528,8 @@ def self_test():
         (output/"static").mkdir();(output/"static/index.html").write_text("test")
         function=output/"functions"/"physical.func";function.mkdir(parents=True)
         (function/".vc-config.json").write_text("{}");(function/"index.js").write_text("test")
+        public_template=(release.ROOT/"apps/web/.env.example").read_bytes()
+        template=function/".env.example";template.write_bytes(public_template)
         (function/"node_modules").mkdir();(function/"node_modules"/"dependency").symlink_to("../index.js")
         (output/"functions"/"alias.func").symlink_to("physical.func")
         release.build_scan([],output)
@@ -494,6 +539,19 @@ def self_test():
         assert (destination/"static/index.html").read_bytes()==b"test"
         assert (destination/"functions"/"alias.func").is_symlink()
         assert (destination/"functions"/"physical.func"/"node_modules"/"dependency").is_symlink()
+        assert (destination/"functions"/"physical.func"/".env.example").read_bytes()==public_template
+        # Exact same-sized malicious bytes fail at sender and independently at receiver.
+        template.write_bytes(b"x"*len(public_template));rejects(pack,output,root/"bad-sender.tar",manifest)
+        template.write_bytes(public_template)
+        forged=root/"forged-template.tar"
+        with tarfile.open(archive,"r:") as src,tarfile.open(forged,"w:",format=tarfile.PAX_FORMAT) as dest:
+            for member in src:
+                if member.isfile():
+                    data=src.extractfile(member).read()
+                    if example_path(member.name):data=b"x"*member.size
+                    dest.addfile(member,io.BytesIO(data))
+                else:dest.addfile(member)
+        empty=root/"empty-template";empty.mkdir();rejects(unpack,forged,empty,manifest);assert not any(empty.iterdir())
         release.build_scan([],destination)
         wrong=root/"wrong";wrong.mkdir();rejects(unpack,archive,wrong,{**manifest,"sha":"c"*40})
         assert not any(wrong.iterdir())
@@ -507,7 +565,8 @@ def self_test():
             rejects(verify_artifact,env,archive,lambda _:{**fixture,field:v})
         rejects(verify_artifact,{**env,"ARTIFACT_DIGEST":"0"*64},archive,lambda _:fixture)
         for name in ("../escape","/escape","output/../escape","output/./escape","output/.env.local",
-                     "output/a\\b","other/file","output/","output/.git/config"):
+                     "output/a\\b","other/file","output/","output/.git/config","output/static/.env.example",
+                     "output/functions/x/.ENV.EXAMPLE","output/functions/x/.env.example/child","output/functions/x/.env.production.local"):
             rejects(safe_member,name)
         def info(name,kind=tarfile.REGTYPE,link=""):
             item=tarfile.TarInfo(name);item.type=kind;item.linkname=link;return item
@@ -521,6 +580,11 @@ def self_test():
                       [meta,out,info("output/missing/file")]):
             rejects(member_map,items)
         huge=info("output/huge");huge.size=MAX_ENTRY+1;rejects(member_map,[meta,out,huge])
+        funcs=info("output/functions",tarfile.DIRTYPE);fdir=info("output/functions/x",tarfile.DIRTYPE)
+        for bad in (info("output/functions/x/.env.example",tarfile.DIRTYPE),
+                    info("output/functions/x/.env.example",tarfile.SYMTYPE,"index.js"),
+                    info("output/functions/x/.env.example")):
+            rejects(member_map,[meta,out,funcs,fdir,bad])
     deployment={"id":"dpl_fixture","url":"https://crescedia-demo-preview.vercel.app","readyState":"READY","target":None}
     assert publish_identity(json.dumps({"status":"ok","deployment":deployment}))==("dpl_fixture",deployment["url"])
     for field,value in (("target","production"),("readyState","ERROR"),("url","https://wrong.example"),("id","bad")):
