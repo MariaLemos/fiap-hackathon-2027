@@ -40,8 +40,8 @@ CONFIRM = "PUBLISH_CRESCEDIA_PREVIEW"
 SHA = re.compile(r"[0-9a-f]{40}")
 COPILOT = "copilot-pull-request-reviewer[bot]"
 
-def gate(env, fetch, now=None):
-    require(env["GITHUB_REPOSITORY"] == REPO and env["GITHUB_EVENT_NAME"] == "workflow_dispatch"
+def gate(env, fetch, now=None, trigger=None):
+    require(env["GITHUB_REPOSITORY"] == REPO and env["GITHUB_EVENT_NAME"] == ("workflow_run" if trigger else "workflow_dispatch")
             and env["GITHUB_REF"] == "refs/heads/main" and env["REF_PROTECTED"] == "true",
             "Preview workflow must run from protected main.")
     source = env["CREDENTIAL_SOURCE"]
@@ -50,8 +50,9 @@ def gate(env, fetch, now=None):
         require((now or datetime.now(timezone.utc)) < foundation.TEMPORARY_CUTOFF, "Temporary credential expired.")
     main, sha = env["GITHUB_SHA"], env["EXPECTED_SHA"]
     require(SHA.fullmatch(main) and SHA.fullmatch(sha) and main != sha, "Invalid preview SHA.")
-    require(env["PREVIEW_CONFIRMATION"] == CONFIRM and env["BACKEND_VALIDATED_SHA"] == sha,
-            "Explicit preview and backend readiness approval required.")
+    if trigger is None:
+        require(env["PREVIEW_CONFIRMATION"] == CONFIRM and env["BACKEND_VALIDATED_SHA"] == sha,
+                "Explicit preview and backend readiness approval required.")
     branch = fetch("/branches/main")
     require(branch["protected"] is True and branch["commit"]["sha"] == main, "Protected main changed.")
     pr_id = env["PR_NUMBER"]
@@ -89,6 +90,8 @@ def gate(env, fetch, now=None):
     require(bool(trusted), "PR-specific Foundation run missing.")
     run = max(trusted, key=lambda r: (r["run_number"], r["run_attempt"]))
     require(run["status"] == "completed" and run["conclusion"] == "success", "Foundation not green.")
+    if trigger is not None:
+        require((run["id"], run["run_attempt"]) == trigger, "Stale triggering Foundation attempt.")
     jobs = fetch("/actions/runs/" + str(int(run["id"])) + "/attempts/" + str(int(run["run_attempt"])) + "/jobs?per_page=100")["jobs"]
     require(len(jobs) == len(foundation.REQUIRED) and {j["name"] for j in jobs} == foundation.REQUIRED
             and all(j["status"] == "completed" and j["conclusion"] == "success" for j in jobs),
@@ -155,7 +158,9 @@ def candidate_source(sha, secrets, main):
     git("merge-base", "--is-ancestor", main, sha)
     # Candidate may not substitute the required CI workflow or secret scanner.
     for path in (".github/workflows/foundation.yml", ".github/workflows/android-foundation.yml", "scripts/check-secrets.sh",
-                 "scripts/check-preflight.py", "scripts/verify-vercel-demo-preview.py"):
+                 "scripts/check-preflight.py", "scripts/verify-vercel-demo-preview.py",
+                 "scripts/verify-vercel-pr-preview.py", "scripts/auto-preview-vercel-demo.py",
+                 ".github/workflows/vercel-pr-preview.yml"):
         require(git("rev-parse", sha + ":" + path) == git("rev-parse", main + ":" + path), "Candidate changed trusted validation code.")
     raw = git("ls-tree", "-rlz", sha)
     tree = {}
@@ -279,9 +284,9 @@ def verify_hobby(fetch, source):
             "Exact Hobby team could not be verified; no paid fallback.")
 
 
-def main():
-    env = os.environ
-    sha = gate(env, foundation.get)
+def main(env=None, gate_check=gate, reuse=None):
+    env = os.environ if env is None else env
+    sha = gate_check(env, foundation.get)
     key = env["PUBLIC_SUPABASE_KEY"]
     require(hashlib.sha256(key.encode()).hexdigest() == PUBLIC_KEY_DIGEST, "Wrong public demo key.")
     release.check_public({"NEXT_PUBLIC_SUPABASE_URL": release.DEMO_URL, "NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY": key})
@@ -292,12 +297,15 @@ def main():
     def fetch(path): return release.api_get(path, token, TEAM)
     verify_hobby(lambda path: release.api_get(path, token), env["CREDENTIAL_SOURCE"])
     before = binding(fetch)
-    gate(env, foundation.get)  # recheck stale branch/main immediately before mutation
-    result = api_post(body, token)
+    gate_check(env, foundation.get)  # recheck stale branch/main immediately before mutation
+    result = reuse(fetch, sha, env["PR_NUMBER"], before[0]) if reuse else None
+    created = result is None
+    if created:
+        result = api_post(body, token)
     identifier = result.get("id", "")
     require(re.fullmatch(r"dpl_[A-Za-z0-9]+", identifier) and identifier != before[0],
             "Unexpected deployment ID; inspect before retry.")
-    print("Created separate preview deployment; ID:", identifier, flush=True)
+    print(("Created" if created else "Reusing") + " separate preview deployment; ID:", identifier, flush=True)
     deadline = time.monotonic() + 1200
     while True:
         data = fetch("/v13/deployments/" + identifier)
@@ -311,6 +319,7 @@ def main():
     require(not set(data.get("alias") or []) & set(before[1]), "Preview unexpectedly holds production alias.")
     status = https_status(url)
     print("Verified preview SHA:", sha, "| Production alias unchanged |", status, "|", url)
+    return url, status
 
 def self_test():
     # Only synthetic data; no network.
@@ -444,6 +453,15 @@ def self_test():
             raise AssertionError("Unexpected test endpoint")
         return fetch
     assert gate(env,fixture())==sha
+    automatic={k:v for k,v in env.items() if k not in ("PREVIEW_CONFIRMATION","BACKEND_VALIDATED_SHA")}
+    automatic["GITHUB_EVENT_NAME"]="workflow_run"
+    assert gate(automatic,fixture(),trigger=(1,1))==sha
+    reject(lambda: gate(automatic,fixture(),trigger=(1,2)))
+    reject(lambda: gate(automatic,fixture()))
+    reject(lambda: gate(env,fixture(),trigger=(1,1)))
+    reject(lambda: gate(automatic,fixture(review_sha=main_sha),trigger=(1,1)))
+    reject(lambda: gate({**automatic,"CREDENTIAL_SOURCE":"repository-temporary"},fixture(),
+                        foundation.TEMPORARY_CUTOFF,trigger=(1,1)))
     reject(lambda: gate({**env,"EXPECTED_SHA":main_sha},fixture()))
     reject(lambda: gate({**env,"GITHUB_REF":"refs/heads/feature/ui"},fixture()))
     reject(lambda: gate({**env,"BACKEND_VALIDATED_SHA":main_sha},fixture()))
