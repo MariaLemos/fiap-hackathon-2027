@@ -2,7 +2,7 @@
 import React from 'react';
 import { mount } from 'cypress/react';
 import 'cypress-axe';
-import { UIProvider, ScreenFrame, BrandText, RoutineAction } from '@hackathon/ui';
+import { UIProvider, ScreenFrame, BrandText, RoutineAction, RoutineStatus } from '@hackathon/ui';
 import { DayContent, WeekContent, FamilyAccessProvider, NavigationProvider, AccessRouteBoundary, WeeklyRoutineScreen } from '@hackathon/presentation';
 type ChildDay=React.ComponentProps<typeof DayContent>['day'];
 type ChildWeek=React.ComponentProps<typeof WeekContent>['week'];
@@ -63,6 +63,24 @@ describe('B07 componentes universais com estados sintéticos explícitos',()=>{
    expect(Math.abs(a.top-c.top)).to.be.at.most(1);
   });
  });
+ it('amarelo identifica atraso, nunca andamento ou espera de confirmação',()=>{
+  const statuses:ChildWeek={...week,localDate:'2026-12-30',occurrences:[
+   {...first,status:'pending',scheduledDate:'2026-12-29',title:'Atividade atrasada'},
+   {...first,id:'00000000-0000-4000-8000-000000000008',status:'in_progress',scheduledDate:'2026-12-30',title:'Atividade em andamento'},
+   {...first,id:'00000000-0000-4000-8000-000000000009',status:'awaiting_approval',scheduledDate:'2026-12-30',title:'Aguardando confirmação'}
+  ]};
+  cy.viewport(1280,900);
+  mount(<UIProvider><main><ScreenFrame logo={<BrandText>Fixture CresceDia</BrandText>}><WeekContent week={statuses}/></ScreenFrame></main></UIProvider>);
+  cy.get('[data-testid="routine-status-overdue"]').should('have.css','background-color','rgb(255, 243, 216)').and('contain.text','Atrasada');
+  cy.get('[data-testid="routine-status-in_progress"]').should('have.css','background-color','rgb(228, 220, 250)');
+  cy.get('[data-testid="routine-status-awaiting_approval"]').should('have.css','background-color','rgb(232, 240, 252)');
+ });
+ it('pendente tem selo branco contornado e cancelada cinza preenchido',()=>{
+  mount(<UIProvider><main><RoutineStatus kind="pending" label="Pendente"/><RoutineStatus kind="cancelled" label="Cancelada"/></main></UIProvider>);
+  cy.get('[data-testid="routine-status-pending"]').should('have.css','background-color','rgb(255, 255, 255)').and('have.css','border-top-width','1px').and('have.css','border-top-color','rgb(80, 64, 176)');
+  cy.get('[data-testid="routine-status-cancelled"]').should('have.css','background-color','rgb(102, 106, 117)').and('have.css','border-top-width','0px');
+  cy.injectAxe();cy.checkA11y('main');
+ });
  it('rótulo multilinha de ação mantém centro vertical e alvo mínimo',()=>{
   cy.viewport(320,640);
   mount(<UIProvider><main><ScreenFrame logo={<BrandText>Fixture CresceDia</BrandText>}><RoutineAction label="Um nome de criança com muitas palavras para testar alinhamento central" onPress={()=>{}} testID="routine-test-multiline"/></ScreenFrame></main></UIProvider>);
@@ -75,18 +93,25 @@ describe('B07 componentes universais com estados sintéticos explícitos',()=>{
   });
  });
  it('calendário preserva ordem de datas com tarefas em dias não consecutivos e nomes longos',()=>{
-  const varied:ChildWeek={...week,occurrences:[{...first,scheduledDate:'2026-12-30',title:'Uma atividade de leitura com título bastante longo para testar a quebra de linha'},{...first,id:'00000000-0000-4000-8000-000000000005',scheduledDate:'2027-01-02',title:'Atividade no sábado'}]};
+  const varied:ChildWeek={...week,localDate:'2026-12-30',occurrences:[{...first,scheduledDate:'2026-12-30',title:'Uma atividade de leitura com título bastante longo para testar a quebra de linha'},{...first,id:'00000000-0000-4000-8000-000000000005',scheduledDate:'2027-01-02',title:'Atividade no sábado'}]};
   cy.viewport(320,640);
   mount(<UIProvider><main><ScreenFrame logo={<BrandText>Fixture CresceDia</BrandText>}><WeekContent week={varied}/></ScreenFrame></main></UIProvider>);
   cy.get('body').invoke('css','margin','0');
-  const checkOrder=()=>cy.get('[data-testid^="routine-calendar-"]').should(cards=>{
+  const checkOrder=()=>cy.get('[data-testid^="routine-calendar-20"]').should(cards=>{
    expect(Array.from(cards,card=>card.getAttribute('data-testid'))).to.deep.eq(['routine-calendar-2026-12-28','routine-calendar-2026-12-29','routine-calendar-2026-12-30','routine-calendar-2026-12-31','routine-calendar-2027-01-01','routine-calendar-2027-01-02','routine-calendar-2027-01-03']);
    for(const card of Array.from(cards))expect(card.scrollWidth).to.be.at.most(card.clientWidth+1);
   });
+  const firstVisible=(date:string)=>cy.get('[data-testid="routine-calendar-scroll"]').should(scroll=>{
+   const rect=scroll[0].getBoundingClientRect(),card=scroll.find('[data-testid="routine-calendar-'+date+'"]')[0].getBoundingClientRect();
+   expect(Math.abs(rect.left-card.left)).to.be.at.most(2);
+  });
   checkOrder();cy.get('body').then(body=>expect(body[0].scrollWidth).to.be.at.most(320));
+  firstVisible('2026-12-30');
+  cy.get('[data-testid="routine-calendar-prev"]').click();firstVisible('2026-12-29');
+  cy.get('[data-testid="routine-calendar-next"]').click();firstVisible('2026-12-30');
   cy.get('[data-testid="routine-calendar-2026-12-30"]').contains('Uma atividade de leitura com título bastante longo para testar a quebra de linha').should('exist');
   cy.get('[data-testid="routine-calendar-2027-01-02"]').contains('Atividade no sábado').should('exist');
-  cy.viewport(1280,900);checkOrder();cy.injectAxe();cy.checkA11y('main');
+  cy.viewport(1280,900);checkOrder();firstVisible('2026-12-30');cy.injectAxe();cy.checkA11y('main');
  });
 });
 
@@ -100,7 +125,7 @@ describe('B07 seleção semanal mantém foco de teclado durante mudanças de esc
   const unavailable=async()=>({ok:false,error:'unavailable'} as const);
   const basePort:BasePort={subscribeIdentityChange:()=>()=>{},getContext:async()=>({ok:true,data:{kind:'guardian',profile:{id:id(7),displayName:'Responsável'},families:[familyA,familyB]}}),
    signUpGuardian:unavailable,loginGuardian:unavailable,signOut:unavailable,createFamily:unavailable,createChild:unavailable,generatePairingCode:unavailable,pairChildDevice:unavailable,listChildDevices:unavailable,revokeProfileAccess:unavailable,revokePairingCode:unavailable};
-  const readWeek=cy.stub().callsFake(async(input:{familyId:string;childId:string;weekStart?:string})=>({ok:true,data:{...week,occurrences:[{...first,title:'Rotina de '+input.childId} ]}})).as('readWeek');
+  const readWeek=cy.stub().as('readWeek').callsFake(async(input:{familyId:string;childId:string;weekStart?:string})=>({ok:true,data:{...week,weekStart:input.weekStart??week.weekStart,weekEnd:input.weekStart?'2026-12-27':week.weekEnd,occurrences:[{...first,id:input.childId,scheduledDate:input.weekStart??first.scheduledDate,title:'Rotina de '+input.childId} ]}}));
   const port={...basePort,getMyDay:unavailable,getChildWeek:readWeek};
   const nav:React.ComponentProps<typeof NavigationProvider>['navigation']={logo:<BrandText>Fixture CresceDia</BrandText>,push:()=>{},replace:()=>{},back:()=>{},Link:({children})=><>{children}</>};
   mount(<UIProvider><main><NavigationProvider navigation={nav}><FamilyAccessProvider port={port} deviceLabel="Fixture"><AccessRouteBoundary route="guardian"><WeeklyRoutineScreen/></AccessRouteBoundary></FamilyAccessProvider></NavigationProvider></main></UIProvider>);
@@ -112,16 +137,63 @@ describe('B07 seleção semanal mantém foco de teclado durante mudanças de esc
   };
   select('Família A');
   cy.get('button[aria-label="Criança A"]').should('exist');
-  cy.get('@readWeek').should('not.have.been.called');
+  cy.get('button[aria-label="Toda a família"]').should('have.attr','aria-pressed','true');
+  cy.contains('Rotina de '+id(2)).should('exist');cy.contains('Rotina de '+id(3)).should('exist');
   select('Criança A');
   cy.contains('Rotina de '+id(2)).should('exist');cy.get('button[aria-label="Criança A"]').should('be.focused');
+  cy.get('[data-testid="routine-week-prev"]').click();
+  cy.get('@readWeek').should('have.been.calledWith',{familyId:id(1),childId:id(2),weekStart:'2026-12-21'});
   select('Criança B');
+  cy.get('@readWeek').should('have.been.calledWith',{familyId:id(1),childId:id(3),weekStart:'2026-12-21'});
   cy.contains('Rotina de '+id(3)).should('exist');cy.contains('Rotina de '+id(2)).should('not.exist');cy.get('button[aria-label="Criança B"]').should('be.focused');
   select('Família B');
   cy.get('button[aria-label="Criança C"]').should('exist');cy.get('button[aria-label="Família B"]').should('be.focused');
   cy.contains('Rotina de '+id(3)).should('not.exist');
+  cy.contains('Rotina de '+id(5)).should('exist');cy.contains('Rotina de '+id(6)).should('exist');
   select('Criança C');
   cy.contains('Rotina de '+id(5)).should('exist');cy.get('button[aria-label="Criança C"]').should('be.focused');
   cy.get('@readWeek').should('have.been.calledWith',{familyId:id(4),childId:id(5),weekStart:undefined});
+ });
+});
+
+describe('B07 painel semanal consolidado rejeita respostas incompletas ou divergentes',()=>{
+ const id=(n:number)=>'00000000-0000-4000-8000-00000000000'+n;
+ const family={id:id(1),name:'Família',timezone:week.timezone,children:[{id:id(2),displayName:'Criança A',avatarKey:null},{id:id(3),displayName:'Criança B',avatarKey:null}]};
+ const scenarios:{name:string;divergence:Partial<ChildWeek>|null}[]=[
+  {name:'falha na consulta',divergence:null},
+  {name:'data local divergente',divergence:{localDate:'2026-12-29'}},
+  {name:'início da semana divergente',divergence:{weekStart:'2026-12-21'}},
+  {name:'fim da semana divergente',divergence:{weekEnd:'2026-12-27'}},
+  {name:'fuso divergente',divergence:{timezone:'UTC'}}
+ ];
+ for(const {name,divergence} of scenarios)it(name+' e recuperação ao tentar novamente',()=>{
+  let compatible=false;
+  type BasePort=NonNullable<React.ComponentProps<typeof FamilyAccessProvider>['port']>;
+  const unavailable=async()=>({ok:false,error:'unavailable'} as const);
+  const basePort:BasePort={subscribeIdentityChange:()=>()=>{},getContext:async()=>({ok:true,data:{kind:'guardian',profile:{id:id(4),displayName:'Responsável'},families:[family]}}),
+   signUpGuardian:unavailable,loginGuardian:unavailable,signOut:unavailable,createFamily:unavailable,createChild:unavailable,generatePairingCode:unavailable,pairChildDevice:unavailable,listChildDevices:unavailable,revokeProfileAccess:unavailable,revokePairingCode:unavailable};
+  const readWeek=cy.stub().as('readWeek').callsFake(async(input:{childId:string})=>{
+   const second=input.childId===family.children[1].id;
+   if(second&&!compatible&&!divergence)return {ok:false,error:'unavailable'} as const;
+   return {ok:true,data:{...week,occurrences:[{...first,id:second?id(8):first.id,title:second?'Rotina exclusiva B':'Rotina exclusiva A',status:second?'awaiting_approval':'completed'}],
+    ...(second&&!compatible?divergence:{})}} as const;
+  });
+  const port={...basePort,getMyDay:unavailable,getChildWeek:readWeek};
+  const nav:React.ComponentProps<typeof NavigationProvider>['navigation']={logo:<BrandText>Fixture CresceDia</BrandText>,push:()=>{},replace:()=>{},back:()=>{},Link:({children})=><>{children}</>};
+  mount(<UIProvider><main><NavigationProvider navigation={nav}><FamilyAccessProvider port={port} deviceLabel="Fixture"><AccessRouteBoundary route="guardian"><WeeklyRoutineScreen/></AccessRouteBoundary></FamilyAccessProvider></NavigationProvider></main></UIProvider>);
+  cy.contains('Não foi possível carregar').should('exist');
+  cy.get('@readWeek').should('have.been.calledTwice');
+  cy.get('[data-testid^="routine-count-"]').should('not.exist');
+  cy.contains('Rotina exclusiva A').should('not.exist');cy.contains('Rotina exclusiva B').should('not.exist');
+  cy.contains('Nenhuma atividade nesta semana.').should('not.exist');
+  cy.then(()=>{compatible=true;});
+  cy.contains('button','Tentar novamente').click();
+  cy.contains('Rotina exclusiva A').should('exist');cy.contains('Rotina exclusiva B').should('exist');
+  cy.get('[data-testid="routine-count-completed"]').contains(/^1$/).should('exist');
+  cy.get('[data-testid="routine-count-pending"]').contains(/^0$/).should('exist');
+  cy.get('[data-testid="routine-count-awaiting"]').contains(/^1$/).should('exist');
+  cy.contains('Não foi possível carregar').should('not.exist');
+  cy.contains('Nenhuma atividade nesta semana.').should('not.exist');
+  cy.get('@readWeek').should('have.callCount',4);
  });
 });

@@ -6,9 +6,9 @@ appId: com.hackathon2027.app
     timeout: 25000
 - scrollUntilVisible:
     element:
-      text: "Área das crianças"
+      text: "Sou criança"
     direction: DOWN
-- tapOn: "Área das crianças"
+- tapOn: "Sou criança"
 - extendedWaitUntil:
     visible: "Vamos começar?"
     timeout: 20000

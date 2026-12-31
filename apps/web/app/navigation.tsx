@@ -6,7 +6,7 @@ import { NavigationProvider, type RouteLinkProps } from '@hackathon/presentation
 import type { PropsWithChildren } from 'react';
 
 function RouteLink({ to, label, children, tone }: RouteLinkProps) {
-  return <Link href={to} aria-label={label} className={tone?'route-link routine-shortcut routine-shortcut-'+tone:'route-link'}>{children}</Link>;
+  return <Link href={to} aria-label={label} className={tone==='home'?'route-link home-action':tone==='section-action'?'route-link section-action':tone?'route-link routine-shortcut routine-shortcut-'+tone:'route-link'}>{children}</Link>;
 }
 export function WebNavigation({ children }: PropsWithChildren) {
   const router = useRouter();

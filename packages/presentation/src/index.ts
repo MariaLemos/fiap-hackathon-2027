@@ -7,7 +7,7 @@ export { GuardianAccessView, GuardianConfirmationView, FamilyCreationView, Famil
 
 export { useGuardianAccessForm, useFamilyCreationForm, useChildCreationForm, useChildPairingForm, suggestedFamilyTimezone } from './family-access-forms';
 
-export { FamilyAccessProvider, AccessRouteBoundary, useFamilyAccess, accessDestination, type AccessRouteKind, type AccessScopeState } from './family-access-provider';
+export { FamilyAccessProvider, AccessRouteBoundary, useFamilyAccess, accessDestination, authorizationFreshnessMs, isFreshAuthorization, type AccessRouteKind, type AccessScopeState } from './family-access-provider';
 export { GuardianEntryScreen, FamilyAccessScreen, PairingAuthorizationScreen, ChildPairingScreen } from './family-access-screens';
 
 export { GuardianCoordinationScreen, GuardianInviteAcceptanceScreen } from './guardian-invite-screens';
@@ -18,3 +18,7 @@ export { WeeklyRoutineScreen, DayContent, WeekContent } from './routine-screens'
 export { createTimerStore,type TimerStore } from './execution-timer';
 
 export { GuidedTaskView } from './guided-task-screen';
+
+export { FamilyTodayPreview } from './family-today-preview';
+
+export { ChildAvatarSelector } from './child-avatar-selector';

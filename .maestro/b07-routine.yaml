@@ -6,9 +6,9 @@ appId: com.hackathon2027.app
     timeout: 25000
 - scrollUntilVisible:
     element:
-      text: "Área das crianças"
+      text: "Sou criança"
     direction: DOWN
-- tapOn: "Área das crianças"
+- tapOn: "Sou criança"
 - extendedWaitUntil:
     visible: "Vamos começar?"
     timeout: 20000
@@ -75,9 +75,9 @@ appId: com.hackathon2027.app
 - tapOn: "Voltar ao início"
 - scrollUntilVisible:
     element:
-      text: "Área dos responsáveis"
+      text: "Sou responsável"
     direction: DOWN
-- tapOn: "Área dos responsáveis"
+- tapOn: "Sou responsável"
 - extendedWaitUntil:
     visible: "Bem-vindo de volta"
     timeout: 20000
@@ -115,7 +115,7 @@ appId: com.hackathon2027.app
     timeout: 20000
 - tapOn: "Criança Android A"
 - extendedWaitUntil:
-    visible: "Semana de Criança Android A"
+    visible: "Pendentes"
     timeout: 20000
 - scrollUntilVisible:
     element:
@@ -140,7 +140,7 @@ appId: com.hackathon2027.app
     timeout: 20000
 - tapOn: "Criança Android B"
 - extendedWaitUntil:
-    visible: "Semana de Criança Android B"
+    visible: "Pendentes"
     timeout: 20000
 - scrollUntilVisible:
     element:

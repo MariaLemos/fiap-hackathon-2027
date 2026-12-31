@@ -1,16 +1,28 @@
 import type { PropsWithChildren, ReactNode } from 'react';
+import { BrandCanvas } from './brand-backdrop';
 import { Button, Text, XStack, YStack, ScrollView, isWeb } from 'tamagui';
 
 export const brand = {
   ink: '#252343', paper: '#FBF9FF', surface: '#FFFFFF', primary: '#5040B0',
   muted: '#625C76', border: '#7A718E', honey: '#FFCA65', mint: '#A8E5CF',
-  coral: '#F59285', lavender: '#F4F0FF', error: '#A5324D', errorSurface: '#FCE7E8',
+  coral: '#F59285', lavender: '#F4F0FF', panelLavender: '#F0EBFB', iconLavender: '#E4DCFA', warningInk: '#72500D', error: '#A5324D', errorSurface: '#FCE7E8',
+} as const;
+
+/** Approved task status palette. The label always conveys the actual state. */
+export const taskStatusColors = {
+ pending: { fill: brand.surface, text: brand.primary, outlined: true },
+ in_progress: { fill: brand.iconLavender, text: brand.primary, outlined: false },
+ awaiting_approval: { fill: '#E8F0FC', text: '#284D8A', outlined: false },
+ completed: { fill: '#E8F6F0', text: '#20604D', outlined: false },
+ overdue: { fill: '#FFF3D8', text: brand.warningInk, outlined: false },
+ returned: { fill: brand.errorSurface, text: brand.error, outlined: false },
+ cancelled: { fill: '#666A75', text: brand.surface, outlined: false },
 } as const;
 
 // Tamagui v3 interprets numeric lineHeight as a ratio, not dp.
-export function BrandText({ children, title = false }: PropsWithChildren<{ title?: boolean }>) {
-  return <Text accessibilityRole={title ? 'header' : undefined} fontFamily="brand" fontSize={title ? 28 : 16}
-    lineHeight={title ? 36 / 28 : 24 / 16} fontWeight={title ? '700' : '400'} color={brand.ink}>{children}</Text>;
+export function BrandText({ children, title = false, size }: PropsWithChildren<{ title?: boolean; size?:number }>) {
+  return <Text accessibilityRole={title ? 'header' : undefined} fontFamily="brand" fontSize={size ?? (title ? 28 : 16)}
+    lineHeight={title ? 1.3 : 1.5} fontWeight={title ? '700' : '400'} color={title?brand.primary:brand.ink} flexShrink={1} maxWidth="100%">{children}</Text>;
 }
 export function BrandButton({ children, onPress }: PropsWithChildren<{ onPress: () => void }>) {
   return <Button minHeight={48} height="auto" paddingVertical={12} paddingHorizontal={20}
@@ -19,23 +31,23 @@ export function BrandButton({ children, onPress }: PropsWithChildren<{ onPress: 
     opacity={{ default: 1, press: 0.85 }} onPress={onPress}>{children}</Button>;
 }
 export function Surface({ children, tone = 'neutral' }: PropsWithChildren<{ tone?: 'neutral' | 'support' | 'reward' | 'attention' }>) {
-  const color = { neutral: brand.surface, support: brand.mint, reward: brand.honey, attention: brand.coral }[tone];
-  return <YStack backgroundColor={color} padding={20} borderRadius={24} gap={12} borderWidth={1} borderColor={brand.border}>{children}</YStack>;
+  const color = ({ neutral: brand.surface, support: brand.surface, reward: brand.panelLavender, attention: brand.errorSurface } as const)[tone];
+  return <YStack backgroundColor={color} padding={16} borderRadius={20} gap={12} borderWidth={1} borderColor="#DDD7EA" minWidth={0}>{children}</YStack>;
 }
 export function ScreenFrame({ logo, navigation, children }: PropsWithChildren<{ logo: ReactNode; navigation?: ReactNode }>) {
-  return <ScrollView flex={1} width="100%" backgroundColor={brand.paper} keyboardShouldPersistTaps="handled" keyboardDismissMode="on-drag" automaticallyAdjustKeyboardInsets>
+  return <BrandCanvas><ScrollView flex={1} width="100%" backgroundColor="transparent" position="relative" zIndex={1} keyboardShouldPersistTaps="handled" keyboardDismissMode="on-drag" automaticallyAdjustKeyboardInsets>
     <YStack width="100%" maxWidth={960} alignSelf="center" padding={20} gap={24}>
       <XStack gap={16} alignItems="center" flexWrap="wrap">{logo}{navigation}</XStack>
       {children}
     </YStack>
-  </ScrollView>;
+  </ScrollView></BrandCanvas>;
 }
 export function Feedback({ state, retry }: { state: 'loading' | 'empty' | 'error'; retry?: () => void }) {
   const title = { loading: 'Carregando…', empty: 'Nada por aqui ainda', error: 'Não foi possível carregar' }[state];
   const body = { loading: 'Aguarde um momento.', empty: 'As informações vão aparecer aqui quando estiverem disponíveis.', error: 'Tente novamente.' }[state];
   return <YStack accessibilityLiveRegion="polite" accessibilityRole={state === 'error' ? 'alert' : undefined}
     backgroundColor={state === 'error' ? brand.errorSurface : brand.lavender} padding={20} borderRadius={16} gap={12}>
-    <BrandText title>{title}</BrandText><BrandText>{body}</BrandText>
+    <BrandText title size={20}>{title}</BrandText><BrandText>{body}</BrandText>
     {state === 'error' && retry && <BrandButton onPress={retry}>Tentar novamente</BrandButton>}
   </YStack>;
 }

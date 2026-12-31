@@ -1,8 +1,9 @@
 'use client';
 
-import type { PropsWithChildren, ReactNode } from 'react';
-import type { AccessError, ChildSummary } from '@hackathon/core';
-import { AccessAction, AccessField, AccessNotice, AccessPanel, BrandText, Grid, GridItem, ScreenFrame, Surface, type FieldControl } from '@hackathon/ui';
+import { useEffect, useRef, type PropsWithChildren, type ReactNode } from 'react';
+import { isChildAvatarKey, type ChildAvatarKey, type AccessError, type ChildSummary } from '@hackathon/core';
+import { ChildAvatarSelector } from './child-avatar-selector';
+import { AccessAction, AccessField, AccessNotice, AccessPanel, BrandText, ScreenFrame, Surface, type FieldControl, RoutineFrame, RoutineStack, RoutineText, RoutineBox, RoutineAction, RoutineColumns, RoutineFlex, brand, useRoutineWide, FamilyOverviewColumns, FamilyProfileRow, FamilyOverviewBanner } from '@hackathon/ui';
 
 /** Presentation-only models. The integration owner supplies validated session state and callbacks. */
 type Frame = { logo: ReactNode };
@@ -28,8 +29,8 @@ function Problem({ errorCode }: ActionState) {
 function Pending({ pending }: ActionState) {
   return pending ? <AccessNotice kind="info">Aguarde um momento…</AccessNotice> : null;
 }
-function FrameLayout({ logo, children }: PropsWithChildren<Frame>) {
-  return <ScreenFrame logo={logo}><AccessPanel>{children}</AccessPanel></ScreenFrame>;
+function FrameLayout({ logo, children, wide=false }: PropsWithChildren<Frame & {wide?:boolean}>) {
+  return <ScreenFrame logo={logo}><AccessPanel wide={wide}>{children}</AccessPanel></ScreenFrame>;
 }
 
 export function GuardianAccessView({ logo, mode, email, password, pending = false, errorCode, onSubmit, onSwitchMode, onCancel, onInvite }: Frame & FormAction & {
@@ -84,33 +85,45 @@ export function FamilyCreationView({ logo, name, guardianName, timezone, pending
   </FrameLayout>;
 }
 
-export type ChildCardView = Pick<ChildSummary, 'id' | 'displayName'>;
-export function FamilyOverviewView({ logo, familyName, guardianName, children, childName, pending = false, errorCode, onSubmit, onOpenPairing, onSignOut, onChooseFamily, onSettings, onWeek }: Frame & FormAction & {
+export type ChildCardView = Pick<ChildSummary, 'id' | 'displayName'> & { avatarKey?: string|null };
+export function FamilyOverviewView({ logo, familyName, guardianName, children, childName, pending = false, errorCode, onSubmit, onOpenPairing, onSignOut, onChooseFamily, onSettings, onWeek, childFormOpen, onOpenChildForm, onCancelChildForm, todayPreview, avatarKey="star", onAvatarChange }: Frame & FormAction & {
   familyName: string; guardianName: string; children: readonly ChildCardView[]; childName: FieldControl;
   onOpenPairing: (childId: string) => void; onSignOut: () => void; onChooseFamily?: () => void; onSettings?: () => void; onWeek?:()=>void;
+  childFormOpen: boolean; onOpenChildForm: ()=>void; onCancelChildForm: ()=>void; todayPreview?: ReactNode; avatarKey?: ChildAvatarKey; onAvatarChange?:(value:ChildAvatarKey)=>void;
 }) {
-  return <FrameLayout logo={logo}>
-    <BrandText title>{familyName}</BrandText>
-    <BrandText>Olá, {guardianName}! Organize os acessos das crianças da sua família.</BrandText>
-    <Surface tone="support">
-      <BrandText title>Perfis das crianças</BrandText>
-      {children.length === 0 ? <AccessNotice kind="info">Nenhum perfil cadastrado. Adicione a primeira criança abaixo.</AccessNotice> :
-        <Grid>{children.map(child => <GridItem key={child.id}><Surface>
-          <BrandText title>{child.displayName}</BrandText>
-          <AccessAction secondary disabled={pending} onPress={() => onOpenPairing(child.id)}>Acesso de {child.displayName}</AccessAction>
-        </Surface></GridItem>)}</Grid>}
-    </Surface>
-    {onWeek&&<AccessAction secondary disabled={pending} onPress={onWeek}>Painel semanal</AccessAction>}
-    <Surface>
-      <BrandText title>Adicionar criança</BrandText>
-      <AccessField label="Nome da criança" testID="child-name" field={childName} disabled={pending} onSubmit={onSubmit} hint="Não é necessário informar e-mail ou senha da criança." />
-      <Problem errorCode={errorCode} /><Pending pending={pending} />
-      <AccessAction disabled={pending} onPress={onSubmit}>{pending ? 'Aguarde…' : 'Cadastrar criança'}</AccessAction>
-    </Surface>
-    {onChooseFamily && <AccessAction secondary disabled={pending} onPress={onChooseFamily}>Escolher outra família</AccessAction>}
-    {onSettings && <AccessAction secondary disabled={pending} onPress={onSettings}>Configurações</AccessAction>}
-    <AccessAction secondary disabled={pending} onPress={onSignOut}>Sair da conta</AccessAction>
-  </FrameLayout>;
+  const wide=useRoutineWide();
+  const toggle=useRef<{focus?:()=>void}|null>(null),wasOpen=useRef(childFormOpen);
+  useEffect(()=>{
+    if(wasOpen.current&&!childFormOpen)toggle.current?.focus?.();
+    wasOpen.current=childFormOpen;
+  },[childFormOpen]);
+  const profiles=<RoutineBox padding={wide?20:16} fill={brand.surface} testID="family-profiles-panel">
+    <RoutineText heading bold size={20} color={brand.primary}>Perfis das crianças</RoutineText>
+    {children.length === 0 ? <AccessNotice kind="info">Nenhum perfil cadastrado. Use Adicionar criança para criar o primeiro perfil.</AccessNotice> :
+      <RoutineStack gap={10}>{children.map((child,index)=><FamilyProfileRow key={child.id} index={index} name={child.displayName} avatarKey={isChildAvatarKey(child.avatarKey)?child.avatarKey:"star"} disabled={pending}
+        onOpen={()=>onOpenPairing(child.id)}/>)}</RoutineStack>}
+    <AccessAction testID="family-add-child" expanded={childFormOpen} focusRef={node=>{toggle.current=node as typeof toggle.current;}}
+      disabled={pending} onPress={childFormOpen?onCancelChildForm:onOpenChildForm}>Adicionar criança</AccessAction>
+    {childFormOpen&&<RoutineStack gap={10} testID="family-child-form">
+      <AccessField label="Nome da criança" testID="child-name" field={childName} disabled={pending} onSubmit={onSubmit} autoFocus required hint="Não é necessário informar e-mail ou senha da criança." />
+      {onAvatarChange&&<ChildAvatarSelector value={avatarKey} onChange={onAvatarChange} disabled={pending}/>}
+      <Problem errorCode={errorCode} /><Pending pending={pending}/>
+      <AccessAction disabled={pending} onPress={onSubmit}>{pending?'Aguarde…':'Cadastrar criança'}</AccessAction>
+      <AccessAction secondary disabled={pending} onPress={onCancelChildForm}>Cancelar</AccessAction>
+    </RoutineStack>}
+  </RoutineBox>;
+  const create=<RoutineBox padding={wide?20:16} fill={brand.panelLavender} testID="family-create-panel">
+    {todayPreview??<RoutineText heading bold size={20} color={brand.primary}>Em família</RoutineText>}
+    {onWeek&&<RoutineAction kind="outline" label="Painel semanal" icon="calendar" disabled={pending} onPress={onWeek}/>}
+    {onChooseFamily&&<RoutineAction kind="outline" label="Escolher outra família" disabled={pending} onPress={onChooseFamily}/>}
+  </RoutineBox>;
+  return <RoutineFrame logo={logo}>
+    <FamilyOverviewBanner name={familyName} guardianName={guardianName} actions={<>
+      {onSettings&&<RoutineAction kind="banner-icon" label="Configurações" display="" icon="settings" testID="family-settings" disabled={pending} onPress={onSettings}/>}
+      <RoutineAction kind="banner-icon" label="Sair da conta" display="" icon="exit" testID="family-signout" disabled={pending} onPress={onSignOut}/>
+    </>}/>
+    <FamilyOverviewColumns profiles={profiles} create={create}/>
+  </RoutineFrame>;
 }
 
 export type PairingCodeView = { id: string; code: string; expiresAtLabel: string };
@@ -122,12 +135,13 @@ export function PairingAuthorizationView({ logo, childName, code, devices, selec
   onSelectDevice: (accessId: string) => void; onConfirmRevocation: (accessId: string) => void;
   onCancelRevocation: () => void; onBack: () => void; devicesState?: 'ready' | 'loading' | 'error'; onRetryDevices?: () => void; devicesRefreshing?: boolean; onRefreshDevices?: () => void;
 }) {
+  const wide=useRoutineWide();
   const selected = devices.find(d => d.id === selectedAccessId && d.revokedAtLabel === null);
-  return <FrameLayout logo={logo}>
+  return <FrameLayout logo={logo} wide>
     <BrandText title>Acesso de {childName}</BrandText>
     <BrandText>Autorize um aparelho para que a criança entre apenas no próprio perfil.</BrandText>
-    <Surface tone="reward">
-      <BrandText title>Código de acesso</BrandText>
+    <RoutineColumns wide={wide}><RoutineFlex><Surface tone="reward">
+      <BrandText title size={20}>Código de acesso</BrandText>
       {code ? <>
         <BrandText>Informe este código no aparelho da criança.</BrandText>
         <Surface><BrandText title>{code.code}</BrandText><BrandText>Válido até: {code.expiresAtLabel}</BrandText></Surface>
@@ -137,9 +151,9 @@ export function PairingAuthorizationView({ logo, childName, code, devices, selec
         <BrandText>Gere um código temporário para iniciar o acesso. O servidor determina sua validade.</BrandText>
         <AccessAction disabled={pending} onPress={onGenerate}>Gerar código</AccessAction>
       </>}
-    </Surface>
-    <Surface>
-      <BrandText title>Aparelhos vinculados</BrandText>
+    </Surface></RoutineFlex>
+    <RoutineFlex><Surface>
+      <BrandText title size={20}>Aparelhos vinculados</BrandText>
       {devicesState === 'loading' && <AccessNotice kind="info">Buscando aparelhos vinculados…</AccessNotice>}
       {devicesState === 'error' && <><AccessNotice kind="error">Não foi possível consultar os aparelhos.</AccessNotice>{onRetryDevices && <AccessAction secondary onPress={onRetryDevices}>Tentar novamente</AccessAction>}</>}
       {devicesState === 'ready' && onRefreshDevices && <AccessAction secondary disabled={pending || devicesRefreshing}
@@ -147,19 +161,19 @@ export function PairingAuthorizationView({ logo, childName, code, devices, selec
       {devicesRefreshing && devicesState === 'ready' && <AccessNotice kind="info">Buscando alterações nos aparelhos…</AccessNotice>}
       {devicesState === 'ready' && !devicesRefreshing && devices.length === 0 && <AccessNotice kind="info">Nenhum aparelho vinculado.</AccessNotice>}
       {devices.map(device => <Surface key={device.id}>
-        <BrandText title>{device.label}</BrandText>
+        <BrandText title size={20}>{device.label}</BrandText>
         <BrandText>Vinculado em: {device.createdAtLabel}</BrandText>
         {device.revokedAtLabel ? <AccessNotice kind="info">Acesso revogado em {device.revokedAtLabel}</AccessNotice> :
           <><BrandText>Acesso ativo</BrandText>
             <AccessAction secondary disabled={pending || devicesRefreshing || Boolean(selected)} onPress={() => onSelectDevice(device.id)}>Revogar acesso de {device.label}</AccessAction></>}
       </Surface>)}
       {selected && <Surface tone="attention">
-        <BrandText title>Revogar acesso deste aparelho?</BrandText>
+        <BrandText title size={20}>Revogar acesso deste aparelho?</BrandText>
         <BrandText>{selected.label} não poderá mais acessar o perfil. O histórico da criança será mantido.</BrandText>
         <AccessAction disabled={pending || devicesRefreshing} onPress={() => onConfirmRevocation(selected.id)}>Confirmar revogação</AccessAction>
         <AccessAction secondary disabled={pending} onPress={onCancelRevocation}>Manter acesso</AccessAction>
       </Surface>}
-    </Surface>
+    </Surface></RoutineFlex></RoutineColumns>
     <Problem errorCode={errorCode} /><Pending pending={pending} />
     <AccessAction secondary disabled={pending} onPress={onBack}>Voltar para família</AccessAction>
   </FrameLayout>;
