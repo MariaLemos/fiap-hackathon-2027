@@ -85,8 +85,10 @@ test.each(['error','localDate','weekStart','weekEnd','timezone'])('semana famili
  expect(await screen.findByText('Leitura da manhã')).toBeTruthy();
  expect(await screen.findByText('Rotina exclusiva B')).toBeTruthy();
  expect(within(screen.getByTestId('routine-count-completed')).getByText('1')).toBeTruthy();
+ expect(within(screen.getByTestId('routine-count-pending')).getByText('0')).toBeTruthy();
  expect(within(screen.getByTestId('routine-count-awaiting')).getByText('1')).toBeTruthy();
  expect(screen.queryByText('Não foi possível carregar')).toBeNull();
+ expect(screen.queryByText('Nenhuma atividade nesta semana.')).toBeNull();
  for(const c of children)expect(getChildWeek).toHaveBeenCalledWith({familyId:family.id,childId:c.id,weekStart:undefined});
  expect(getChildWeek).toHaveBeenCalledTimes(4);
 });
