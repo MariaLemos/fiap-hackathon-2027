@@ -37,6 +37,7 @@ permissions:
 concurrency:
   group: crescedia-vercel-demo
   cancel-in-progress: false
+  queue: max
 jobs:
   preview:
     if: ${{ github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/main' && github.ref_protected }}

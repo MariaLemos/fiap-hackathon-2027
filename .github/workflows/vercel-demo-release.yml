@@ -47,6 +47,7 @@ permissions:
 concurrency:
   group: crescedia-vercel-demo
   cancel-in-progress: false
+  queue: max
 
 jobs:
   release-environment:
