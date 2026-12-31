@@ -9,7 +9,7 @@ function Harness() {
   const [dark, setDark] = useState(false);
   return <UIProvider>
     <button onClick={() => setDark((value) => !value)}>Alternar tema</button>
-    <Theme name={dark ? 'dark' : 'light'}><FoundationScreen /></Theme>
+    <Theme name={dark ? 'dark' : 'light'}><main><FoundationScreen /></main></Theme>
   </UIProvider>;
 }
 

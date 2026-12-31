@@ -30,11 +30,11 @@ appId: com.hackathon2027.app
 - tapOn: "Voltar ao início"
 - scrollUntilVisible:
     element:
-      text: "Área dos responsáveis"
+      text: "Sou responsável"
     direction: DOWN
     timeout: 15000
     visibilityPercentage: 85
-- tapOn: "Área dos responsáveis"
+- tapOn: "Sou responsável"
 - extendedWaitUntil:
     visible: "Bem-vindo de volta"
     timeout: 20000
@@ -70,11 +70,12 @@ appId: com.hackathon2027.app
     timeout: 25000
 - scrollUntilVisible:
     element:
-      text: "Configurações"
+      id: family-settings
     direction: DOWN
     timeout: 15000
     visibilityPercentage: 85
-- tapOn: "Configurações"
+- tapOn:
+    id: family-settings
 - extendedWaitUntil:
     visible: "Gerenciar tarefas"
     timeout: 15000

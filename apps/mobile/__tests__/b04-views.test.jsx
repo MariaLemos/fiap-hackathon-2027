@@ -46,15 +46,35 @@ test('criação da família pede fuso editável e não adivinha dados', async ()
 });
 
 test('lista vários filhos e solicita o perfil correto, cadastro só envia callback', async () => {
-  const open = jest.fn(), submit = jest.fn();
-  await render(wrap(<FamilyOverviewView logo={logo} familyName="Família exemplo" guardianName="Responsável exemplo"
-    children={[{ id: 'fixture-a', displayName: 'Criança A' }, { id: 'fixture-b', displayName: 'Criança B' }]}
-    childName={field('Criança C')} onSubmit={submit} onOpenPairing={open} onSignOut={jest.fn()} />));
-  await fireEvent.press(screen.getByText('Acesso de Criança B'));
+  const open = jest.fn(), submit = jest.fn(), settings=jest.fn(), signOut=jest.fn();
+  function Fixture({familyName='Família exemplo'}){
+    const [expanded,setExpanded]=React.useState(false),[name,setName]=React.useState('');
+    return <FamilyOverviewView logo={logo} familyName={familyName} guardianName="Responsável exemplo"
+      children={[{id:'fixture-a',displayName:'Criança A'},{id:'fixture-b',displayName:'Criança B'}]}
+      childName={{value:name,onChange:setName}} onSubmit={submit} onOpenPairing={open} onSignOut={signOut} onSettings={settings}
+      childFormOpen={expanded} onOpenChildForm={()=>setExpanded(true)} onCancelChildForm={()=>{setName('');setExpanded(false);}}/>;
+  }
+  const rendered=await render(wrap(<Fixture/>));
+  expect(screen.getByTestId('family-overview-title')).toHaveTextContent('Família exemplo');
+  await rendered.rerender(wrap(<Fixture familyName="silva e Souza"/>));
+  expect(screen.getByTestId('family-overview-title')).toHaveTextContent('Família Silva e Souza');
+  await rendered.rerender(wrap(<Fixture familyName="família Almeida"/>));
+  expect(screen.getByTestId('family-overview-title')).toHaveTextContent('Família Almeida');
+  await fireEvent.press(screen.getByRole('button',{name:'Acesso de Criança B'}));
   expect(open).toHaveBeenCalledWith('fixture-b');
+  expect(screen.queryByLabelText('Nome da criança')).toBeNull();
+  await fireEvent.press(screen.getByText('Adicionar criança'));
+  await fireEvent.changeText(screen.getByLabelText('Nome da criança'),'Rascunho de teste');
+  await fireEvent.press(screen.getByText('Cancelar'));
+  expect(screen.queryByLabelText('Nome da criança')).toBeNull();expect(submit).not.toHaveBeenCalled();
+  await fireEvent.press(screen.getByText('Adicionar criança'));
+  expect(screen.getByLabelText('Nome da criança').props.value).toBe('');
+  await fireEvent.changeText(screen.getByLabelText('Nome da criança'),'Criança C');
   await fireEvent.press(screen.getByText('Cadastrar criança'));
   expect(submit).toHaveBeenCalledTimes(1);
-  expect(screen.queryByText('Acesso de Criança C')).toBeNull();
+  expect(screen.queryByRole('button',{name:'Acesso de Criança C'})).toBeNull();
+  await fireEvent.press(screen.getByRole('button',{name:'Configurações'}));expect(settings).toHaveBeenCalledTimes(1);
+  await fireEvent.press(screen.getByRole('button',{name:'Sair da conta'}));expect(signOut).toHaveBeenCalledTimes(1);
 });
 
 test('responsável recebe código do servidor e confirma revogação explicitamente', async () => {
@@ -97,7 +117,7 @@ test('criança só envia código e recebe orientação segura após revogação'
   await rendered.rerender(wrap(<ChildSessionBlockedView logo={logo} reason="revoked" onPairAgain={pairAgain} />));
   expect(screen.getByText('O acesso deste aparelho terminou')).toBeTruthy();
   expect(screen.queryByText('Meu dia')).toBeNull();
-  expect(screen.queryByText('Área dos responsáveis')).toBeNull();
+  expect(screen.queryByText('Sou responsável')).toBeNull();
   await fireEvent.press(screen.getByText('Informar novo código'));
   expect(pairAgain).toHaveBeenCalledTimes(1);
 });

@@ -5,7 +5,7 @@ appId: com.hackathon2027.app
     visible: "Pequenos passos, grandes conquistas"
     timeout: 25000
 - takeScreenshot: "b04-inicio"
-- tapOn: "Área dos responsáveis"
+- tapOn: "Sou responsável"
 - assertVisible: "Bem-vindo de volta"
 - tapOn:
     id: guardian-email
@@ -32,20 +32,25 @@ appId: com.hackathon2027.app
     timeout: 25000
 - scrollUntilVisible:
     element:
-      text: "Acesso de Criança Android A"
+      id: family-profile-access-0
     direction: DOWN
-- assertVisible: "Acesso de Criança Android A"
+- assertVisible:
+    id: family-profile-access-0
+- assertVisible: "Criança Android A"
 - takeScreenshot: "b04-familia-android"
 - scrollUntilVisible:
     element:
-      text: "Acesso de Criança Android B"
+      id: family-profile-access-1
     direction: DOWN
-- assertVisible: "Acesso de Criança Android B"
+- assertVisible:
+    id: family-profile-access-1
+- assertVisible: "Criança Android B"
 - scrollUntilVisible:
     element:
-      text: "Sair da conta"
-    direction: DOWN
-- tapOn: "Sair da conta"
+      id: family-signout
+    direction: UP
+- tapOn:
+    id: family-signout
 - extendedWaitUntil:
     visible: "Bem-vindo de volta"
     timeout: 20000
@@ -56,11 +61,11 @@ appId: com.hackathon2027.app
 - tapOn: "Voltar ao início"
 - scrollUntilVisible:
     element:
-      text: "Área das crianças"
+      text: "Sou criança"
     direction: DOWN
     timeout: 10000
     visibilityPercentage: 90
-- tapOn: "Área das crianças"
+- tapOn: "Sou criança"
 - assertVisible: "Vamos começar?"
 - scrollUntilVisible:
     element:

@@ -2,7 +2,7 @@ import React from 'react';
 import { Text } from 'react-native';
 import { render, screen, fireEvent } from '@testing-library/react-native';
 import { UIProvider, Feedback, brandFontBindingForPlatform } from '@hackathon/ui';
-import { ChildScreen, TaskDetailsScreen, NavigationProvider, FamilyAccessProvider, AccessRouteBoundary, routes } from '@hackathon/presentation';
+import { HomeScreen, ChildScreen, TaskDetailsScreen, NavigationProvider, FamilyAccessProvider, AccessRouteBoundary, routes } from '@hackathon/presentation';
 
 const nav = { push: jest.fn(), replace: jest.fn(), back: jest.fn(), Link: ({ label, to }) => <Text accessibilityRole="link" onPress={() => nav.push(to)}>{label}</Text>, logo: <Text>CresceDia</Text> };
 const child = { kind:'child', profile:{id:'fixture-child',displayName:'Criança exemplo',avatarKey:null}, family:{id:'fixture-family',name:'Família exemplo'} };
@@ -42,4 +42,12 @@ test.each([
 });
 test('na Web preserva Manrope CSS e não usa alias de arquivo nativo', () => {
   expect(brandFontBindingForPlatform('web')).toEqual({ family: 'Manrope, sans-serif', face: {} });
+});
+
+test('home compartilhada mantém acesso distinto, títulos e escolhas acessíveis',async()=>{
+ await render(<UIProvider><NavigationProvider navigation={nav}><HomeScreen/></NavigationProvider></UIProvider>);
+ expect(screen.getByText('Pequenos passos, grandes conquistas')).toBeTruthy();
+ expect(screen.getByText('Para responsáveis')).toBeTruthy();expect(screen.getByText('Para crianças')).toBeTruthy();
+ await fireEvent.press(screen.getByRole('link',{name:'Sou responsável'}));expect(nav.push).toHaveBeenLastCalledWith('/entrar');
+ await fireEvent.press(screen.getByRole('link',{name:'Sou criança'}));expect(nav.push).toHaveBeenLastCalledWith('/parear');
 });

@@ -66,15 +66,19 @@ appId: com.hackathon2027.app
 - extendedWaitUntil:
     visible: "Família Android"
     timeout: 25000
-- assertVisible: "Olá, Responsavel convidado! Organize os acessos das crianças da sua família."
+- assertVisible: "Olá, Responsavel convidado! Vamos celebrar os pequenos passos de cada dia."
 - scrollUntilVisible:
     element:
-      text: "Acesso de Criança Android A"
+      id: family-profile-access-0
     direction: DOWN
-- assertVisible: "Acesso de Criança Android A"
-- swipe:
-    start: 5%, 85%
-    end: 5%, 30%
-    duration: 650
-- assertVisible: "Acesso de Criança Android B"
+- assertVisible:
+    id: family-profile-access-0
+- assertVisible: "Criança Android A"
+- scrollUntilVisible:
+    element:
+      id: family-profile-access-1
+    direction: DOWN
+- assertVisible:
+    id: family-profile-access-1
+- assertVisible: "Criança Android B"
 - takeScreenshot: "b05-aceito"

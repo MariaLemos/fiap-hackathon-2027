@@ -1,5 +1,5 @@
 import { createClient } from '@supabase/supabase-js';
-import type { GuidedTaskPort, RoutineReadPort, TaskDefinitionPort, AccessContext, AccessError, ChildSummary, DeviceSummary, FamilyAccessPort, FamilySummary, GuardianSummary, PairingCode, Result, GuardianInvitePort, GuardianInvitation, GuardianCoordination } from '@hackathon/core';
+import { isChildAvatarKey, type ChildAvatarKey, type GuidedTaskPort, type RoutineReadPort, type TaskDefinitionPort, type AccessContext, type AccessError, type ChildSummary, type DeviceSummary, type FamilyAccessPort, type FamilySummary, type GuardianSummary, type PairingCode, type Result, type GuardianInvitePort, type GuardianInvitation, type GuardianCoordination } from '@hackathon/core';
 import { resolveSupabaseConfig } from './supabase-config';
 import { createGuidedRpcPort,type GuidedRpcArguments } from './guided-task-adapter';
 import { createRoutineRpcPort, type RoutineRpcArguments } from './routine-read-adapter';
@@ -14,7 +14,7 @@ type AccessRpcArguments = TaskRpcArguments & RoutineRpcArguments & GuidedRpcArgu
   revoke_guardian_membership: {p_family_id:string;p_membership_id:string};
   accept_guardian_invitation: {p_token:string;p_display_name:string};
   create_family: { p_name: string; p_guardian_name: string; p_timezone: string };
-  create_child: { p_family_id: string; p_display_name: string };
+  create_child: { p_family_id: string; p_display_name: string; p_avatar_key?: ChildAvatarKey | null };
   generate_pairing_code: { p_child_id: string };
   pair_child_device: { p_code: string; p_device_label: string | null };
   list_child_devices: { p_child_id: string };
@@ -306,7 +306,10 @@ export function createFamilyAccessPort(url: string | undefined, publicKey: strin
       return failure<AccessContext>('invalid_state');
     },
     createFamily: input => read(()=>rpc('create_family',{p_name:input.name,p_guardian_name:input.guardianName,p_timezone:input.timezone},context)),
-    createChild: input => read(()=>rpc('create_child',{p_family_id:input.familyId,p_display_name:input.displayName},child)),
+    createChild: input => input.avatarKey != null && !isChildAvatarKey(input.avatarKey)
+      ? Promise.resolve(failure('validation_error'))
+      : read(()=>rpc('create_child',{p_family_id:input.familyId,p_display_name:input.displayName,
+          ...(input.avatarKey === undefined ? {} : {p_avatar_key:input.avatarKey})},child)),
     generatePairingCode: input => read(()=>rpc('generate_pairing_code',{p_child_id:input.childId},pairing)),
     pairChildDevice: input => change(async () => {
       if (blocked || storageFailed) return failure('unauthorized');

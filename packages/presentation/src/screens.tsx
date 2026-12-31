@@ -1,5 +1,5 @@
 'use client';
-import { BrandText, Surface, Feedback, Grid, GridItem, ScreenFrame } from '@hackathon/ui';
+import { BrandText, Feedback, ScreenFrame, RoutineText, brand, Surface, AccessPanel, HomeFrame, HomeAreas, HomeAreaCard, HomeActionContent } from '@hackathon/ui';
 import type { PropsWithChildren } from 'react';
 import { routes, useAppNavigation, type AppRoute } from './navigation';
 import { useFamilyAccess } from './family-access-provider';
@@ -8,27 +8,22 @@ import { MyDayRoutine } from './routine-screens';
 import { FamilyAccessScreen } from './family-access-screens';
 function NavLink({ to, label }: { to: AppRoute; label: string }) {
   const { Link } = useAppNavigation();
-  return <Link to={to} label={label}><BrandText>{label}</BrandText></Link>;
+  return <Link to={to} label={label} tone="section-action"><RoutineText center bold color={brand.primary}>{label}</RoutineText></Link>;
 }
 function Shell({ children }: PropsWithChildren) {
   const { logo } = useAppNavigation();
   return <ScreenFrame logo={logo}>{children}</ScreenFrame>;
 }
 export function HomeScreen() {
-  return <Shell>
-    <BrandText title>Pequenos passos, grandes conquistas</BrandText>
-    <BrandText>Uma rotina mais leve para crescer em família.</BrandText>
-    <Grid>
-      <GridItem><Surface tone="support"><BrandText title>Para responsáveis</BrandText>
-        <BrandText>Organize a rotina e acompanhe o crescimento das crianças.</BrandText>
-        <NavLink to={routes.login} label="Área dos responsáveis" />
-      </Surface></GridItem>
-      <GridItem><Surface tone="reward"><BrandText title>Para crianças</BrandText>
-        <BrandText>Entre no seu perfil com um código de acesso do responsável.</BrandText>
-        <NavLink to={routes.pair} label="Área das crianças" />
-      </Surface></GridItem>
-    </Grid>
-  </Shell>;
+  const { logo, Link } = useAppNavigation();
+  return <HomeFrame logo={logo}>
+    <HomeAreas>
+      <HomeAreaCard area="guardian" title="Para responsáveis" description="Organize a rotina e acompanhe o crescimento das crianças."
+        action={<Link to={routes.login} label="Sou responsável" tone="home"><HomeActionContent label="Sou responsável"/></Link>}/>
+      <HomeAreaCard area="child" title="Para crianças" description="Entre no seu perfil com um código de acesso do responsável."
+        action={<Link to={routes.pair} label="Sou criança" tone="home"><HomeActionContent label="Sou criança"/></Link>}/>
+    </HomeAreas>
+  </HomeFrame>;
 }
 export function AdultScreen() { return <FamilyAccessScreen />; }
 export function ChildScreen() {
@@ -39,7 +34,7 @@ export function ChildScreen() {
 export function TaskDetailsScreen({id}:{id:unknown}){return <GuidedTaskScreen id={id}/>;}
 export function SectionScreen({ section }: { section: 'agenda' | 'rewards' | 'settings' }) {
   const titles = { agenda: 'Agenda escolar', rewards: 'Recompensas', settings: 'Configurações' };
-  return <Shell><BrandText title>{titles[section]}</BrandText>{section==='settings'?<><NavLink to={routes.guardianCoordination} label="Gerenciar responsáveis" /><NavLink to={routes.tasks} label="Gerenciar tarefas" /><NavLink to={routes.invite} label="Aceitar convite" /></>:<Feedback state="empty" />}
+  return <Shell><AccessPanel wide={section==='settings'}><BrandText title>{titles[section]}</BrandText>{section==='settings'?<Surface><NavLink to={routes.guardianCoordination} label="Gerenciar responsáveis" /><NavLink to={routes.tasks} label="Gerenciar tarefas" /><NavLink to={routes.invite} label="Aceitar convite" /></Surface>:<Feedback state="empty" />}
     <NavLink to={section === 'settings' ? routes.family : routes.child} label="Voltar à área principal" />
-  </Shell>;
+  </AccessPanel></Shell>;
 }

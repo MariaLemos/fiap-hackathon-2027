@@ -8,8 +8,11 @@ describe('B07 — rotina diária e semana local por criança',()=>{
   cy.viewport(1280,900);cy.visit('/entrar');input('E-mail').type(email);input('Senha').type(password,{log:false});button('Entrar').click();
   cy.location('pathname',{timeout:20000}).should('eq','/adulto/familia');
   button('Painel semanal').click();cy.location('pathname').should('eq','/adulto/semana');
+  cy.get('button[aria-label="Toda a família"]').should('have.attr','aria-pressed','true');
+  cy.contains('Leitura da manhã').should('exist');cy.contains('Rotina do irmão').should('exist');
   button(childA).click();button(childA).should('have.attr','aria-pressed','true');
-  cy.contains('Semana de '+childA).should('be.visible');
+  cy.get('[data-testid="routine-week-child-selector"]').contains(childA).should('be.visible');
+  cy.contains('Semana de '+childA).should('not.exist');
   cy.contains('Leitura da manhã').should('exist');cy.contains('Organizar mochila').should('exist');cy.contains('Rotina do irmão').should('not.exist');
   cy.get('[data-testid="routine-count-completed"]').within(()=>{cy.contains(/^0$/).should('exist');cy.contains(/^Concluídas$/).should('exist');});cy.get('[data-testid="routine-count-pending"]').within(()=>{cy.contains(/^2$/).should('exist');cy.contains(/^Pendentes$/).should('exist');});cy.get('[data-testid="routine-count-awaiting"]').within(()=>{cy.contains(/^0$/).should('exist');cy.contains(/^Aguardando confirmação$/).should('exist');});
   cy.injectAxe();cy.checkA11y('main');cy.screenshot('b07-semana-1280');
@@ -19,7 +22,7 @@ describe('B07 — rotina diária e semana local por criança',()=>{
   cy.get('button[aria-label="Semana anterior"]').click();cy.contains('Nenhuma atividade nesta semana.').should('exist');
   button('Semana atual').click();cy.contains('Rotina do irmão').should('exist');
   cy.checkA11y('main');cy.screenshot('b07-semana-320');
-  button('Voltar para família').click();button('Sair da conta').click();
+  button('Voltar para família').click();cy.get('[data-testid="family-signout"]').click();
   cy.location('pathname',{timeout:20000}).should('eq','/entrar');
   cy.task('b04Fixture',{action:'issue',email,password,childName:childA},{log:false,timeout:60000}).then(({code})=>{
    cy.visit('/parear');input('Código de acesso').type(code,{log:false});button('Entrar no meu perfil').click();

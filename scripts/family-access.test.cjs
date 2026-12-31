@@ -14,7 +14,8 @@ function load(relative, imports={}) {
   return exported;
 }
 const config=load('packages/infrastructure/src/supabase-config.ts');
-const {createFamilyAccessUseCases}=load('packages/core/src/application/family-access-use-cases.ts');
+const accessCore=load('packages/core/src/application/family-access.ts');
+const {createFamilyAccessUseCases}=load('packages/core/src/application/family-access-use-cases.ts',{'./family-access':accessCore});
 const taskCore=load('packages/core/src/application/task-definition.ts');
 const taskRpc=load('packages/infrastructure/src/task-definition-adapter.ts',{'@hackathon/core':taskCore});
 const routineCore=load('packages/core/src/application/routine-read.ts',{'./task-definition':taskCore});
@@ -39,7 +40,7 @@ function adapter({session=null,reply={ok:true,data:{kind:'unpaired-child'}},stor
   const functions={invoke:jest.fn(async()=>({data:{ok:false,error:'unavailable'},error:null}))};
   const createClient=jest.fn(()=>({auth,rpc,functions}));
   const {createFamilyAccessPort}=load('packages/infrastructure/src/family-access-adapter.ts',{
-    '@supabase/supabase-js':{createClient},'./supabase-config':config,'./task-definition-adapter':taskRpc,'./routine-read-adapter':routineRpc,'./guided-task-adapter':guidedRpc
+    '@hackathon/core':accessCore,'@supabase/supabase-js':{createClient},'./supabase-config':config,'./task-definition-adapter':taskRpc,'./routine-read-adapter':routineRpc,'./guided-task-adapter':guidedRpc
   });
   return {port:createFamilyAccessPort('http://127.0.0.1:54321','sb_publishable_synthetic',storage),createFamilyAccessPort, createClient,auth,calls,rpc,functions,emitAuth:(event,next)=>{current=next;authCallback(event,next);}};
 }
@@ -266,4 +267,25 @@ test('real logout before INITIAL_SESSION still retires access',()=>{
  const a=adapter({session:{user:{id:childId,is_anonymous:true}}}),listener=jest.fn();
  a.port.subscribeIdentityChange(listener);a.emitAuth('SIGNED_OUT',null);
  expect(listener).toHaveBeenCalledTimes(1);
+});
+
+test('child avatar catalog guards input and preserves legacy create RPC',async()=>{
+  expect(accessCore.CHILD_AVATAR_KEYS).toEqual(['star','heart','book','sports','sleep','cat','butterfly','crown']);
+  const reply=(_name,args)=>({ok:true,data:{id:childId,displayName:args.p_display_name,avatarKey:args.p_avatar_key??null}});
+  const a=adapter({session:{user:{is_anonymous:false}},reply});
+  const use=createFamilyAccessUseCases(a.port);
+  expect(await use.createChild({familyId,displayName:' Criança '})).toEqual({ok:true,data:{id:childId,displayName:'Criança',avatarKey:null}});
+  expect(a.calls.at(-1)).toEqual(['create_child',{p_family_id:familyId,p_display_name:'Criança'}]);
+  for(const key of accessCore.CHILD_AVATAR_KEYS){
+    expect(await use.createChild({familyId,displayName:'Criança',avatarKey:key})).toEqual({ok:true,data:{id:childId,displayName:'Criança',avatarKey:key}});
+    expect(a.calls.at(-1)).toEqual(['create_child',{p_family_id:familyId,p_display_name:'Criança',p_avatar_key:key}]);
+  }
+  expect(await use.createChild({familyId,displayName:'Criança',avatarKey:null})).toEqual({ok:true,data:{id:childId,displayName:'Criança',avatarKey:null}});
+  expect(a.calls.at(-1)).toEqual(['create_child',{p_family_id:familyId,p_display_name:'Criança',p_avatar_key:null}]);
+  const count=a.calls.length;
+  for(const key of ['https://example.com/avatar','STAR',' star ','',123,{}]){
+    expect(await use.createChild({familyId,displayName:'Criança',avatarKey:key})).toEqual({ok:false,error:'validation_error'});
+    expect(await a.port.createChild({familyId,displayName:'Criança',avatarKey:key})).toEqual({ok:false,error:'validation_error'});
+  }
+  expect(a.calls).toHaveLength(count);
 });

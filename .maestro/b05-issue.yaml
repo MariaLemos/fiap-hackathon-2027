@@ -4,7 +4,7 @@ appId: com.hackathon2027.app
 - extendedWaitUntil:
     visible: "Pequenos passos, grandes conquistas"
     timeout: 25000
-- tapOn: "Área dos responsáveis"
+- tapOn: "Sou responsável"
 - tapOn:
     id: guardian-email
 - inputText: ${B04_EMAIL}
@@ -27,9 +27,10 @@ appId: com.hackathon2027.app
     timeout: 25000
 - scrollUntilVisible:
     element:
-      text: "Configurações"
+      id: family-settings
     direction: DOWN
-- tapOn: "Configurações"
+- tapOn:
+    id: family-settings
 - tapOn: "Gerenciar responsáveis"
 - extendedWaitUntil:
     visible: "Responsáveis de Família Android"
@@ -59,9 +60,10 @@ appId: com.hackathon2027.app
 - tapOn: "Voltar à área principal"
 - scrollUntilVisible:
     element:
-      text: "Sair da conta"
-    direction: DOWN
-- tapOn: "Sair da conta"
+      id: family-signout
+    direction: UP
+- tapOn:
+    id: family-signout
 - extendedWaitUntil:
     visible: "Bem-vindo de volta"
     timeout: 20000

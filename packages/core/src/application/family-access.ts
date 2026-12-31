@@ -3,6 +3,12 @@ export type AccessError = 'unauthorized' | 'forbidden' | 'validation_error' | 'c
 export type AccessResult<T> = { ok: true; data: T } | { ok: false; error: AccessError };
 export type Result<T> = AccessResult<T>;
 
+export const CHILD_AVATAR_KEYS = ['star', 'heart', 'book', 'sports', 'sleep', 'cat', 'butterfly', 'crown'] as const;
+export type ChildAvatarKey = typeof CHILD_AVATAR_KEYS[number];
+export function isChildAvatarKey(value: unknown): value is ChildAvatarKey {
+  return typeof value === 'string' && CHILD_AVATAR_KEYS.some(key => key === value);
+}
+
 export type ChildSummary = Readonly<{ id: string; displayName: string; avatarKey: string | null }>;
 export type FamilySummary = Readonly<{ id: string; name: string; timezone: string; children: ChildSummary[] }>;
 export type GuardianSummary = Readonly<{ id: string; displayName: string }>;
@@ -15,7 +21,7 @@ export type AccessContext =
 
 export type GuardianCredentials = { email: string; password: string };
 export type CreateFamilyInput = { name: string; guardianName: string; timezone: string };
-export type CreateChildInput = { familyId: string; displayName: string };
+export type CreateChildInput = { familyId: string; displayName: string; avatarKey?: ChildAvatarKey | null };
 export type PairChildDeviceInput = { code: string; deviceLabel?: string };
 
 /** Session and authorization remain owned by the adapter/server; DTOs never contain tokens. */
