@@ -171,10 +171,14 @@ def latest_attempt(env,event,fetch,pr,sha,trigger):
     branch=event["workflow_run"]["head_branch"]
     query=urllib.parse.urlencode({"head_sha":sha,"branch":branch,"event":"pull_request","per_page":20})
     runs=fetch("/actions/workflows/foundation.yml/runs?"+query)["workflow_runs"]
+    # Reporting staleness is scoped to exact PR/head, not its earlier base.
+    # A newer Foundation run after main advances can supersede this report
+    # without changing the PR head. Publication still requires current main/base
+    # through context() and the shared protected-main gate.
     trusted=[r for r in runs if r["head_sha"]==sha and r["head_branch"]==branch
              and r["event"]=="pull_request" and r["head_repository"]["full_name"]==REPO
              and any(p.get("number")==int(pr) and p.get("head",{}).get("sha")==sha
-                     and p.get("base",{}).get("sha")==env["GITHUB_SHA"] for p in r.get("pull_requests",[]))]
+                     for p in r.get("pull_requests",[]))]
     require(bool(trusted),"No current Foundation attempt for preview reporting.")
     latest=max(trusted,key=lambda r:(r["run_number"],r["run_attempt"]))
     return (latest["id"],latest["run_attempt"])==trigger
@@ -334,6 +338,27 @@ def self_test():
         return fixture(path)
     report({**env,"PUBLISH_RESULT":"skipped"},event,stale,lambda *args:report_calls.append(args))
     assert not report_calls
+    # Main may advance with the PR head unchanged. A newer run on the new
+    # base (even if not yet green) supersedes the earlier successful report.
+    new_base_run={**run,"id":9,"run_number":2,"run_attempt":1,"status":"in_progress","conclusion":None,
+                  "pull_requests":[{**pr,"base":{"sha":"f"*40,"ref":"main"}}]}
+    def newer_base(path):
+        if path.startswith("/actions/workflows/foundation.yml/runs?"):
+            return {"workflow_runs":[run,new_base_run]}
+        return fixture(path)
+    report(env,event,newer_base,lambda *args:report_calls.append(args))
+    assert not report_calls
+    # Scope must not broaden to a different PR sharing the same head, or a
+    # fork run. A valid current report still updates when such runs exist.
+    def unrelated(path):
+        if path.startswith("/actions/workflows/foundation.yml/runs?"):
+            return {"workflow_runs":[run,{**new_base_run,"pull_requests":[{**pr,"number":8}]},
+                {**new_base_run,"head_repository":{"full_name":"fork/repo"}}]}
+        return fixture(path)
+    report(env,event,unrelated,lambda *args:report_calls.append(args))
+    assert len(report_calls)==1 and report_calls[0][:2]==("/issues/7/comments","POST")
+    report_calls.clear()
+
     comments=[{"id":i,"user":{"login":"other"},"body":"comment"} for i in range(1,101)]
     bot={"id":101,"user":{"login":"github-actions[bot]"},"body":MARKER}
     def paginated(path):
@@ -354,6 +379,16 @@ def self_test():
         return fixture(path)
     report(env,event,race,lambda *args:report_calls.append(args))
     assert count==2 and not report_calls
+    count=0
+    def base_race(path):
+        nonlocal count
+        if path.startswith("/actions/workflows/foundation.yml/runs?"):
+            count+=1
+            return {"workflow_runs":[run] if count==1 else [run,new_base_run]}
+        return fixture(path)
+    report(env,event,base_race,lambda *args:report_calls.append(args))
+    assert count==2 and not report_calls
+
 
     assert existing_preview(lambda _:{"deployments":[],"pagination":{"next":None}},sha,"7","dpl_prod") is None
     reject(lambda: existing_preview(lambda _:{"deployments":[],"pagination":{"next":12}},sha,"7","dpl_prod"))
