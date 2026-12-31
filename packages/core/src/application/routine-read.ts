@@ -52,7 +52,7 @@ export function occurrencePeriod(o:OccurrenceSummary):TaskPeriod{
 export function orderedOccurrences(values:readonly OccurrenceSummary[]):OccurrenceSummary[]{
  return values.filter(o=>o.status!=='cancelled').slice().sort((a,b)=>a.scheduledDate.localeCompare(b.scheduledDate)||
  taskPeriods.indexOf(occurrencePeriod(a))-taskPeriods.indexOf(occurrencePeriod(b))||
- (a.scheduledTime??'99:99').localeCompare(b.scheduledTime??'99:99')||a.id.localeCompare(b.id));
+ (a.scheduledTime??'99:99').localeCompare(b.scheduledTime??'99:99')); // Stable sort preserves server order for tied slots.
 }
 export function highlightedOccurrence(values:readonly OccurrenceSummary[]):OccurrenceSummary|undefined{
  const ordered=orderedOccurrences(values);

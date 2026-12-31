@@ -7,3 +7,5 @@ export * from './application/task-definition';
 export * from './application/routine-read';
 
 export * from './application/guided-task';
+
+export * from './application/task-group';

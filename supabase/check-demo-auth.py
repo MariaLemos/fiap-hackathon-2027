@@ -62,10 +62,38 @@ def main():
                 and body.get("read_only") is True and set(body)=={"query","read_only"},
                 "Unexpected provider verifier request")
             return [json.loads(sql("begin read only; select row_to_json(q)::text from ("+body["query"]+") q; rollback;"))]
+        # Use actual applied local migration history, not a guessed branch/version.
+        _,versions=verifier.pre.local_migrations(verifier.pre.ROOT)
+        history=json.loads(sql("select coalesce(json_agg(version::text order by version),'[]'::json)::text from supabase_migrations.schema_migrations;"))
+        f.require(history==versions,"Disposable migration history differs from exact checkout")
+        tier=verifier.schema_tier(history)
         with patch.object(verifier,"management",side_effect=local_management) as local_api:
-            verifier.verify_schema("local-fixture")
+            verifier.verify_schema("local-fixture",history)
             f.require(local_api.call_count==2,"Exact verifier schema and inventory queries must both run")
-        print("Actual disposable DB: remote schema/owner/proconfig/grants, restricted policy and aggregate inventory verifier PASS")
+        print("Actual disposable DB: remote schema/owner/proconfig/grants, restricted policy and aggregate inventory verifier PASS; tier="+tier)
+        if tier=="B09":
+            # Each negative case is one local transaction and is fully rolled
+            # back. The same exact remote SQL must detect actual catalog drift.
+            mutations=(
+                ("grant select on public.task_groups to authenticated;", "b09_rpc_tables_protected"),
+                ("grant select on private.task_overlap_preferences to authenticated;", "b09_private_tables_protected"),
+                ("grant execute on function public.get_my_choices() to anon;", "b09_authenticated_rpcs_restricted"),
+                ("grant execute on function private.materialize_group_item(uuid,uuid,integer) to authenticated;", "b09_private_rpcs_restricted"),
+                ("alter table public.tasks alter column group_only set default true;", "b09_columns_present"),
+                ("alter table public.task_occurrences drop constraint task_occurrence_group_item_fk;", "b09_keys_present"),
+                ("alter table public.task_occurrences drop constraint task_occurrence_origin; alter table public.task_occurrences add constraint task_occurrence_origin check(true);", "b09_constraints_present"),
+                ("drop index public.task_occurrence_group_date_idx;", "b09_indexes_present"),
+            )
+            query=verifier.schema_query(history)
+            expected=verifier.expected_schema(history)
+            for mutation,key in mutations:
+                result=json.loads(sql("begin; "+mutation+" select row_to_json(q)::text from ("+query+") q; rollback;"))
+                f.require(set(result)==set(expected) and result[key] is False,"Exact B09 verifier failed to detect local schema drift")
+            # Re-read after rollback to prove no fixture schema/policy change.
+            with patch.object(verifier,"management",side_effect=local_management) as local_api:
+                verifier.verify_schema("local-fixture",history)
+                f.require(local_api.call_count==2,"B09 post-rollback schema and inventory verification missing")
+            print("Actual disposable B09: exact hosted verifier, eight real catalog-drift denials and rollback recovery PASS")
         sql("update private.demo_auth_policy set restricted=true,anonymous_limit=(select count(*)::int+2 from private.demo_auth_origins where origin='anonymous' and registered_at>clock_timestamp()-interval '10 minutes') where singleton;")
         code,body=f.request(f.API+"/auth/v1/token?grant_type=password",{"email":email,"password":password})
         f.require(code==200 and isinstance(body,dict) and body.get("access_token"),"Existing guardian login regressed")

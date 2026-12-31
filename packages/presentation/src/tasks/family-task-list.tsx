@@ -21,7 +21,7 @@ export function FamilyTaskList({family,profileId}:{family:FamilySummary;profileI
  const archiveMutation=useMutation({mutationFn:async(taskId:string)=>taskDefinitions?taskDefinitions.archiveTaskDefinition({familyId:family.id,taskId}):({ok:false,error:'unavailable'} as const),gcTime:0});
  const refreshMutation=useMutation({mutationFn:async()=>taskDefinitions?taskDefinitions.refreshTaskOccurrences({familyId:family.id}):({ok:false,error:'unavailable'} as const),gcTime:0});
  const [refreshed,setRefreshed]=useState(false);
- const invalidate=()=>{void client.invalidateQueries({queryKey:key});void client.invalidateQueries({queryKey:['routine-week',epoch]});void client.invalidateQueries({queryKey:['routine-day',epoch]});};
+ const invalidate=()=>{void client.invalidateQueries({queryKey:key});void client.invalidateQueries({queryKey:['routine-week',epoch]});void client.invalidateQueries({queryKey:['routine-day',epoch]});void client.invalidateQueries({queryKey:['task-groups-guardian',epoch]});void client.invalidateQueries({queryKey:['task-group-templates',epoch]});void client.invalidateQueries({queryKey:['task-groups-child',epoch]});};
  const openEditor=(task?:TaskDefinition)=>{const m:TaskEditorMemory={epoch,profileId,familyId:family.id,taskId:task?.id??null,values:valuesFor(task,family)};taskEditorMemory.current=m;setRecoveringTask(null);setEditing(m);};
  const closeEditor=(m:TaskEditorMemory)=>{if(taskEditorMemory.current===m)taskEditorMemory.current=undefined;setRecoveringTask(null);setEditing(old=>old===m?undefined:old);};
  if(editing!==undefined){
@@ -39,6 +39,7 @@ export function FamilyTaskList({family,profileId}:{family:FamilySummary;profileI
  <Surface><BrandText title level={2} size={18}>Filtrar por criança</BrandText><AccessChoiceGrid label="Filtrar por criança"><AccessAction selected={childId===undefined} secondary={childId!==undefined} onPress={()=>setChildId(undefined)}>Todas as crianças</AccessAction>
  {family.children.map(c=><AccessAction key={c.id} selected={childId===c.id} secondary={childId!==c.id} onPress={()=>setChildId(c.id)}>{childId===c.id?'Selecionado: ':''}{c.displayName}</AccessAction>)}</AccessChoiceGrid></Surface>
  <AccessAction disabled={busy||!family.children.length} onPress={()=>openEditor()}>Nova tarefa</AccessAction>
+ <AccessAction secondary onPress={()=>navigation.push(routes.groups)}>Escolhas e grupos</AccessAction>
  {!family.children.length&&<AccessNotice kind="info">Cadastre uma criança antes de criar tarefas.</AccessNotice>}
  {query.isPending?<Feedback state="loading"/>:query.isError?<Feedback state="error" retry={()=>{void query.refetch();}}/>:query.data?.length===0?<Feedback state="empty"/>:query.data?.map(task=><Surface key={task.id} tone="support">
  <BrandText title level={2} size={20}>{iconLabels[task.iconKey]} {task.title}</BrandText><BrandText>{categoryLabels[task.category]} · {recurrenceLabels[task.recurrence]} · {task.points} pontos</BrandText>

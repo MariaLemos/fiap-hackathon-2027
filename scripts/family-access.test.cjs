@@ -22,6 +22,8 @@ const routineCore=load('packages/core/src/application/routine-read.ts',{'./task-
 const routineRpc=load('packages/infrastructure/src/routine-read-adapter.ts',{'@hackathon/core':routineCore});
 const guidedCore=load('packages/core/src/application/guided-task.ts',{'./task-definition':taskCore,'./routine-read':routineCore});
 const guidedRpc=load('packages/infrastructure/src/guided-task-adapter.ts',{'@hackathon/core':guidedCore});
+const groupCore=load('packages/core/src/application/task-group.ts',{'./task-definition':taskCore});
+const groupRpc=load('packages/infrastructure/src/task-group-adapter.ts',{'@hackathon/core':groupCore});
 const childId='00000000-0000-4000-8000-000000000001';
 const familyId='00000000-0000-4000-8000-000000000002';
 function adapter({session=null,reply={ok:true,data:{kind:'unpaired-child'}},storage,signoutError=null}={}) {
@@ -40,7 +42,7 @@ function adapter({session=null,reply={ok:true,data:{kind:'unpaired-child'}},stor
   const functions={invoke:jest.fn(async()=>({data:{ok:false,error:'unavailable'},error:null}))};
   const createClient=jest.fn(()=>({auth,rpc,functions}));
   const {createFamilyAccessPort}=load('packages/infrastructure/src/family-access-adapter.ts',{
-    '@hackathon/core':accessCore,'@supabase/supabase-js':{createClient},'./supabase-config':config,'./task-definition-adapter':taskRpc,'./routine-read-adapter':routineRpc,'./guided-task-adapter':guidedRpc
+    '@hackathon/core':accessCore,'@supabase/supabase-js':{createClient},'./supabase-config':config,'./task-definition-adapter':taskRpc,'./routine-read-adapter':routineRpc,'./guided-task-adapter':guidedRpc,'./task-group-adapter':groupRpc
   });
   return {port:createFamilyAccessPort('http://127.0.0.1:54321','sb_publishable_synthetic',storage),createFamilyAccessPort, createClient,auth,calls,rpc,functions,emitAuth:(event,next)=>{current=next;authCallback(event,next);}};
 }
@@ -288,4 +290,70 @@ test('child avatar catalog guards input and preserves legacy create RPC',async()
     expect(await a.port.createChild({familyId,displayName:'Criança',avatarKey:key})).toEqual({ok:false,error:'validation_error'});
   }
   expect(a.calls).toHaveLength(count);
+});
+
+test('group choice compare-and-swap and own preference share the same RPC session',async()=>{
+ const session={user:{is_anonymous:true}};
+ const result={id:childId,title:'Escolha',mode:'choose_one',scheduledDate:'2026-12-29',scheduledTime:null,dayPeriod:'morning',
+  selectedItemId:familyId,items:[
+   {id:familyId,taskId:'00000000-0000-4000-8000-000000000003',title:'Ler',category:'routine',iconKey:'book',durationMinutes:2,position:1,occurrenceId:childId,status:'pending'},
+   {id:'00000000-0000-4000-8000-000000000004',taskId:'00000000-0000-4000-8000-000000000005',title:'Desenhar',category:'routine',iconKey:'star',durationMinutes:null,position:2,occurrenceId:null,status:null},
+   {id:'00000000-0000-4000-8000-000000000006',taskId:'00000000-0000-4000-8000-000000000007',title:'Arrumar',category:'home',iconKey:'home',durationMinutes:3,position:3,occurrenceId:null,status:null}
+  ]};
+ const {port,calls,createClient}=adapter({session,reply:(name)=>name==='choose_my_group_item'?{ok:true,data:result}:{ok:false,error:'forbidden'}});
+ const use=groupCore.createTaskGroupUseCases(port);
+ expect(await use.chooseMyGroupItem({groupOccurrenceId:childId,itemId:familyId,expectedSelectedItemId:null})).toEqual({ok:true,data:result});
+ expect(calls).toContainEqual(['choose_my_group_item',{p_group_occurrence_id:childId,p_item_id:familyId,p_expected_selected_item_id:null}]);
+ expect(await use.chooseMyGroupItem({groupOccurrenceId:childId,itemId:familyId,expectedSelectedItemId:'invalid'})).toEqual({ok:false,error:'validation_error'});
+ expect(await use.getMyTaskOverlapPreference()).toEqual({ok:false,error:'forbidden'});
+ expect(await use.setMyTaskOverlapPreference({allowOverlap:false})).toEqual({ok:false,error:'forbidden'});
+ expect(createClient).toHaveBeenCalledTimes(1);
+});
+
+test('reorder decoder preserves historical cancelled position collisions without accepting active duplicates',async()=>{
+ const fixtureId=n=>'00000000-0000-4000-8000-'+String(n).padStart(12,'0');
+ const item=(n,position,status)=>({id:fixtureId(n),taskId:fixtureId(n+10),title:'Atividade '+n,category:'routine',iconKey:'book',
+  durationMinutes:null,position,occurrenceId:fixtureId(n+20),status});
+ const items=[item(1,1,'cancelled'),item(2,1,'pending'),item(3,3,'pending')];
+ const group={id:fixtureId(40),title:'Ordem',mode:'reorder',scheduledDate:'2026-12-31',scheduledTime:null,dayPeriod:'morning',selectedItemId:null,items};
+ const response={localDate:'2026-12-31',timezone:'America/Sao_Paulo',groups:[group]};
+ let current=group;
+ const {port,calls}=adapter({session:{user:{is_anonymous:true}},reply:name=>({ok:true,data:name==='get_my_choices'?{...response,groups:[current]}:current})});
+ expect(await port.getMyChoices()).toEqual({ok:true,data:response});
+ expect(await port.reorderMyGroup({groupOccurrenceId:group.id,orderedItemIds:[items[1].id,items[2].id]})).toEqual({ok:true,data:group});
+ expect(calls).toContainEqual(['reorder_my_group',{p_group_occurrence_id:group.id,p_ordered_item_ids:[items[1].id,items[2].id]}]);
+ for(const invalid of [
+  [{...items[0],status:'pending'},items[1],items[2]],
+  [items[0],items[1],{...items[2],position:1}],
+  [items[0],items[1],{...items[2],position:0}],
+  [items[0],items[1],{...items[2],position:1.5}],
+  [items[0],items[1],{...items[2],occurrenceId:null,status:null}],
+  [items[0],items[1],{...items[2],status:'unknown'}],
+  [items[0],items[1],{...items[2],occurrenceId:items[1].occurrenceId}],
+  [items[2],items[0],items[1]]
+ ]){
+  current={...group,items:invalid};
+  expect(await port.getMyChoices()).toEqual({ok:false,error:'unavailable'});
+ }
+});
+
+test('choose-one decoder accepts historical selected cancellation, not hidden or extra materialization',async()=>{
+ const fixtureId=n=>'00000000-0000-4000-8000-'+String(n).padStart(12,'0');
+ const item=(n)=>({id:fixtureId(n),taskId:fixtureId(n+10),title:'Opção '+n,category:'routine',iconKey:'book',
+  durationMinutes:null,position:n,occurrenceId:null,status:null});
+ const items=[{...item(1),occurrenceId:fixtureId(21),status:'cancelled'},item(2),item(3)];
+ const group={id:fixtureId(40),title:'Escolha',mode:'choose_one',scheduledDate:'2026-12-31',scheduledTime:null,dayPeriod:'morning',selectedItemId:items[0].id,items};
+ const response={localDate:'2026-12-31',timezone:'America/Sao_Paulo',groups:[group]};
+ let current=group;
+ const {port}=adapter({session:{user:{is_anonymous:true}},reply:()=>({ok:true,data:{...response,groups:[current]}})});
+ expect(await port.getMyChoices()).toEqual({ok:true,data:response});
+ const unavailable={...item(2),occurrenceId:fixtureId(22),status:'cancelled'};
+ current={...group,items:[{...items[0],status:'pending'},unavailable,item(3)]};
+ expect(await port.getMyChoices()).toEqual({ok:true,data:{...response,groups:[current]}});
+ current={...group,selectedItemId:null,items:[item(1),unavailable,item(3)]};
+ expect(await port.getMyChoices()).toEqual({ok:true,data:{...response,groups:[current]}});
+ current={...group,items:[item(1),item(2),item(3)]};
+ expect(await port.getMyChoices()).toEqual({ok:false,error:'unavailable'});
+ current={...group,items:[items[0],{...item(2),occurrenceId:fixtureId(22),status:'pending'},item(3)]};
+ expect(await port.getMyChoices()).toEqual({ok:false,error:'unavailable'});
 });

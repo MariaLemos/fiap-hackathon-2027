@@ -1,8 +1,9 @@
 'use client';
 import { useCallback,useEffect,useMemo,useRef,useState,type PropsWithChildren } from 'react';
 import { useQuery,useQueryClient } from '@tanstack/react-query';
-import { createFamilyAccessUseCases,createTaskDefinitionUseCases,createRoutineReadUseCases,createGuidedTaskUseCases,type GuidedTaskPort,type RoutineReadPort,type TaskDefinitionPort,type AccessContext,type AccessError,type FamilyAccessPort,type GuardianInvitePort } from '@hackathon/core';
+import { createFamilyAccessUseCases,createTaskDefinitionUseCases,createRoutineReadUseCases,createGuidedTaskUseCases,createTaskGroupUseCases,type TaskGroupPort,type GuidedTaskPort,type RoutineReadPort,type TaskDefinitionPort,type AccessContext,type AccessError,type FamilyAccessPort,type GuardianInvitePort } from '@hackathon/core';
 import type { TimerStore } from '../execution-timer';
+import type { GroupEditorMemory } from '../task-groups/editor-form';
 import type { TaskEditorMemory } from '../tasks/task-editor-form';
 import { ScopeContext,type AccessScopeState } from './access-context';
 import { isFreshAuthorization } from './authorization-freshness';
@@ -18,9 +19,11 @@ export function AccessScopeProvider({ children, port: rawPort, deviceLabel, acti
   const taskDefinitions = useMemo(() => rawPort && 'listTaskDefinitions' in rawPort ? createTaskDefinitionUseCases(rawPort as FamilyAccessPort & TaskDefinitionPort) : undefined, [rawPort]);
   const routineRead=useMemo(()=>rawPort&&'getMyDay' in rawPort?createRoutineReadUseCases(rawPort as FamilyAccessPort & RoutineReadPort):undefined,[rawPort]);
   const guidedTask=useMemo(()=>rawPort&&'getMyTask' in rawPort?createGuidedTaskUseCases(rawPort as FamilyAccessPort & GuidedTaskPort):undefined,[rawPort]);
+  const taskGroups=useMemo(()=>rawPort&&'getMyChoices' in rawPort?createTaskGroupUseCases(rawPort as FamilyAccessPort & TaskGroupPort):undefined,[rawPort]);
   const epochRef = useRef(0);
   // Only unsaved task form values; never persisted or rendered without current access.
   const taskEditorMemory = useRef<TaskEditorMemory | undefined>(undefined);
+  const groupEditorMemory = useRef<GroupEditorMemory | undefined>(undefined);
   const [epoch, setEpoch] = useState(0);
   const signOutBusy = useRef(false);
   const [leaving, setLeaving] = useState(false);
@@ -29,6 +32,7 @@ export function AccessScopeProvider({ children, port: rawPort, deviceLabel, acti
   const retireIdentity = useCallback(() => {
     const next = ++epochRef.current;
     taskEditorMemory.current = undefined;
+    groupEditorMemory.current = undefined;
     setDeniedChildRoute(false);
     // A new scope cannot observe delayed queries from the retired identity.
     void queryClient.cancelQueries();
@@ -135,10 +139,20 @@ export function AccessScopeProvider({ children, port: rawPort, deviceLabel, acti
       taskEditorMemory.current = undefined;
     }
   }, [active, epoch, leaving, leavingError, state]);
+  useEffect(() => {
+    const draft=groupEditorMemory.current;
+    if (!draft) return;
+    if (!active || !port || !taskGroups || draft.ownerPort!==taskGroups || draft.epoch!==epoch || leaving || leavingError ||
+        (state.status==='error' && state.error!=='unavailable') ||
+        (state.status==='ready' && (state.context.kind!=='guardian' ||
+         state.context.profile.id!==draft.profileId || !state.context.families.some(f=>f.id===draft.familyId)))) {
+      groupEditorMemory.current=undefined;
+    }
+  }, [active,port,taskGroups,epoch,leaving,leavingError,state]);
   const recover = useCallback(async () => {
     if (leavingError) await signOut(); else await refresh();
   }, [leavingError, signOut, refresh]);
-  return <ScopeContext.Provider value={{ state, verifiedAt: query.data?.startedAt ?? 0, verifiedReceivedAt: query.data?.receivedAt ?? 0, verifiedAttempt: query.data?.attempt ?? 0, verifying:query.isFetching, latestVerificationAttempt, port, guardianInvites, taskDefinitions, routineRead, guidedTask, timerStore, epoch, deviceLabel, active, refresh: recover, refreshForeground, signOut, taskEditorMemory, deniedChildRoute, setDeniedChildRoute }}>
+  return <ScopeContext.Provider value={{ state, verifiedAt: query.data?.startedAt ?? 0, verifiedReceivedAt: query.data?.receivedAt ?? 0, verifiedAttempt: query.data?.attempt ?? 0, verifying:query.isFetching, latestVerificationAttempt, port, guardianInvites, taskDefinitions, routineRead, guidedTask, taskGroups, timerStore, epoch, deviceLabel, active, refresh: recover, refreshForeground, signOut, taskEditorMemory, groupEditorMemory, deniedChildRoute, setDeniedChildRoute }}>
     {children}
   </ScopeContext.Provider>;
 }

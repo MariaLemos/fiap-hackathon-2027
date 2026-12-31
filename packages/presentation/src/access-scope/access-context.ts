@@ -1,7 +1,8 @@
 'use client';
 import { createContext,useContext } from 'react';
-import type { GuidedTaskPort,RoutineReadPort,TaskDefinitionPort,AccessContext,AccessError,FamilyAccessPort,GuardianInvitePort } from '@hackathon/core';
+import type { TaskGroupPort,GuidedTaskPort,RoutineReadPort,TaskDefinitionPort,AccessContext,AccessError,FamilyAccessPort,GuardianInvitePort } from '@hackathon/core';
 import type { TimerStore } from '../execution-timer';
+import type { GroupEditorMemory } from '../task-groups/editor-form';
 import type { TaskEditorMemory } from '../tasks/task-editor-form';
 export type AccessScopeState =
   | { status: 'checking' }
@@ -14,9 +15,10 @@ type AccessScope = {
   verifiedAttempt: number;
   verifying: boolean;
   latestVerificationAttempt: () => number;
-  state: AccessScopeState; port: FamilyAccessPort | null; guardianInvites?: GuardianInvitePort; taskDefinitions?: TaskDefinitionPort; routineRead?:RoutineReadPort; guidedTask?:GuidedTaskPort; timerStore?:TimerStore; epoch: number; deviceLabel: string; active: boolean;
+  state: AccessScopeState; port: FamilyAccessPort | null; guardianInvites?: GuardianInvitePort; taskDefinitions?: TaskDefinitionPort; routineRead?:RoutineReadPort; guidedTask?:GuidedTaskPort; taskGroups?:TaskGroupPort; timerStore?:TimerStore; epoch: number; deviceLabel: string; active: boolean;
   refresh: () => Promise<void>; refreshForeground: () => Promise<void>; signOut: () => Promise<void>;
   taskEditorMemory: { current: TaskEditorMemory | undefined };
+  groupEditorMemory: { current: GroupEditorMemory | undefined };
   deniedChildRoute: boolean; setDeniedChildRoute: (denied: boolean) => void;
 };
 export const ScopeContext = createContext<AccessScope | null>(null);

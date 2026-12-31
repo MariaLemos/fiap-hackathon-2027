@@ -54,3 +54,11 @@ test('server timezone is opaque metadata, independent of device ICU availability
  }
  expect(isolated.validChildWeek({...week,timezone:'Factory',weekEnd:'2027-01-04'})).toBe(false);
 });
+
+test('same scheduled slot keeps server-selected sequence, including featured task',()=>{
+ const chosen=[alternate(9,{scheduledTime:null,dayPeriod:'morning'}),alternate(4,{scheduledTime:null,dayPeriod:'morning'}),alternate(6,{scheduledTime:null,dayPeriod:'morning'})];
+ const values=[chosen[0],alternate(5,{scheduledTime:'18:00'}),chosen[1],alternate(7,{status:'cancelled'}),chosen[2],first];
+ expect(core.orderedOccurrences(values).map(o=>o.id)).toEqual([first.id,...chosen.map(o=>o.id),values[1].id]);
+ expect(core.highlightedOccurrence(chosen).id).toBe(chosen[0].id);
+ expect(core.orderedOccurrences(chosen).map(o=>o.id)).toEqual(chosen.map(o=>o.id));
+});
