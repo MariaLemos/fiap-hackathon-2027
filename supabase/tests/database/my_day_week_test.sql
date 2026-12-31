@@ -76,7 +76,7 @@ select ok((select r->>'ok'='true' and r->'data'->>'localDate'=current_setting('b
  and exists(select 1 from jsonb_array_elements(r->'data'->'occurrences') o where o->>'status'='cancelled' and o->>'title'='Cancelled A')
  from public.get_my_day() r),'child day uses local day and includes cancelled snapshot status');
 select ok(exists(select 1 from jsonb_array_elements(public.get_my_day()->'data'->'occurrences') o where o->>'title'='Updated A' and o->>'scheduledTime'='07:30'
- and o->'dayPeriod'='null'::jsonb and (select count(*) from jsonb_object_keys(o))=8),'strict snapshot DTO fields and HH:mm');
+ and o->'dayPeriod'='null'::jsonb and (o) ?& array['id','scheduledDate','scheduledTime','dayPeriod','title','category','iconKey','status','attemptId','attemptNumber'] and not exists(select 1 from jsonb_object_keys(o) as actual(key) where actual.key<>all(array['id','scheduledDate','scheduledTime','dayPeriod','title','category','iconKey','status','attemptId','attemptNumber'])) and (o->>'attemptId')::uuid is not null and o->>'attemptNumber'='1'),'strict snapshot DTO fields and HH:mm');
 select ok(not exists(select 1 from jsonb_array_elements(public.get_my_day()->'data'->'occurrences') o where o->>'title' in ('Sibling B','Foreign C')),'child cannot see sibling or foreign opportunities');
 select is(public.get_child_week(current_setting('b07.fa')::uuid,current_setting('b07.ca')::uuid)->>'error','forbidden','child cannot invoke guardian week');
 do $$ begin perform set_config('request.jwt.claim.sub','22000000-0000-4000-8000-000000000004',true); end $$;

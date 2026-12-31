@@ -1,7 +1,7 @@
 'use client';
 import { useCallback,useEffect,useMemo,useRef,useState,type PropsWithChildren } from 'react';
 import { useQuery,useQueryClient } from '@tanstack/react-query';
-import { createFamilyAccessUseCases,createTaskDefinitionUseCases,createRoutineReadUseCases,createGuidedTaskUseCases,createTaskGroupUseCases,type TaskGroupPort,type GuidedTaskPort,type RoutineReadPort,type TaskDefinitionPort,type AccessContext,type AccessError,type FamilyAccessPort,type GuardianInvitePort } from '@hackathon/core';
+import { createFamilyAccessUseCases,createTaskDefinitionUseCases,createRoutineReadUseCases,createGuidedTaskUseCases,createTaskGroupUseCases,createTaskCompletionUseCases,type TaskCompletionPort,type TaskGroupPort,type GuidedTaskPort,type RoutineReadPort,type TaskDefinitionPort,type AccessContext,type AccessError,type FamilyAccessPort,type GuardianInvitePort } from '@hackathon/core';
 import type { TimerStore } from '../execution-timer';
 import type { GroupEditorMemory } from '../task-groups/editor-form';
 import type { TaskEditorMemory } from '../tasks/task-editor-form';
@@ -21,6 +21,7 @@ export function AccessScopeProvider({ children, port: rawPort, deviceLabel, acti
   const routineRead=useMemo(()=>rawPort&&'getMyDay' in rawPort?createRoutineReadUseCases(rawPort as FamilyAccessPort & RoutineReadPort):undefined,[rawPort]);
   const guidedTask=useMemo(()=>rawPort&&'getMyTask' in rawPort?createGuidedTaskUseCases(rawPort as FamilyAccessPort & GuidedTaskPort):undefined,[rawPort]);
   const taskGroups=useMemo(()=>rawPort&&'getMyChoices' in rawPort?createTaskGroupUseCases(rawPort as FamilyAccessPort & TaskGroupPort):undefined,[rawPort]);
+  const taskCompletion=useMemo(()=>rawPort&&'submitMyTask' in rawPort&&'approveTask' in rawPort&&'completeForChild' in rawPort&&'getPointsWallet' in rawPort&&'getPointsHistory' in rawPort?createTaskCompletionUseCases(rawPort as FamilyAccessPort & TaskCompletionPort):undefined,[rawPort]);
   const epochRef = useRef(0);
   // Only unsaved task form values; never persisted or rendered without current access.
   const taskEditorMemory = useRef<TaskEditorMemory | undefined>(undefined);
@@ -165,7 +166,7 @@ export function AccessScopeProvider({ children, port: rawPort, deviceLabel, acti
   const recover = useCallback(async () => {
     if (leavingError) await signOut(); else await refresh();
   }, [leavingError, signOut, refresh]);
-  return <ScopeContext.Provider value={{ state, verifiedAt: query.data?.startedAt ?? 0, verifiedReceivedAt: query.data?.receivedAt ?? 0, verifiedAttempt: query.data?.attempt ?? 0, verifying:query.isFetching, latestVerificationAttempt, port, guardianInvites, taskDefinitions, routineRead, guidedTask, taskGroups, timerStore, epoch, deviceLabel, active, refresh: recover, refreshForeground, signOut, taskEditorMemory, weeklySelectionMemory, groupEditorMemory, deniedChildRoute, setDeniedChildRoute }}>
+  return <ScopeContext.Provider value={{ state, verifiedAt: query.data?.startedAt ?? 0, verifiedReceivedAt: query.data?.receivedAt ?? 0, verifiedAttempt: query.data?.attempt ?? 0, verifying:query.isFetching, latestVerificationAttempt, port, guardianInvites, taskDefinitions, routineRead, guidedTask, taskGroups, taskCompletion, timerStore, epoch, deviceLabel, active, refresh: recover, refreshForeground, signOut, taskEditorMemory, weeklySelectionMemory, groupEditorMemory, deniedChildRoute, setDeniedChildRoute }}>
     {children}
   </ScopeContext.Provider>;
 }

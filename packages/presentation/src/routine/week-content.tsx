@@ -1,8 +1,9 @@
 'use client';
-import { orderedOccurrences,weeklyCounts,type ChildWeek } from '@hackathon/core';
+import type { ReactNode } from 'react';
+import { orderedOccurrences,weeklyCounts,type ChildWeek,type OccurrenceSummary } from '@hackathon/core';
 import { useRoutineWide,RoutineCountRow,RoutineCountCard,RoutineText,AccessNotice } from '@hackathon/ui';
 import { Calendar } from './calendar';
-export function WeekContent({week,childNames,childName}:{week:ChildWeek;childNames?:ReadonlyMap<string,string>;childName?:string}){
+export function WeekContent({week,childNames,childName,renderTaskAction}:{week:ChildWeek;childNames?:ReadonlyMap<string,string>;childName?:string;renderTaskAction?:(task:OccurrenceSummary)=>ReactNode}){
  const wide=useRoutineWide(),counts=weeklyCounts(week.occurrences),items=orderedOccurrences(week.occurrences);
  return <>
   <RoutineCountRow>
@@ -12,6 +13,6 @@ export function WeekContent({week,childNames,childName}:{week:ChildWeek;childNam
   </RoutineCountRow>
   <RoutineText size={22} bold heading>Atividades da semana</RoutineText>
   {items.length===0?<AccessNotice kind="info">{childName?`Nenhuma atividade nesta semana para ${childName}.`:'Nenhuma atividade nesta semana.'}</AccessNotice>:null}
-  <Calendar week={week} items={items} childNames={childNames}/>
+  <Calendar week={week} items={items} childNames={childNames} renderTaskAction={renderTaskAction}/>
  </>;
 }

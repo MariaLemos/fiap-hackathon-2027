@@ -5,12 +5,14 @@ import { brand,useRoutineWide,RoutineText,RoutineBox,RoutineStack,RoutineFlex,Ro
 import { periods,taskAction } from './routine-format';
 import { TaskMeta } from './task-meta';
 import { TaskCard } from './task-card';
+import { PriorRetriesSection } from './prior-retries-section';
 export function DayContent({day,refresh,busy=false,showRefresh=true,shortcuts,choices,onOpenTask}:{day:ChildDay;refresh:()=>void;busy?:boolean;showRefresh?:boolean;shortcuts?:ReactNode;choices?:ReactNode;onOpenTask?:(id:string)=>void}){
  const wide=useRoutineWide(),ordered=orderedOccurrences(day.occurrences),featured=highlightedOccurrence(ordered);
  const hero=<RoutineHero wide={wide}>{featured?<><RoutineIconTile name={featured.iconKey} size={52} fill={brand.iconLavender}/><RoutineFlex><TaskMeta task={featured} today={day.localDate} hero/>{onOpenTask&&<RoutineAction kind="soft" label={taskAction(featured)+' '+featured.title} display={taskAction(featured)} onPress={()=>onOpenTask(featured.id)} testID="routine-open-featured"/>}</RoutineFlex></>:<RoutineFlex><RoutineText color={brand.surface}>{ordered.length?'Nenhuma atividade para iniciar agora.':'Nenhuma atividade programada para hoje.'}</RoutineText></RoutineFlex>}</RoutineHero>;
  return <>
   {showRefresh&&<RoutineAction label="Atualizar Meu dia" icon="refresh" disabled={busy} onPress={refresh} testID="routine-day-refresh"/>}
   {wide&&shortcuts?<RoutineColumns wide testID="routine-day-top"><RoutineFlex grow={2}>{hero}</RoutineFlex><RoutineFlex>{shortcuts}</RoutineFlex></RoutineColumns>:hero}
+  <PriorRetriesSection tasks={day.pastRetries??[]} today={day.localDate} onOpenTask={onOpenTask}/>
   {choices}
   <RoutineText size={22} bold heading>Sua rotina</RoutineText>
   <RoutineColumns wide={wide} testID="routine-periods">

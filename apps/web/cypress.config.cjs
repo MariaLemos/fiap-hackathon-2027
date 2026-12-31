@@ -12,6 +12,16 @@ module.exports = defineConfig({
     baseUrl: 'http://127.0.0.1:3000',
     setupNodeEvents(on) {
       on('task', {
+        b10CompletionFixture(input) {
+          const result=spawnSync('python3',['supabase/b10-ui-fixtures.py'],{
+            cwd:path.resolve(__dirname,'../..'),input:JSON.stringify(input),encoding:'utf8',timeout:45000,maxBuffer:65536,
+            env:{...process.env,CRESCEDIA_B04_LOCAL_FIXTURE:'1'},
+          });
+          if(result.status!==0)throw new Error('B10 local fixture failed');
+          const output=JSON.parse(result.stdout);
+          if(!output.ok)throw new Error('B10 local fixture rejected');
+          return output;
+        },
         b08GuidedFixture(input) {
           const result=spawnSync('python3',['supabase/b08-ui-fixtures.py'],{
             cwd:path.resolve(__dirname,'../..'),input:JSON.stringify(input),encoding:'utf8',timeout:45000,maxBuffer:65536,

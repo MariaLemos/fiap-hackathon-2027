@@ -62,3 +62,19 @@ test('same scheduled slot keeps server-selected sequence, including featured tas
  expect(core.highlightedOccurrence(chosen).id).toBe(chosen[0].id);
  expect(core.orderedOccurrences(chosen).map(o=>o.id)).toEqual(chosen.map(o=>o.id));
 });
+
+test('past retries are child-day only, strictly historical and token-bound without duplicating today',()=>{
+ const feedback={feedback:'Tente novamente',actorName:'Responsável',returnedAt:'2026-12-28T12:00:00Z'};
+ const returned=alternate(4,{id:'aaaaaaaa-0000-4000-8000-000000000024',scheduledDate:'2026-12-26',status:'returned',attemptId:'aaaaaaaa-0000-4000-8000-000000000004',attemptNumber:1,latestReturn:feedback});
+ const resumed=alternate(5,{scheduledDate:'2026-12-27',status:'in_progress',attemptId:'aaaaaaaa-0000-4000-8000-000000000005',attemptNumber:2,latestReturn:feedback});
+ expect(core.validChildDay(day)).toBe(true);
+ expect(core.validChildDay({...day,pastRetries:[]})).toBe(true);
+ expect(core.validChildDay({...day,pastRetries:[returned,resumed]})).toBe(true);
+ expect(core.validChildWeek({...week,pastRetries:[]})).toBe(false);
+ for(const pastRetries of [null,{},[resumed,returned],[returned,{...returned,id:returned.id.toUpperCase()}],
+  [{...returned,id:first.id.toUpperCase()}],[{...returned,scheduledDate:day.localDate}],[{...returned,scheduledDate:'2026-12-29'}],
+  [{...returned,attemptId:undefined}],[{...returned,latestReturn:undefined}],
+  [{...resumed,attemptNumber:1,latestReturn:undefined}],[{...resumed,status:'awaiting_approval'}],
+  [{...resumed,status:'completed'}],[{...returned,status:'cancelled'}],[{...returned,status:'pending'}]])
+  expect(core.validChildDay({...day,pastRetries})).toBe(false);
+});
