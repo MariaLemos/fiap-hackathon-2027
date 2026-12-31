@@ -167,7 +167,7 @@ def candidate_source(sha, secrets, main):
     for path in (".github/workflows/foundation.yml", ".github/workflows/android-foundation.yml", "scripts/check-secrets.sh",
                  "scripts/check-preflight.py", "scripts/verify-vercel-demo-preview.py", "apps/web/vercel.json",
                  "apps/web/next.config.mjs", "scripts/verify-vercel-pr-preview.py",
-                 "scripts/auto-preview-vercel-demo.py", ".github/workflows/vercel-pr-preview.yml"):
+                 "scripts/auto-preview-vercel-demo.py", ".github/workflows/vercel-pr-preview.yml", "scripts/preview-prebuilt.py"):
         require(git("rev-parse", sha + ":" + path) == git("rev-parse", main + ":" + path), "Candidate changed trusted validation code.")
     raw = git("ls-tree", "-rlz", sha)
     tree = {}
@@ -311,11 +311,13 @@ def binding(fetch):
         mapping[alias] = prod
     return prod, mapping
 
-def check_preview(data, sha, pr, prod, identifier):
+def check_preview(data, sha, pr, prod, identifier, prebuilt=False):
     require(data.get("id") == identifier and identifier != prod and data.get("projectId") == PROJECT
             and data.get("ownerId") == TEAM and data.get("target") in (None, "preview")
             and data.get("meta", {}).get("previewSha") == sha
-            and data.get("meta", {}).get("previewPr") == pr and data.get("prebuilt") is not True
+            and data.get("meta", {}).get("previewPr") == pr
+            and (data.get("prebuilt") is True and data.get("meta", {}).get("sourceFormat") == "boa-v3-preview-1"
+                 if prebuilt else data.get("prebuilt") is not True)
             and not data.get("customEnvironment"), "Preview deployment identity/target mismatch.")
     url = data.get("url", "")
     require(re.fullmatch(r"crescedia-demo-[a-z0-9-]+\.vercel\.app", url), "Unexpected preview URL.")

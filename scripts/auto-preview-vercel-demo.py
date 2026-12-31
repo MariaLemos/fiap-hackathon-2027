@@ -100,7 +100,7 @@ def automatic_gate(env,event,fetch):
     verify_backend(env,fetch)
     return sha
 
-def existing_preview(fetch,sha,pr,prod):
+def existing_preview(fetch,sha,pr,prod,prebuilt=False):
     # Official Vercel list endpoint supports exact custom metadata filters and
     # timestamp cursor "until"; inspect exact deployment ID before reuse.
     # https://vercel.com/docs/rest-api/sdk/deployments/list-deployments
@@ -137,7 +137,7 @@ def existing_preview(fetch,sha,pr,prod):
         return None
     ident=next(iter(matching))
     exact=fetch("/v13/deployments/"+ident)
-    preview.check_preview(exact,sha,pr,prod,ident)
+    preview.check_preview(exact,sha,pr,prod,ident,prebuilt=prebuilt)
     require(exact.get("readyState")=="READY","Prior preview is not READY; inspect before retry.")
     return {"id":ident}
 
@@ -259,10 +259,7 @@ def main(mode):
         automatic_gate(env,event,foundation.get)
         print("Automatic preview reviewed exact SHA and backend migration lineage verified.")
     else:
-        require(env["PR_NUMBER"]==pr and env["EXPECTED_SHA"]==sha,"Prepared preview context changed.")
-        publish_inputs(env)
-        url,_=preview.main(env,lambda e,f: automatic_gate(e,event,f),reuse=existing_preview)
-        output("url",url)
+        raise preview.release.ReleaseError("Automatic source publication removed; use protected prebuilt workflow.")
 
 def self_test():
     def reject(call):
@@ -418,7 +415,7 @@ def self_test():
 
 if __name__=="__main__":
     parser=argparse.ArgumentParser()
-    parser.add_argument("mode",choices=("prepare","publish","report","self-test"))
+    parser.add_argument("mode",choices=("prepare","report","self-test"))
     args=parser.parse_args()
     if args.mode=="self-test":self_test()
     else:

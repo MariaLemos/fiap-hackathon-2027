@@ -250,6 +250,8 @@ def check_sources():
                    cwd=ROOT, check=True, env={}, timeout=20)
     subprocess.run([sys.executable, str(ROOT / "scripts/auto-preview-vercel-demo.py"), "self-test"],
                    cwd=ROOT, check=True, env={}, timeout=20)
+    subprocess.run([sys.executable, str(ROOT / "scripts/preview-prebuilt.py"), "self-test"],
+                   cwd=ROOT, check=True, env={}, timeout=30)
     subprocess.run([sys.executable, str(ROOT / "scripts/verify-supabase-demo-apply.py")],
                    cwd=ROOT, check=True, env={}, timeout=20)
     for workflow_name, workflow in workflow_docs.items():
