@@ -60,6 +60,37 @@ test('painel troca filho e semana sem reaproveitar resultados do anterior',async
  expect(screen.queryByText('Leitura da manhã')).toBeNull();
 });
 
+test.each(['error','localDate','weekStart','weekEnd','timezone'])('semana familiar oculta resultados parciais por %s e recupera após nova tentativa',async fault=>{
+ let recover=false;
+ const week={...day,weekStart:'2026-12-28',weekEnd:'2027-01-03'};
+ const getChildWeek=jest.fn(async input=>{
+  const a=input.childId===children[0].id;
+  const data={...week,occurrences:a?[{...first,status:'completed'}]:[{...first,id:id(8),title:'Rotina exclusiva B',status:'awaiting_approval'}]};
+  if(!a&&!recover){
+   if(fault==='error')return {ok:false,error:'unavailable'};
+   const mismatches={localDate:'2026-12-29',weekStart:'2026-12-21',weekEnd:'2027-01-10',timezone:'America/Manaus'};
+   data[fault]=mismatches[fault];
+  }
+  return {ok:true,data};
+ });
+ const port={subscribeIdentityChange:()=>()=>{},getContext:async()=>({ok:true,data:guardian}),getMyDay:jest.fn(),getChildWeek};
+ await render(wrap(port,'guardian',<WeeklyRoutineScreen/>));
+ expect(await screen.findByText('Não foi possível carregar')).toBeTruthy();
+ expect(screen.queryByText('Leitura da manhã')).toBeNull();
+ expect(screen.queryByText('Rotina exclusiva B')).toBeNull();
+ expect(screen.queryByText('Nenhuma atividade nesta semana.')).toBeNull();
+ for(const key of ['completed','pending','awaiting'])expect(screen.queryByTestId('routine-count-'+key)).toBeNull();
+ recover=true;
+ await fireEvent.press(screen.getByRole('button',{name:'Tentar novamente'}));
+ expect(await screen.findByText('Leitura da manhã')).toBeTruthy();
+ expect(await screen.findByText('Rotina exclusiva B')).toBeTruthy();
+ expect(within(screen.getByTestId('routine-count-completed')).getByText('1')).toBeTruthy();
+ expect(within(screen.getByTestId('routine-count-awaiting')).getByText('1')).toBeTruthy();
+ expect(screen.queryByText('Não foi possível carregar')).toBeNull();
+ for(const c of children)expect(getChildWeek).toHaveBeenCalledWith({familyId:family.id,childId:c.id,weekStart:undefined});
+ expect(getChildWeek).toHaveBeenCalledTimes(4);
+});
+
 test('atualização bem-sucedida da programação reconsulta semana futura montada; falha não invalida',async()=>{
  const oneFamily={...family,children:[children[0]]};
  const scope={...guardian,families:[oneFamily]};
