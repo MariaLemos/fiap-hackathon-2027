@@ -203,10 +203,10 @@ def check_encrypted_handoff(workflow):
 
 def check_foundation_dependencies(jobs):
     # Android and Web have independent runners, disposable backends and builds.
-    # Keep early validation gates, but do not serialize Android behind Web.
+    # Start Android after static guards; native/database/Web remain required by the aggregate.
     expected = {
         "workspace": {"docs", "preflight", "database"},
-        "android": {"docs", "preflight", "native-unit", "database"},
+        "android": {"docs", "preflight"},
         "ci-required": {"docs", "preflight", "workspace", "native-unit", "database", "android"},
     }
     for job, dependencies in expected.items():
@@ -266,12 +266,17 @@ def check_sources():
                    cwd=ROOT, check=True, env={}, timeout=20)
     subprocess.run([sys.executable, str(ROOT / "scripts/preview-prebuilt.py"), "self-test"],
                    cwd=ROOT, check=True, env={}, timeout=30)
+    subprocess.run([sys.executable, str(ROOT / "scripts/verify-vercel-auto-release.py"), "--self-test"],
+                   cwd=ROOT, check=True, env={}, timeout=20)
+    subprocess.run([sys.executable, str(ROOT / "scripts/auto-release-vercel-demo.py"), "self-test"],
+                   cwd=ROOT, check=True, env={}, timeout=20)
     subprocess.run([sys.executable, str(ROOT / "scripts/verify-supabase-demo-apply.py")],
                    cwd=ROOT, check=True, env={}, timeout=20)
     for workflow_name, workflow in workflow_docs.items():
         for name, allowed in (
             ("VERCEL_TOKEN", {"vercel-demo-preflight.yml", "vercel-demo-release.yml", "vercel-demo-preview.yml", "vercel-pr-preview.yml"}),
             ("SUPABASE_ACCESS_TOKEN", {"supabase-demo-preflight.yml", "supabase-demo-apply.yml"}),
+            ("PRODUCTION_VERCEL_TOKEN", {"vercel-demo-auto-release.yml"}),
         ):
             if workflow_name not in allowed and (
                 "${{ secrets." + name + " }}" in str(workflow) or
@@ -359,10 +364,14 @@ def self_test():
     check_foundation_dependencies(foundation_jobs)
     for job, dependency, add in (
         ("android", "workspace", True),
-        ("android", "native-unit", False),
-        ("android", "database", False),
+        ("android", "native-unit", True),
+        ("android", "database", True),
+        ("android", "docs", False),
+        ("android", "preflight", False),
         ("workspace", "database", False),
         ("ci-required", "workspace", False),
+        ("ci-required", "native-unit", False),
+        ("ci-required", "database", False),
         ("ci-required", "android", False),
     ):
         unsafe = deepcopy(foundation_jobs)

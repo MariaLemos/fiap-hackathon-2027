@@ -260,7 +260,7 @@ jobs:
             supabase stop --no-backup
           fi
   android:
-    needs: [docs, preflight, native-unit, database]
+    needs: [docs, preflight]
     uses: ./.github/workflows/android-foundation.yml
   ci-required:
     name: ci-required

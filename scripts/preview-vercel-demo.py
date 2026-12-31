@@ -323,17 +323,55 @@ def check_preview(data, sha, pr, prod, identifier, prebuilt=False):
     require(re.fullmatch(r"crescedia-demo-[a-z0-9-]+\.vercel\.app", url), "Unexpected preview URL.")
     return "https://" + url
 
-def https_status(url):
-    req = urllib.request.Request(url + "/foundation", headers={"Accept": "text/html"})
+class PublicSmokeNoRedirect(urllib.request.HTTPRedirectHandler):
+    """Expose public HTTP status/Location for verification, never follow."""
+    def redirect_request(self, *args, **kwargs):
+        return None
+
+
+def exact_vercel_auth_redirect(expected, status, location):
+    # Vercel Authentication on Standard Protection may return a login
+    # redirect instead of 401. Accept ONLY the observed Vercel SSO shape,
+    # and do not follow or expose the opaque nonce. This check is only for
+    # the anonymous public HTTPS probe, never the authenticated provider API.
+    require(status == 302 and isinstance(location, str) and 0 < len(location) <= 4096
+            and not any(c.isspace() or ord(c) < 32 or ord(c) == 127 for c in location),
+            "Unexpected preview HTTPS redirect.")
     try:
-        with urllib.request.build_opener(release.NoRedirect()).open(req, timeout=30) as response:
+        target = urllib.parse.urlsplit(location)
+        params = urllib.parse.parse_qsl(target.query, keep_blank_values=True,
+                                        strict_parsing=True, max_num_fields=2)
+    except (ValueError, UnicodeError):
+        raise release.ReleaseError("Unexpected preview HTTPS redirect.") from None
+    require(target.scheme == "https" and target.netloc == "vercel.com"
+            and target.path == "/sso-api" and not target.fragment
+            and len(params) == 2 and {name for name, _ in params} == {"url", "nonce"},
+            "Unexpected preview HTTPS redirect.")
+    values = dict(params)
+    require(values["url"] == expected and re.fullmatch(r"[A-Za-z0-9_-]{64}", values["nonce"]),
+            "Unexpected preview HTTPS authentication redirect target.")
+    return "HTTPS Vercel authentication redirect verified; member must sign in"
+
+
+def https_status(url):
+    require(isinstance(url, str) and re.fullmatch(r"https://crescedia-demo-[a-z0-9-]+[.]vercel[.]app", url),
+            "Unexpected preview HTTPS origin.")
+    expected = url + "/foundation"
+    # No cookies, Authorization header, provider token or redirect following.
+    req = urllib.request.Request(expected, headers={"Accept": "text/html"})
+    try:
+        with urllib.request.build_opener(PublicSmokeNoRedirect()).open(req, timeout=30) as response:
             data = response.read(4_000_001)
             require(response.status == 200 and len(data) <= 4_000_000 and b"Hackathon 2027" in data,
                     "Preview HTTPS content not verified.")
             return "HTTPS page verified"
     except urllib.error.HTTPError as error:
-        require(error.code == 401, "Unexpected preview HTTPS status.")
-        return "HTTPS authentication required; Vercel member must sign in"
+        if error.code == 401:
+            return "HTTPS authentication required; Vercel member must sign in"
+        locations=error.headers.get_all("Location",[])
+        require(len(locations)==1,"Unexpected preview HTTPS redirect.")
+        return exact_vercel_auth_redirect(expected,error.code,locations[0])
+
 
 def verify_hobby(fetch, source):
     # A project-only credential cannot prove current team billing from historic
@@ -397,6 +435,50 @@ def self_test():
         try: fn()
         except (release.ReleaseError, KeyError, ValueError): return
         raise AssertionError("Expected refusal")
+    # Actual public Vercel Authentication returns a 302 SSO redirect in
+    # Standard Protection. Verify exact location shape without following.
+    origin = "https://crescedia-demo-fixture.vercel.app"
+    expected = origin + "/foundation"
+    query = urllib.parse.urlencode({"nonce":"n"*64,"url":expected})
+    sso = "https://vercel.com/sso-api?" + query
+    assert "member must sign in" in exact_vercel_auth_redirect(expected,302,sso)
+    for invalid in (
+        "http://vercel.com/sso-api?" + query,
+        "https://vercel.com.evil.example/sso-api?" + query,
+        "https://vercel.com:443/sso-api?" + query,
+        "https://other@vercel.com/sso-api?" + query,
+        "//vercel.com/sso-api?" + query,
+        "https://vercel.com/login?" + query,
+        sso + "#fragment", sso + "&extra=1", sso + "&url=wrong",
+        "https://vercel.com/sso-api?" + urllib.parse.urlencode({"nonce":"n"*63,"url":expected}),
+        "https://vercel.com/sso-api?" + urllib.parse.urlencode({"nonce":"n"*64,"url":origin}),
+        "https://vercel.com/sso-api?nonce=bad&url",
+        "https://vercel.com/sso-api?nonce=" + "n"*64,
+        sso + "\n",
+    ):
+        reject(lambda: exact_vercel_auth_redirect(expected,302,invalid))
+    for status in (301,303,307,308,403,404):
+        reject(lambda: exact_vercel_auth_redirect(expected,status,sso))
+    assert PublicSmokeNoRedirect().redirect_request(None,None,None,None,None) is None
+    reject(lambda: https_status("https://outside.example"))
+    from email.message import Message
+    from unittest.mock import patch
+    headers=Message();headers.add_header("Location",sso)
+    response=urllib.error.HTTPError(expected,302,"fixture",headers,None)
+    with patch("urllib.request.build_opener") as opener:
+        opener.return_value.open.side_effect=response
+        assert "member must sign in" in https_status(origin)
+        assert isinstance(opener.call_args.args[0],PublicSmokeNoRedirect)
+        req=opener.return_value.open.call_args.args[0]
+        assert req.full_url==expected and req.get_header("Authorization") is None and req.get_header("Cookie") is None
+        assert opener.return_value.open.call_count==1
+    headers.add_header("Location",sso)
+    with patch("urllib.request.build_opener") as opener:
+        opener.return_value.open.side_effect=urllib.error.HTTPError(expected,302,"fixture",headers,None)
+        reject(lambda: https_status(origin))
+    with patch("urllib.request.build_opener") as opener:
+        opener.return_value.open.side_effect=urllib.error.HTTPError(expected,401,"fixture",Message(),None)
+        assert "member must sign in" in https_status(origin)
     sha = "a"*40
     for path in ("../a", "/a", "x/../a", ".git/config", "a/.env.production", "a/key.pem", "a/.npmrc", "a\\b", ".gitleaks.toml", ".gitleaksignore", "a/.GITLEAKS.toml", "vercel.json", "apps/mobile/vercel.json", "apps/web/now.json"):
         reject(lambda: path_allowed(path))

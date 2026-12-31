@@ -153,13 +153,13 @@ def check_public(values, read=read_url):
 
 
 def verify_scope(project_id, team_id, token, scope):
-    require(scope in ("team-temporary", "project"), "Unknown credential scope.")
-    api_team = team_id if scope == "team-temporary" else None
+    require(scope in ("team-temporary", "team-automatic", "project"), "Unknown credential scope.")
+    api_team = team_id if scope in ("team-temporary", "team-automatic") else None
     if api_team:
         team = api_get("/v2/teams/" + team_id, token)
         require(isinstance(team,dict) and team.get("id")==team_id and team.get("slug")==TEAM_SLUG
                 and isinstance(team.get("billing"),dict) and team["billing"].get("plan")=="hobby",
-                "Temporary Vercel token team is not the approved Hobby scope.")
+                "Scoped Vercel token team is not the approved Hobby scope.")
         # Same enum and plan policy as preflight: no paid overages on Hobby.
         # https://vercel.com/pricing
         usage = team.get("defaultContinuousUsageKind", "unmetered")
@@ -167,7 +167,7 @@ def verify_scope(project_id, team_id, token, scope):
         require(usage in ("unmetered", "metered"), "Hobby default continuous usage category is unknown.")
         if usage == "metered":
             print("Hobby team: metered usage category; free hosting limits apply.")
-        print("Verified expected Hobby team with temporary team-scoped token.")
+        print("Verified expected Hobby team with team-scoped token.")
     else:
         print("Project scope: Hobby plan previously verified; billing requires dashboard recheck.")
     check_project(api_get("/v9/projects/" + project_id, token, api_team), project_id, team_id)
@@ -705,6 +705,13 @@ def main(stage):
     if stage=="publish":
         require(os.environ.get("BACKEND_VALIDATED_SHA")==sha,
                 "Coordinator must attest isolated remote migration/schema/RLS readiness and SMTP configuration for this exact SHA.")
+    if stage=="publish":
+        require(os.environ.get("RELEASE_CONFIRMATION")==CONFIRM, "Explicit demo publication confirmation required.")
+    return _release_stage(stage,sha,project_id,team_id,token,scope,before_publish=lambda:None)
+
+
+def _release_stage(stage,sha,project_id,team_id,token,scope,before_publish):
+    # Only trusted manual or automatic entry gates may call the internal stage.
     version(["node","--version"],"22.24.0")
     version(["pnpm","--version"],"10.34.10")
     version(["vercel","--version"],CLI_VERSION)
@@ -712,7 +719,8 @@ def main(stage):
     env = {k:os.environ[k] for k in ("PATH","HOME","USER","LANG","LC_ALL","TZ","RUNNER_TEMP",
                  "GITHUB_WORKSPACE","GITHUB_ACTIONS","CI","VERCEL_TOKEN","VERCEL_PROJECT_ID","VERCEL_ORG_ID")
            if k in os.environ}
-    env.update({"CI":"1","NO_COLOR":"1","NEXT_TELEMETRY_DISABLED":"1","CYPRESS_INSTALL_BINARY":"0",
+    env.update({"VERCEL_TOKEN":token,"VERCEL_PROJECT_ID":project_id,"VERCEL_ORG_ID":team_id,
+                "CI":"1","NO_COLOR":"1","NEXT_TELEMETRY_DISABLED":"1","CYPRESS_INSTALL_BINARY":"0",
                 "VERCEL_TELEMETRY_DISABLED":"1"})
     if stage=="build":
         require(not (ROOT/".vercel").exists(),"Stale Vercel cache; use fresh isolated checkout.")
@@ -733,15 +741,15 @@ def main(stage):
         build_scan([token,oidc])
         print("Build-only finished; no deployment in this stage.")
     else:
-        require(os.environ.get("RELEASE_CONFIRMATION")==CONFIRM, "Explicit demo publication confirmation required.")
         safe_project_cache(project_id,team_id)
         _,values=pulled_env()
         check_public(values)
         build_scan([token,values.get("VERCEL_OIDC_TOKEN","")])
+        before_publish()
         stdout=run_cli(["deploy","--prebuilt","--prod","--non-interactive","--no-retry",
                         "--meta","releaseSha="+sha],"Deploy verified prebuilt demo",env)
         identifier,url=deploy_identity(stdout)
-        api_team=team_id if scope=="team-temporary" else None
+        api_team=team_id if scope in ("team-temporary", "team-automatic") else None
         deployment=api_get("/v13/deployments/"+identifier,token,api_team)
         assigned_aliases=check_deployment(deployment,project_id,team_id,sha,identifier,url)
         domains=api_get("/v9/projects/"+project_id+"/domains?limit=100",token,api_team)
@@ -754,6 +762,7 @@ def main(stage):
         require(public_url is not None,"Deployment exists but unauthenticated HTTPS smoke failed; do not retry blindly.")
         print("Public HTTPS foundation smoke:",public_url)
         print("B02 Web demo deployed; actual SMTP delivery, browser auth/role isolation and physical Android still need evidence.")
+        return identifier,url
 
 
 if __name__=="__main__":
