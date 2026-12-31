@@ -155,3 +155,45 @@ describe('B07 seleção semanal mantém foco de teclado durante mudanças de esc
   cy.get('@readWeek').should('have.been.calledWith',{familyId:id(4),childId:id(5),weekStart:undefined});
  });
 });
+
+describe('B07 painel semanal consolidado rejeita respostas incompletas ou divergentes',()=>{
+ const id=(n:number)=>'00000000-0000-4000-8000-00000000000'+n;
+ const family={id:id(1),name:'Família',timezone:week.timezone,children:[{id:id(2),displayName:'Criança A',avatarKey:null},{id:id(3),displayName:'Criança B',avatarKey:null}]};
+ const scenarios:{name:string;divergence:Partial<ChildWeek>|null}[]=[
+  {name:'falha na consulta',divergence:null},
+  {name:'data local divergente',divergence:{localDate:'2026-12-29'}},
+  {name:'início da semana divergente',divergence:{weekStart:'2026-12-21'}},
+  {name:'fim da semana divergente',divergence:{weekEnd:'2026-12-27'}},
+  {name:'fuso divergente',divergence:{timezone:'UTC'}}
+ ];
+ for(const {name,divergence} of scenarios)it(name+' e recuperação ao tentar novamente',()=>{
+  let compatible=false;
+  type BasePort=NonNullable<React.ComponentProps<typeof FamilyAccessProvider>['port']>;
+  const unavailable=async()=>({ok:false,error:'unavailable'} as const);
+  const basePort:BasePort={subscribeIdentityChange:()=>()=>{},getContext:async()=>({ok:true,data:{kind:'guardian',profile:{id:id(4),displayName:'Responsável'},families:[family]}}),
+   signUpGuardian:unavailable,loginGuardian:unavailable,signOut:unavailable,createFamily:unavailable,createChild:unavailable,generatePairingCode:unavailable,pairChildDevice:unavailable,listChildDevices:unavailable,revokeProfileAccess:unavailable,revokePairingCode:unavailable};
+  const readWeek=cy.stub().as('readWeek').callsFake(async(input:{childId:string})=>{
+   const second=input.childId===family.children[1].id;
+   if(second&&!compatible&&!divergence)return {ok:false,error:'unavailable'} as const;
+   return {ok:true,data:{...week,occurrences:[{...first,id:second?id(8):first.id,title:second?'Rotina exclusiva B':'Rotina exclusiva A',status:second?'awaiting_approval':'completed'}],
+    ...(second&&!compatible?divergence:{})}} as const;
+  });
+  const port={...basePort,getMyDay:unavailable,getChildWeek:readWeek};
+  const nav:React.ComponentProps<typeof NavigationProvider>['navigation']={logo:<BrandText>Fixture CresceDia</BrandText>,push:()=>{},replace:()=>{},back:()=>{},Link:({children})=><>{children}</>};
+  mount(<UIProvider><main><NavigationProvider navigation={nav}><FamilyAccessProvider port={port} deviceLabel="Fixture"><AccessRouteBoundary route="guardian"><WeeklyRoutineScreen/></AccessRouteBoundary></FamilyAccessProvider></NavigationProvider></main></UIProvider>);
+  cy.contains('Não foi possível carregar').should('exist');
+  cy.get('@readWeek').should('have.been.calledTwice');
+  cy.get('[data-testid^="routine-count-"]').should('not.exist');
+  cy.contains('Rotina exclusiva A').should('not.exist');cy.contains('Rotina exclusiva B').should('not.exist');
+  cy.contains('Nenhuma atividade nesta semana.').should('not.exist');
+  cy.then(()=>{compatible=true;});
+  cy.contains('button','Tentar novamente').click();
+  cy.contains('Rotina exclusiva A').should('exist');cy.contains('Rotina exclusiva B').should('exist');
+  cy.get('[data-testid="routine-count-completed"]').contains(/^1$/).should('exist');
+  cy.get('[data-testid="routine-count-pending"]').contains(/^0$/).should('exist');
+  cy.get('[data-testid="routine-count-awaiting"]').contains(/^1$/).should('exist');
+  cy.contains('Não foi possível carregar').should('not.exist');
+  cy.contains('Nenhuma atividade nesta semana.').should('not.exist');
+  cy.get('@readWeek').should('have.callCount',4);
+ });
+});
