@@ -3,7 +3,7 @@ import { useCallback,useEffect,useMemo,useRef,useState,type PropsWithChildren } 
 import { useQuery,useQueryClient } from '@tanstack/react-query';
 import { createFamilyAccessUseCases,createTaskDefinitionUseCases,createRoutineReadUseCases,createGuidedTaskUseCases,type GuidedTaskPort,type RoutineReadPort,type TaskDefinitionPort,type AccessContext,type AccessError,type FamilyAccessPort,type GuardianInvitePort } from '@hackathon/core';
 import type { TimerStore } from '../execution-timer';
-import type { TaskEditorMemory } from '../task-definition-screen';
+import type { TaskEditorMemory } from '../tasks/task-editor-form';
 import { ScopeContext,type AccessScopeState } from './access-context';
 import { isFreshAuthorization } from './authorization-freshness';
 class AccessFailure extends Error { constructor(readonly code: AccessError) { super(code); } }

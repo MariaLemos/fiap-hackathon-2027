@@ -2,7 +2,7 @@
 import { createContext,useContext } from 'react';
 import type { GuidedTaskPort,RoutineReadPort,TaskDefinitionPort,AccessContext,AccessError,FamilyAccessPort,GuardianInvitePort } from '@hackathon/core';
 import type { TimerStore } from '../execution-timer';
-import type { TaskEditorMemory } from '../task-definition-screen';
+import type { TaskEditorMemory } from '../tasks/task-editor-form';
 export type AccessScopeState =
   | { status: 'checking' }
   | { status: 'error'; error: AccessError }
