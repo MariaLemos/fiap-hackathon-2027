@@ -35,13 +35,150 @@ def approved_key(key):
     require(hashlib.sha256(key.encode()).hexdigest() == preview.PUBLIC_KEY_DIGEST
             and release.public_key_valid(key), "Approved public client configuration absent.")
 
-def clean_environment(path, home, key):
+# Only reviewed code executes on the runner. Candidate scripts run in a
+# separate PID/filesystem/network namespace with no credential or runner mounts.
+IMAGE = "node:22.24.0-bookworm-slim@sha256:3f85f6ebae3420802287ac84c5d8f12390b5b594d1348c23940151ea59a2e3e6"
+PRIVATE_NETS = ("0.0.0.0/8", "10.0.0.0/8", "100.64.0.0/10", "127.0.0.0/8",
+                "168.63.129.16/32", "169.254.0.0/16", "172.16.0.0/12", "192.168.0.0/16")
+ISOLATED_COMMAND = r"""
+set -eu
+test "$(id -u)" -ne 0
+test ! -e /var/run/docker.sock
+test ! -e /run/docker.sock
+test ! -e "$1"
+test -z "${GH_READ_TOKEN+x}${GITHUB_TOKEN+x}${ACTIONS_RUNTIME_TOKEN+x}${ACTIONS_ID_TOKEN_REQUEST_TOKEN+x}${VERCEL_TOKEN+x}${SUPABASE_ACCESS_TOKEN+x}${GITHUB_ENV+x}${GITHUB_OUTPUT+x}${GITHUB_PATH+x}${GITHUB_WORKSPACE+x}"
+if touch /input/.isolation-write-test 2>/dev/null; then exit 91; fi
+# A live host TCP listener exists at $2:$3. Access must fail from this namespace.
+node -e 'const net=require("node:net"); const s=net.connect(+process.argv[2],process.argv[1]); const t=setTimeout(()=>{s.destroy();process.exit(0)},1500); s.on("connect",()=>{clearTimeout(t);s.destroy();process.exit(92)}); s.on("error",()=>{clearTimeout(t);process.exit(0)})' "$2" "$3"
+mkdir -p /work/home /work/source /work/tools
+test "$(node --version)" = v22.24.0
+npm install --prefix /work/tools --no-save --no-package-lock pnpm@10.34.10 vercel@69.10.0 || exit 93
+export PATH=/work/tools/node_modules/.bin:/usr/local/bin:/usr/bin:/bin
+test "$(pnpm --version)" = 10.34.10
+vercel --version 2>&1 | grep -Eq '(^|[^0-9.])69[.]10[.]0([^0-9.]|$)'
+cp -a /input/. /work/source
+cd /work/source
+if [ "$4" = production ]; then vercel build --standalone --non-interactive --prod || exit 94
+else test "$4" = preview; vercel build --standalone --non-interactive || exit 94; fi
+test "$(sha256sum pnpm-lock.yaml | cut -d ' ' -f 1)" = "$(sha256sum /input/pnpm-lock.yaml | cut -d ' ' -f 1)"
+test -d .vercel/output
+test ! -L .vercel/output
+cp -a .vercel/output /result/output
+"""
+
+def docker_args(network, source, scratch, result, cidfile, uid, gid, key, host_probe, gateway, port, production=False, passwd=None, group=None):
     approved_key(key)
-    require(home.is_dir() and not home.is_symlink() and not any(home.iterdir()), "Expected empty isolated HOME.")
-    return {"PATH": path, "HOME": str(home), "XDG_CONFIG_HOME": str(home / "config"),
-            "CI": "1", "NO_COLOR": "1", "NEXT_TELEMETRY_DISABLED": "1",
-            "CYPRESS_INSTALL_BINARY": "0", "VERCEL_TELEMETRY_DISABLED": "1",
-            "NEXT_PUBLIC_SUPABASE_URL": release.DEMO_URL, "NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY": key}
+    require(type(uid) is int and uid > 0 and type(gid) is int and gid > 0, "Container must not run as root.")
+    for p in (source, scratch, result):
+        require(p.is_dir() and not p.is_symlink() and "," not in str(p), "Unsafe isolated bind path.")
+    passwd=passwd or cidfile.parent/"passwd";group=group or cidfile.parent/"group"
+    for p in (passwd,group):
+        require(p.is_file() and not p.is_symlink() and "," not in str(p), "Unsafe synthetic user map.")
+    return ["/usr/bin/docker", "run", "--rm", "--pull=missing", "--platform=linux/amd64",
+            "--name", network+"-build", "--network", network, "--dns=1.1.1.1", "--dns=8.8.8.8", "--read-only", "--cap-drop=ALL", "--security-opt=no-new-privileges",
+            "--user", f"{uid}:{gid}", "--pids-limit=512", "--memory=5g", "--memory-swap=5g", "--cpus=2",
+            "--log-driver=none", "--init", "--cidfile", str(cidfile),
+            "--sysctl", "net.ipv6.conf.all.disable_ipv6=1", "--sysctl", "net.ipv6.conf.default.disable_ipv6=1",
+            "--tmpfs", "/tmp:rw,nosuid,nodev,size=512m",
+            "--mount", f"type=bind,src={source},dst=/input,readonly",
+            "--mount", f"type=bind,src={scratch},dst=/work",
+            "--mount", f"type=bind,src={result},dst=/result",
+            "--mount", f"type=bind,src={passwd},dst=/etc/passwd,readonly",
+            "--mount", f"type=bind,src={group},dst=/etc/group,readonly",
+            "--env", "HOME=/work/home", "--env", "XDG_CONFIG_HOME=/work/home/config",
+            "--env", "CI=1", "--env", "NO_COLOR=1", "--env", "NEXT_TELEMETRY_DISABLED=1",
+            "--env", "CYPRESS_INSTALL_BINARY=0", "--env", "VERCEL_TELEMETRY_DISABLED=1",
+            "--env", "NEXT_PUBLIC_SUPABASE_URL=" + release.DEMO_URL,
+            "--env", "NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY=" + key,
+            "--entrypoint", "/bin/sh", IMAGE, "-eu", "-c", ISOLATED_COMMAND, "isolated-build",
+            str(host_probe), gateway, str(port), "production" if production else "preview"]
+
+def isolated_build(root, source, result, key, production=False):
+    import ipaddress
+    import socket
+    import uuid
+    uid, gid = os.getuid(), os.getgid()
+    require(uid > 0 and gid > 0, "Expected non-root hosted runner.")
+    scratch=root/"scratch";scratch.mkdir()
+    auth=root/"docker-client";auth.mkdir()
+    cidfile=root/"container-id"
+    passwd=root/"passwd";group=root/"group"
+    passwd.write_text(f"root:x:0:0:root:/root:/bin/sh\nbuild:x:{uid}:{gid}:build:/work/home:/bin/sh\n",encoding="ascii")
+    group.write_text(f"root:x:0:\nbuild:x:{gid}:\n",encoding="ascii")
+    host_probe=root/"host-only-sentinel";host_probe.write_text("isolation",encoding="ascii")
+    docker_env={"PATH":"/usr/sbin:/usr/bin:/bin", "HOME":str(auth),
+                "DOCKER_CONFIG":str(auth), "DOCKER_HOST":"unix:///var/run/docker.sock"}
+    ident=uuid.uuid4().hex[:10];network="crescedia-preview-"+ident;bridge="cdp"+ident
+    rules=[];net_created=False;listener=None;failure=None
+    def run(args,timeout=30):
+        p=subprocess.run(args,env=docker_env,stdin=subprocess.DEVNULL,stdout=subprocess.PIPE,
+                         stderr=subprocess.DEVNULL,text=True,timeout=timeout,check=False)
+        require(p.returncode==0,"Isolated build infrastructure command failed.")
+        return p.stdout
+    def iptables(table,action,chain,args):
+        run(["/usr/bin/sudo","-n",table,"-w","5",action,chain]+args,15)
+    def add(table,chain,args):
+        iptables(table,"-I",chain,["1"]+args);rules.append((table,chain,args))
+        iptables(table,"-C",chain,args)
+    try:
+        run(["/usr/bin/docker","network","create","--driver","bridge","--ipv6=false",
+             "--opt","com.docker.network.bridge.name="+bridge,network]);net_created=True
+        data=json.loads(run(["/usr/bin/docker","network","inspect",network]))
+        require(len(data)==1 and data[0].get("Name")==network and data[0].get("Driver")=="bridge"
+                and data[0].get("EnableIPv6") is False and data[0].get("Options",{}).get("com.docker.network.bridge.name")==bridge,
+                "Unexpected candidate network.")
+        gateway=str(ipaddress.IPv4Address(data[0]["IPAM"]["Config"][0]["Gateway"]))
+        # INPUT blocks all host services. DOCKER-USER blocks link-local metadata
+        # and private destinations; IPv6 blocked as well. No weaker fallback.
+        add("/usr/sbin/iptables","INPUT",["-i",bridge,"-j","DROP"])
+        for subnet in PRIVATE_NETS:
+            add("/usr/sbin/iptables","DOCKER-USER",["-i",bridge,"-d",subnet,"-j","DROP"])
+        for chain in ("INPUT","FORWARD"):
+            add("/usr/sbin/ip6tables",chain,["-i",bridge,"-j","DROP"])
+        listener=socket.socket(socket.AF_INET,socket.SOCK_STREAM);listener.bind((gateway,0));listener.listen(1)
+        port=listener.getsockname()[1]
+        args=docker_args(network,source,scratch,result,cidfile,uid,gid,key,host_probe,gateway,port,production)
+        # Candidate output is untrusted: do not print it or hold arbitrary-size
+        # output in memory. No Docker logging storage, either.
+        p=subprocess.run(args,env=docker_env,stdin=subprocess.DEVNULL,stdout=subprocess.DEVNULL,
+                         stderr=subprocess.DEVNULL,timeout=1050,check=False)
+        category={91:"source-readonly",92:"host-network",93:"tool-install",94:"vercel-standalone-build"}.get(p.returncode,"other")
+        require(p.returncode==0, "Isolated candidate build failed: "+category+"; exit="+str(p.returncode)+".")
+    except BaseException as exc:
+        failure=exc
+    finally:
+        if listener is not None: listener.close()
+        # Clean by unique trusted name even if the CLI died before writing cidfile.
+        # Stop candidate processes before scanning any result or removing firewall.
+        stopped=not net_created
+        if net_created:
+            try:
+                ids=run(["/usr/bin/docker","ps","-aq","--filter","name=^/"+network+"-build$"]).splitlines()
+                require(len(ids)<=1 and all(re.fullmatch(r"[0-9a-f]{12,64}",x) for x in ids),
+                        "Unexpected candidate container identity.")
+                if ids: run(["/usr/bin/docker","rm","-f",network+"-build"])
+                require(not run(["/usr/bin/docker","ps","-aq","--filter","name=^/"+network+"-build$"]).strip(),
+                        "Candidate container still running.")
+                stopped=True
+            except Exception as e:
+                if failure is None: failure=e
+        # Preserve firewall on an unconfirmed stop; never weaken an active
+        # untrusted container during cleanup. The ephemeral runner is discarded.
+        if stopped:
+            for table,chain,args in reversed(rules):
+                try:iptables(table,"-D",chain,args)
+                except Exception as e:
+                    if failure is None: failure=e
+            if net_created:
+                try:run(["/usr/bin/docker","network","rm",network])
+                except Exception as e:
+                    if failure is None: failure=e
+    if failure is not None: raise failure
+    output=result/"output"
+    require(set(result.iterdir())=={output} and output.is_dir() and not output.is_symlink(),
+            "Unexpected candidate output directory.")
+    print("Isolated candidate live namespace, host-sentinel, frozen lock and tool checks passed.", flush=True)
+    return output
 
 def command(args, source, env, timeout=900):
     result = subprocess.run(args, cwd=source, env=env, stdin=subprocess.DEVNULL,
@@ -55,9 +192,11 @@ def command(args, source, env, timeout=900):
         raise release.ReleaseError("Cold " + args[0] + " command failed: " + category + "; exit=" + str(result.returncode))
     return (result.stdout + "\n" + result.stderr).strip() if args[0] == "vercel" and args[1] == "--version" else result.stdout.strip()
 
-def probe(source, home, files, key, path, secrets, transfer):
+def probe(source, home, files, key, path, secrets, transfer, production=False):
     require(REQUIRED <= set(files), "Monorepo root files omitted.")
     require(source.is_dir() and not source.is_symlink() and not any(source.iterdir()), "Expected fresh source directory.")
+    require(home.is_dir() and not home.is_symlink() and not any(home.iterdir()), "Expected fresh trusted staging directory.")
+    approved_key(key)
     for name, data in files.items():
         preview.path_allowed(name)
         dest = source / name
@@ -66,21 +205,14 @@ def probe(source, home, files, key, path, secrets, transfer):
     cache = source / ".vercel"
     cache.mkdir()
     (cache / "project.json").write_text(json.dumps(cache_project()), encoding="utf-8")
-    (cache / ".env.preview.local").write_text("NEXT_PUBLIC_SUPABASE_URL=" + release.DEMO_URL +
+    (cache / (".env.production.local" if production else ".env.preview.local")).write_text("NEXT_PUBLIC_SUPABASE_URL=" + release.DEMO_URL +
         "\nNEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY=" + key + "\n", encoding="utf-8")
-    env = clean_environment(path, home, key)
-    require(command(["node","--version"], source, env, 60) == "v22.24.0", "Wrong pinned Node version.")
-    require(command(["pnpm","--version"], source, env, 60) == "10.34.10", "Wrong pinned pnpm version.")
-    version = command(["vercel","--version"], source, env, 60).splitlines()
-    require(any(re.fullmatch(r"(?:Vercel CLI )?69\.10\.0", v.strip()) for v in version), "Wrong pinned Vercel CLI version.")
-    print("Monorepo root, pinned tooling and fresh public-only local project cache verified.", flush=True)
-    lock_hash = hashlib.sha256(files["pnpm-lock.yaml"]).hexdigest()
-    command(["vercel","build","--standalone","--non-interactive"], source, env)
-    require(hashlib.sha256((source / "pnpm-lock.yaml").read_bytes()).hexdigest() == lock_hash,
-            "Frozen workspace lock changed.")
-    release.build_scan(secrets, cache / "output")
-    transfer(cache / "output")
-    print("Token-free local preview BOA build and archive succeeded; no deployment or provider credential.", flush=True)
+    root=source.parent
+    result=root/"result"; result.mkdir()
+    output=isolated_build(root,source,result,key,production)
+    release.build_scan(secrets,output)
+    transfer(output)
+    print("Container-isolated local BOA build and archive succeeded; no deployment or provider credential.", flush=True)
 
 
 FORMAT = "boa-v3-preview-1"
@@ -89,11 +221,12 @@ MAX_ENTRY = 128 * 1024**2
 MAX_COUNT = 50000
 DENIED = {".git", ".vercel", ".npmrc", ".netrc", ".ssh", ".aws", ".pypirc"}
 
-def exact_name(env):
+def exact_name(env, target="preview"):
     run, attempt = env["GITHUB_RUN_ID"], env["GITHUB_RUN_ATTEMPT"]
     require(re.fullmatch(r"[1-9][0-9]{0,19}", run) and re.fullmatch(r"[1-9][0-9]{0,9}", attempt),
             "Malformed automatic preview run identity.")
-    return f"crescedia-preview-{run}-{attempt}.tar"
+    require(target in ("preview","production"), "Unexpected artifact target.")
+    return f"crescedia-{target}-{run}-{attempt}.tar"
 
 def provenance(env, event, fetch):
     pr, sha, trigger = auto.context(env,event,fetch)
@@ -182,12 +315,12 @@ def pack(output, destination, expected):
 def file_digest(path):
     with path.open("rb") as stream: return hashlib.file_digest(stream,"sha256").hexdigest()
 
-def transfer_metadata(env, fetch):
+def transfer_metadata(env, fetch, target="preview"):
     ident=env["ARTIFACT_ID"]; digest=env["ARTIFACT_DIGEST"]
     require(re.fullmatch(r"[1-9][0-9]{0,19}",ident) and re.fullmatch("[0-9a-f]{64}",digest),
             "Malformed artifact identity/digest.")
     artifact=fetch("/actions/artifacts/"+ident)
-    require(artifact["id"]==int(ident) and artifact["name"]==exact_name(env)
+    require(artifact["id"]==int(ident) and artifact["name"]==exact_name(env,target)
             and artifact["expired"] is False and artifact["workflow_run"]["id"]==int(env["GITHUB_RUN_ID"])
             and artifact["workflow_run"]["head_sha"]==env["GITHUB_SHA"]
             and type(artifact["size_in_bytes"]) is int and 0<artifact["size_in_bytes"]<=MAX_ARCHIVE
@@ -200,8 +333,8 @@ def verify_transfer(env,event):
     transfer_metadata(env,foundation.get)
     print("Same-run bounded raw artifact pre-download metadata verified.")
 
-def verify_artifact(env, path, fetch):
-    size=transfer_metadata(env,fetch)
+def verify_artifact(env, path, fetch, target="preview"):
+    size=transfer_metadata(env,fetch,target)
     require(path.is_file() and not path.is_symlink() and path.stat().st_size==size
             and file_digest(path)==env["ARTIFACT_DIGEST"], "Raw transfer size or digest mismatch.")
     print("Same-run raw artifact, exact bytes and digest verified.")
@@ -316,27 +449,37 @@ def self_test():
               "foundationRun":81,"foundationAttempt":3}
     env={"GITHUB_RUN_ID":"91","GITHUB_RUN_ATTEMPT":"2","GITHUB_SHA":"b"*40,
          "ARTIFACT_ID":"19","ARTIFACT_DIGEST":""}
+    assert exact_name(env)== "crescedia-preview-91-2.tar" and exact_name(env,"production")=="crescedia-production-91-2.tar"
     with tempfile.TemporaryDirectory() as tmp,patch.object(preview,"PUBLIC_KEY_DIGEST",hashlib.sha256(key.encode()).hexdigest()):
         root=Path(tmp);source=root/"source";source.mkdir();home=root/"home";home.mkdir()
-        clean=clean_environment("/fixture",home,key)
-        require(set(clean)=={"PATH","HOME","XDG_CONFIG_HOME","CI","NO_COLOR","NEXT_TELEMETRY_DISABLED",
-                            "CYPRESS_INSTALL_BINARY","VERCEL_TELEMETRY_DISABLED","NEXT_PUBLIC_SUPABASE_URL",
-                            "NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY"},"Build environment allowlist changed.")
         rejects(approved_key,"sb_secret_fixture")
+        scratch=root/"fixture-scratch";scratch.mkdir();result=root/"fixture-result";result.mkdir()
+        (root/"passwd").write_text("fixture");(root/"group").write_text("fixture")
+        args=docker_args("fixture-network",source,scratch,result,root/"cid",1001,1001,key,root/"sentinel","172.18.0.1",12345)
+        assert args[:5]==["/usr/bin/docker","run","--rm","--pull=missing","--platform=linux/amd64"]
+        for flag in ("--read-only","--cap-drop=ALL","--security-opt=no-new-privileges","--log-driver=none","--init"):
+            assert flag in args
+        mounts=[args[i+1] for i,s in enumerate(args) if s=="--mount"]
+        assert mounts==[f"type=bind,src={source},dst=/input,readonly",
+                        f"type=bind,src={scratch},dst=/work",f"type=bind,src={result},dst=/result",
+                        f"type=bind,src={root}/passwd,dst=/etc/passwd,readonly",f"type=bind,src={root}/group,dst=/etc/group,readonly"]
+        envs=[args[i+1] for i,s in enumerate(args) if s=="--env"]
+        assert len(envs)==9 and all(not e.startswith(("GH_","GITHUB_","ACTIONS_","VERCEL_TOKEN","SUPABASE_ACCESS_TOKEN")) for e in envs)
+        assert "--privileged" not in args and "--pid" not in args and "--ipc" not in args and "--env-file" not in args
+        assert IMAGE.endswith("sha256:3f85f6ebae3420802287ac84c5d8f12390b5b594d1348c23940151ea59a2e3e6")
+        assert args[-1]=="preview" and docker_args("fixture-network",source,scratch,result,root/"cid",1001,1001,key,root/"sentinel","172.18.0.1",12345,True)[-1]=="production"
+        rejects(docker_args,"fixture-network",source,scratch,result,root/"cid",0,1001,key,root/"sentinel","172.18.0.1",12345)
+        assert "169.254.0.0/16" in PRIVATE_NETS and "touch /input/.isolation-write-test" in ISOLATED_COMMAND
         seen=[]
-        def simulate(args,src,child,timeout=900):
-            seen.append(args);require(src==source and child==clean,"Wrong build context.")
-            if args[0]=="node":return "v22.24.0"
-            if args[0]=="pnpm":return "10.34.10"
-            if args[1]=="--version":return "69.10.0"
-            require(args==["vercel","build","--standalone","--non-interactive"],"Unexpected candidate command.")
-            (source/".vercel/output").mkdir()
-            return ""
+        def simulate(workspace,src,res,public,production=False):
+            assert workspace==root and src==source and public==key and not production
+            seen.append((src,res))
+            out=res/"output";out.mkdir();return out
         transferred=[]
-        with patch(__name__+".command",side_effect=simulate),patch.object(release,"build_scan") as scan:
+        with patch(__name__+".isolated_build",side_effect=simulate),patch.object(release,"build_scan") as scan:
             probe(source,home,{f:b"fixture" for f in REQUIRED},key,"/fixture",[],transferred.append)
-            scan.assert_called_once_with([],source/".vercel/output")
-        assert len(seen)==4 and transferred==[source/".vercel/output"]
+            scan.assert_called_once_with([],root/"result/output")
+        assert seen==[(source,root/"result")] and transferred==[root/"result/output"]
         output=root/"output";output.mkdir()
         (output/"config.json").write_text('{"version":3}')
         (output/"static").mkdir();(output/"static/index.html").write_text("test")

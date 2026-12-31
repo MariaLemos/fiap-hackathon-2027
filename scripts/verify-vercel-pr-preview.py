@@ -52,14 +52,7 @@ jobs:
         with:
           ref: ${{ github.sha }}
           persist-credentials: false
-      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1
-        with:
-          node-version-file: .node-version
-      - name: Install pinned tooling without provider credentials
-        run: |
-          npm install --prefix "$RUNNER_TEMP/crescedia-vercel-tools" --no-save --no-package-lock pnpm@10.34.10 vercel@69.10.0
-          echo "$RUNNER_TEMP/crescedia-vercel-tools/node_modules/.bin" >> "$GITHUB_PATH"
-      - name: Build and scan exact candidate without provider credentials
+      - name: Build in isolated container and scan exact candidate without credentials
         env:
           REF_PROTECTED: ${{ github.ref_protected }}
           GH_READ_TOKEN: ${{ github.token }}
@@ -187,7 +180,7 @@ def self_test(workflow):
     reject(lambda c:c["jobs"]["prepare"]["steps"][1]["env"].update({"VERCEL_TOKEN":"${{ secrets.VERCEL_TOKEN }}"}))
     reject(lambda c:c["jobs"]["build"].update({"environment":"crescedia-vercel-preflight"}))
     reject(lambda c:c["jobs"]["build"]["permissions"].update({"contents":"write"}))
-    reject(lambda c:c["jobs"]["build"]["steps"][3]["env"].update({"VERCEL_TOKEN":"${{ secrets.CRESCEDIA_VERCEL_TOKEN }}"}))
+    reject(lambda c:c["jobs"]["build"]["steps"][1]["env"].update({"VERCEL_TOKEN":"${{ secrets.CRESCEDIA_VERCEL_TOKEN }}"}))
     reject(lambda c:c["jobs"]["build"]["steps"][-1]["with"].update({"archive":"true"}))
     reject(lambda c:c["jobs"]["build"]["steps"][-1]["with"].update({"path":"."}))
     reject(lambda c:c["jobs"]["build"]["steps"][-1]["with"].update({"retention-days":"7"}))
