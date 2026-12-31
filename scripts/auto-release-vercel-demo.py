@@ -547,6 +547,65 @@ def self_test():
             reject(lambda:publish(token_env,event))
             assert cli.call_count==1 and cli.call_args.args[0][0]=="pull"
             assert scanned.call_count==1 and values["VERCEL_OIDC_TOKEN"] not in env_file.read_text()
+        # Exercise the complete protected production publish path with
+        # synthetic CLI/API responses. No network or provider credential is used.
+        deployed_id="dpl_publishedfixture"
+        deployed_url="https://crescedia-demo-published-fixture.vercel.app"
+        canonical="crescedia-demo.vercel.app"
+        after=(deployed_id,{canonical:deployed_id})
+        exact_deployment={"id":deployed_id,"projectId":preview.PROJECT,"ownerId":preview.TEAM,
+                          "target":"production","readyState":"READY","prebuilt":True,"aliasAssigned":True,
+                          "meta":{"releaseSha":sha},"url":deployed_url.removeprefix("https://"),"alias":[canonical]}
+        ready_envelope=json.dumps({"status":"ok","deployment":{"id":deployed_id,"url":deployed_url,
+                                                               "readyState":"READY","target":"production"}})
+        expected_cli=["deploy","--prebuilt","--prod","--non-interactive","--no-retry",
+                      "--meta","releaseSha="+sha,"--meta","sourceFormat="+expected["format"]]
+        for case in ("success","binding-before","binding-after","alias-missing","wrong-sha","smoke-failure"):
+            fresh=root/case;fresh.mkdir()
+            local_env=fresh/".vercel/.env.production.local"
+            cli_commands=[]
+            def fixture_cli(args,stage,child,timeout=900):
+                cli_commands.append(args)
+                assert child["VERCEL_TOKEN"]==token_env["VERCEL_TOKEN"] and child["VERCEL_ORG_ID"]==preview.TEAM
+                assert child["VERCEL_PROJECT_ID"]==preview.PROJECT and "GH_READ_TOKEN" not in child
+                if args[0]=="pull":
+                    assert args==["pull","--yes","--environment=production","--non-interactive"]
+                    local_env.parent.mkdir();local_env.write_text("fixture")
+                    return ""
+                assert args==expected_cli
+                return ready_envelope
+            bindings=[before,before,after]
+            if case=="binding-before":bindings[1]=("dpl_changed",{})
+            if case=="binding-after":bindings[2]=("dpl_changed",{})
+            data=dict(exact_deployment)
+            if case=="alias-missing":data["alias"]=[]
+            if case=="wrong-sha":data["meta"]={"releaseSha":"f"*40}
+            with patch(__name__+".provenance",return_value=expected), \
+                    patch.object(prebuilt,"verify_artifact") as transfer,patch.object(prebuilt,"approved_key"), \
+                    patch.object(release,"ROOT",fresh),patch.object(release,"verify_scope") as scoped, \
+                    patch.object(preview,"binding",side_effect=bindings) as binding,patch(__name__+".reuse_current",return_value=False), \
+                    patch.object(prebuilt,"command",side_effect=["v22.24.0","69.10.0"]), \
+                    patch.object(release,"run_cli",side_effect=fixture_cli),patch.object(release,"api_get",return_value=data) as api, \
+                    patch.object(release,"safe_project_cache"),patch.object(release,"pulled_env",return_value=(local_env,values)), \
+                    patch.object(release,"check_public"),patch.object(prebuilt,"unpack") as extracted, \
+                    patch.object(release,"build_scan") as rescanned,patch.object(release,"smoke",return_value=case!="smoke-failure") as smoke:
+                if case=="success":publish(token_env,event)
+                else:reject(lambda:publish(token_env,event))
+                scoped.assert_called_once_with(preview.PROJECT,preview.TEAM,token_env["VERCEL_TOKEN"],"team-automatic")
+                transfer.assert_called_once_with(token_env,artifact,foundation.get,target="production")
+                extracted.assert_called_once_with(artifact,fresh/".vercel/output",expected)
+                rescanned.assert_called_once()
+                assert values["VERCEL_OIDC_TOKEN"] not in local_env.read_text()
+                if case=="binding-before":
+                    assert len(cli_commands)==1 and binding.call_count==2
+                    api.assert_not_called();smoke.assert_not_called()
+                else:
+                    assert len(cli_commands)==2 and cli_commands[1]==expected_cli
+                    api.assert_called_once_with("/v13/deployments/"+deployed_id,token_env["VERCEL_TOKEN"],preview.TEAM)
+                    if case in ("success","smoke-failure"):
+                        smoke.assert_called_once_with("https://"+canonical)
+                    else:smoke.assert_not_called()
+                    assert binding.call_count==(2 if case=="wrong-sha" else 3)
     # Manual confirmation must not be bypassed by the new internal entrypoint.
     manual={"GITHUB_ACTIONS":"true","GITHUB_EVENT_NAME":"workflow_dispatch","GITHUB_REF":"refs/heads/main",
             "REF_PROTECTED":"true","GITHUB_SHA":sha,"EXPECTED_SHA":sha,"VERCEL_PROJECT_ID":preview.PROJECT,
@@ -558,7 +617,7 @@ def self_test():
         stages.assert_not_called()
         with patch.dict(os.environ,manual,clear=True): release.main("publish")
         assert stages.call_count==1 and stages.call_args.args[:5]==("publish",sha,preview.PROJECT,preview.TEAM,"fixture-token")
-    print("Automatic production gate, supported schema/version, stale attempts, duplicate and credential refusal tests passed.")
+    print("Automatic production gate, supported schema/version, stale attempts, duplicate, credential refusal, successful publication and canonical smoke tests passed.")
 
 if __name__=="__main__":
     parser=argparse.ArgumentParser();parser.add_argument("mode",choices=("prepare","build","verify-transfer","publish","proof","self-test"));args=parser.parse_args()
