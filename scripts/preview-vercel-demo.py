@@ -13,6 +13,7 @@ import re
 import subprocess
 import sys
 import tarfile
+import tempfile
 import time
 import urllib.error
 import urllib.parse
@@ -39,6 +40,10 @@ MAX_FILES = 800
 CONFIRM = "PUBLISH_CRESCEDIA_PREVIEW"
 SHA = re.compile(r"[0-9a-f]{40}")
 COPILOT = "copilot-pull-request-reviewer[bot]"
+SCANNER_URL = "https://github.com/gitleaks/gitleaks/releases/download/v8.28.0/gitleaks_8.28.0_linux_x64.tar.gz"
+SCANNER_SHA256 = "a65b5253807a68ac0cafa4414031fd740aeb55f54fb7e55f386acb52e6a840eb"
+MAX_SCANNER_ARCHIVE = 24_000_000
+MAX_SCANNER_BINARY = 40_000_000
 
 def gate(env, fetch, now=None):
     require(env["GITHUB_REPOSITORY"] == REPO and env["GITHUB_EVENT_NAME"] == "workflow_dispatch"
@@ -116,6 +121,8 @@ def path_allowed(path):
                             ".netrc", ".ssh", ".aws", ".pypirc", ".temp", ".branches"}
                 and not low.endswith((".pem", ".key", ".jks", ".keystore", ".p12", ".pfx", ".mobileprovision")),
                 "Credential/build path refused.")
+    require(not any(p.lower() in ("vercel.json", "now.json") for p in parts)
+            or path == "apps/web/vercel.json", "Unexpected candidate deployment config.")
     require(not any(p.lower().startswith(".env") for p in parts)
             or path in ("apps/web/.env.example", "apps/mobile/.env.example"), "Unexpected dotenv path.")
 
@@ -155,7 +162,8 @@ def candidate_source(sha, secrets, main):
     git("merge-base", "--is-ancestor", main, sha)
     # Candidate may not substitute the required CI workflow or secret scanner.
     for path in (".github/workflows/foundation.yml", ".github/workflows/android-foundation.yml", "scripts/check-secrets.sh",
-                 "scripts/check-preflight.py", "scripts/verify-vercel-demo-preview.py"):
+                 "scripts/check-preflight.py", "scripts/verify-vercel-demo-preview.py", "apps/web/vercel.json",
+                 "apps/web/next.config.mjs"):
         require(git("rev-parse", sha + ":" + path) == git("rev-parse", main + ":" + path), "Candidate changed trusted validation code.")
     raw = git("ls-tree", "-rlz", sha)
     tree = {}
@@ -176,6 +184,63 @@ def candidate_source(sha, secrets, main):
     # Git archive does not execute candidate. Verify every file against ls-tree to
     # reject export substitutions/ignore rules and archive path/link attacks.
     return read_archive(git("archive", "--format=tar", sha), tree, secrets)
+
+def install_scanner(destination, opener=urllib.request.urlopen):
+    # Same pinned official free standalone scanner as check-secrets.sh.
+    # No credentials in request, no execution until SHA256 and regular-member
+    # validation. Never extract an archive path into the filesystem.
+    request = urllib.request.Request(SCANNER_URL, headers={"Accept": "application/octet-stream"})
+    try:
+        with opener(request, timeout=45) as response:
+            require(response.status == 200, "Pinned scanner download not successful.")
+            raw = response.read(MAX_SCANNER_ARCHIVE + 1)
+    except OSError:
+        raise release.ReleaseError("Pinned scanner download unavailable.") from None
+    require(len(raw) <= MAX_SCANNER_ARCHIVE and hashlib.sha256(raw).hexdigest() == SCANNER_SHA256,
+            "Pinned scanner checksum mismatch.")
+    with tarfile.open(fileobj=io.BytesIO(raw), mode="r:gz") as archive:
+        members = [m for m in archive if m.name == "gitleaks"]
+        require(len(members) == 1 and members[0].isfile() and 0 < members[0].size <= MAX_SCANNER_BINARY,
+                "Pinned scanner binary archive invalid.")
+        data = archive.extractfile(members[0]).read(MAX_SCANNER_BINARY + 1)
+        require(len(data) == members[0].size, "Pinned scanner binary size mismatch.")
+    destination.write_bytes(data)
+    destination.chmod(0o700)
+
+
+def scan_candidate(files, installer=install_scanner, runner=subprocess.run):
+    # CI results alone are not proof that the exact head archive was scanned:
+    # candidate CI scripts can alter their checkout. Scan verified source again
+    # here from a fresh physical directory; no candidate code/config executed.
+    with tempfile.TemporaryDirectory(prefix="crescedia-preview-scan-") as temporary:
+        root = Path(temporary)
+        source = root / "source"
+        ignore = root / "ignore"
+        source.mkdir()
+        ignore.mkdir()
+        binary = root / "gitleaks"
+        require(len(files) <= MAX_FILES and sum(map(len, files.values())) <= MAX_ARCHIVE,
+                "Candidate scan input too large.")
+        for path, data in files.items():
+            path_allowed(path)
+            require(isinstance(data, bytes) and len(data) <= MAX_FILE, "Candidate scan source invalid.")
+            target = source / path
+            target.parent.mkdir(parents=True, exist_ok=True)
+            target.write_bytes(data)
+        installer(binary)
+        # Embedded scanner default configuration; no environment-based config,
+        # candidate ignore file, Git repository or provider credentials.
+        command = [str(binary), "dir", "--redact=100", "--no-banner", "--exit-code=17",
+                   "--log-level=error", "--ignore-gitleaks-allow", "--gitleaks-ignore-path", str(ignore), str(source)]
+        try:
+            result = runner(command, cwd=root, env={"PATH": os.defpath, "HOME": str(root),
+                            "GIT_CONFIG_NOSYSTEM": "1", "GIT_CONFIG_GLOBAL": "/dev/null"},
+                            stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, timeout=120, check=False)
+        except (OSError, subprocess.SubprocessError):
+            raise release.ReleaseError("Trusted candidate secret scanner unavailable.") from None
+        require(result.returncode == 0, "Trusted candidate secret scan failed; raw findings withheld.")
+    print("Verified exact candidate archive with pinned independent secret scanner; values omitted.")
+
 
 def payload(files, key, sha, pr):
     require(hashlib.sha256(key.encode()).hexdigest() == PUBLIC_KEY_DIGEST
@@ -288,6 +353,7 @@ def main():
     token = env["VERCEL_TOKEN"]
     require(bool(token), "Selected provider credential missing.")
     files = candidate_source(sha, [token.encode(), env["GH_READ_TOKEN"].encode()], env["GITHUB_SHA"])
+    scan_candidate(files)
     body = payload(files, key, sha, env["PR_NUMBER"])
     def fetch(path): return release.api_get(path, token, TEAM)
     verify_hobby(lambda path: release.api_get(path, token), env["CREDENTIAL_SOURCE"])
@@ -319,9 +385,9 @@ def self_test():
         except (release.ReleaseError, KeyError, ValueError): return
         raise AssertionError("Expected refusal")
     sha = "a"*40
-    for path in ("../a", "/a", "x/../a", ".git/config", "a/.env.production", "a/key.pem", "a/.npmrc", "a\\b", ".gitleaks.toml", ".gitleaksignore", "a/.GITLEAKS.toml"):
+    for path in ("../a", "/a", "x/../a", ".git/config", "a/.env.production", "a/key.pem", "a/.npmrc", "a\\b", ".gitleaks.toml", ".gitleaksignore", "a/.GITLEAKS.toml", "vercel.json", "apps/mobile/vercel.json", "apps/web/now.json"):
         reject(lambda: path_allowed(path))
-    for path in ("apps/web/.env.example", "apps/web/app/page.tsx", ".github/workflows/foundation.yml"):
+    for path in ("apps/web/.env.example", "apps/web/app/page.tsx", ".github/workflows/foundation.yml", "apps/web/vercel.json"):
         path_allowed(path)
     def archive(name, content=b"hello", link=False):
         buf = io.BytesIO()
@@ -338,9 +404,39 @@ def self_test():
     reject(lambda: read_archive(archive("safe"), {"safe":"b"*40}, []))
     reject(lambda: read_archive(archive("safe"), {"safe":digest,"extra":digest}, []))
     reject(lambda: payload({}, "private", sha, "1"))
+    # Scanner command/environment is independently exercised against materialized
+    # exact source bytes. A real pinned-binary positive/negative probe is also
+    # run separately during implementation validation; CI self-tests stay offline.
+    from unittest.mock import patch
+    def fake_installer(destination):
+        assert not destination.exists()
+        destination.write_bytes(b"fixture")
+    def fake_runner(code):
+        def run(command, cwd, env, stdout, stderr, timeout, check):
+            assert command[0] == str(cwd / "gitleaks") and command[1] == "dir"
+            assert "--ignore-gitleaks-allow" in command and "--redact=100" in command
+            assert command[-2] == str(cwd/"ignore") and list((cwd/"ignore").iterdir()) == []
+            assert command[-1] == str(cwd/"source") and (cwd/"source"/"safe").read_bytes() == b"hello"
+            assert set(env) == {"PATH","HOME","GIT_CONFIG_NOSYSTEM","GIT_CONFIG_GLOBAL"}
+            assert stdout == stderr == subprocess.DEVNULL and not check and timeout == 120
+            return subprocess.CompletedProcess(command,code)
+        return run
+    with patch.dict(os.environ,{"VERCEL_TOKEN":"synthetic-secret","GH_READ_TOKEN":"synthetic-secret"}):
+        scan_candidate({"safe":b"hello"},fake_installer,fake_runner(0))
+        reject(lambda: scan_candidate({"safe":b"hello"},fake_installer,fake_runner(17)))
+        reject(lambda: scan_candidate({"safe":b"hello"},fake_installer,fake_runner(1)))
+    reject(lambda: scan_candidate({".gitleaks.toml":b"config"},fake_installer,fake_runner(0)))
+    reject(lambda: scan_candidate({"vercel.json":b"config"},fake_installer,fake_runner(0)))
+    # Download checksum is required before binary write (fixture never executable).
+    class BadScannerResponse(io.BytesIO):
+        status=200
+    with tempfile.TemporaryDirectory() as td:
+        destination=Path(td)/"scanner"
+        reject(lambda: install_scanner(destination,lambda *a,**k:BadScannerResponse(b"wrong hash")))
+        assert not destination.exists()
+
     # Exercise the complete mutation contract, not just a rejected key.
     # A synthetic publishable key is allowed only inside this offline fixture.
-    from unittest.mock import patch
     fake_key = "sb_publishable_offline_fixture"
     with patch(__name__ + ".PUBLIC_KEY_DIGEST", hashlib.sha256(fake_key.encode()).hexdigest()):
         body = payload({"apps/web/page.tsx": b"source"}, fake_key, sha, "1")
