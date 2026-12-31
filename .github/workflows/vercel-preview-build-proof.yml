@@ -1,0 +1,38 @@
+name: Vercel cold prebuilt proof
+on:
+  pull_request:
+    types: [opened, synchronize, reopened]
+    branches: [main]
+    paths:
+      - '.github/workflows/vercel-preview-build-proof.yml'
+      - 'scripts/prove-preview-prebuilt.py'
+      - 'scripts/verify-vercel-preview-build-proof.py'
+permissions:
+  contents: read
+concurrency:
+  group: crescedia-preview-proof-${{ github.event.pull_request.number }}
+  cancel-in-progress: true
+jobs:
+  prove:
+    if: ${{ github.event.pull_request.head.repo.full_name == github.repository && github.head_ref == 'ci/proof-vercel-prebuilt-preview' && github.base_ref == 'main' }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          ref: ${{ github.event.pull_request.head.sha }}
+          persist-credentials: false
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1
+        with:
+          node-version-file: .node-version
+      - name: Install pinned tooling without provider credentials
+        run: |
+          npm install --prefix "$RUNNER_TEMP/crescedia-vercel-tools" --no-save --no-package-lock pnpm@10.34.10 vercel@69.10.0
+          echo "$RUNNER_TEMP/crescedia-vercel-tools/node_modules/.bin" >> "$GITHUB_PATH"
+      - name: Cold local BOA proof (no publication)
+        env:
+          EXPECTED_SHA: ${{ github.event.pull_request.head.sha }}
+          PUBLIC_SUPABASE_KEY: ${{ vars.CRESCEDIA_PREVIEW_PUBLIC_SUPABASE_KEY }}
+        run: |
+          python3 scripts/prove-preview-prebuilt.py --self-test
+          python3 scripts/prove-preview-prebuilt.py
