@@ -23,7 +23,7 @@ PUBLIC_TABLES = ("families", "profiles", "family_memberships", "tasks", "task_as
 PRIVATE_TABLES = ("profile_access", "child_pairing_codes", "pairing_secret", "pairing_policy",
                   "pairing_attempts", "pairing_service_attempts", "task_generation_policy",
                   "family_invitation_policy", "family_invitation_secret", "family_invitations",
-                  "family_invitation_audit")
+                  "family_invitation_audit", "demo_auth_policy", "demo_auth_origins")
 AUTH_FUNCTIONS = ("access_context()", "create_family(text,text,text)", "create_child(uuid,text)",
                   "generate_pairing_code(uuid)", "pair_child_device(text,text)", "list_child_devices(uuid)",
                   "revoke_profile_access(uuid)", "revoke_pairing_code(uuid)", "list_task_definitions(uuid,uuid)",
@@ -135,11 +135,46 @@ def schema_query():
           and not p.prosecdef and p.provolatile='s'
           and pg_catalog.has_function_privilege('anon',p.oid,'EXECUTE')
           and pg_catalog.has_function_privilege('authenticated',p.oid,'EXECUTE')
-      ) as readiness_rpc_safe"""
+      ) as readiness_rpc_safe,
+      exists (
+        select 1 from pg_catalog.pg_proc p
+        where p.oid=pg_catalog.to_regprocedure('private.demo_before_user_created(jsonb)')
+          and p.prosecdef and pg_catalog.pg_get_userbyid(p.proowner)='postgres'
+          and p.prorettype='pg_catalog.jsonb'::regtype
+          and 'search_path=""'=any(p.proconfig)
+          and pg_catalog.has_function_privilege('supabase_auth_admin',p.oid,'EXECUTE')
+          and not pg_catalog.has_function_privilege('anon',p.oid,'EXECUTE')
+          and not pg_catalog.has_function_privilege('authenticated',p.oid,'EXECUTE')
+          and not exists (
+            select 1 from pg_catalog.aclexplode(coalesce(p.proacl,pg_catalog.acldefault('f',p.proowner))) acl
+            where acl.grantee=0 and acl.privilege_type='EXECUTE'
+          )
+      ) and pg_catalog.has_schema_privilege('supabase_auth_admin','private','USAGE')
+        and not exists (
+          select 1 from (values ('demo_auth_policy'),('demo_auth_origins')) expected(name)
+          left join pg_catalog.pg_class c on c.oid=pg_catalog.to_regclass('private.'||expected.name)
+          where c.oid is null or pg_catalog.has_table_privilege('supabase_auth_admin',c.oid,'SELECT,INSERT,UPDATE,DELETE,TRUNCATE,REFERENCES,TRIGGER')
+        ) as demo_auth_hook_restricted,
+      exists (
+        select 1 from pg_catalog.pg_proc p
+        where p.oid=pg_catalog.to_regprocedure('private.identity_kind()')
+          and p.prosecdef and p.provolatile='s' and pg_catalog.pg_get_userbyid(p.proowner)='postgres'
+          and 'search_path=""'=any(p.proconfig)
+          and not pg_catalog.has_function_privilege('anon',p.oid,'EXECUTE')
+          and not pg_catalog.has_function_privilege('authenticated',p.oid,'EXECUTE')
+      ) as demo_identity_kind_restricted,
+      (select count(*)=1 and bool_and(singleton and restricted and anonymous_limit=30
+        and anonymous_window=interval '10 minutes') from private.demo_auth_policy) as demo_auth_policy_restricted,
+      not exists (
+        select 1 from auth.users u left join private.demo_auth_origins o on o.auth_user_id=u.id
+        where u.deleted_at is null and u.is_anonymous is true and o.origin is distinct from 'anonymous'
+      ) as demo_existing_anonymous_marked"""
 
 
 SCHEMA_OK = {"public_tables_protected": True, "private_tables_protected": True,
-             "authenticated_rpcs_present": True, "service_rpcs_restricted": True, "readiness_rpc_safe": True}
+             "authenticated_rpcs_present": True, "service_rpcs_restricted": True, "readiness_rpc_safe": True,
+             "demo_auth_hook_restricted": True, "demo_identity_kind_restricted": True,
+             "demo_auth_policy_restricted": True, "demo_existing_anonymous_marked": True}
 
 
 def verify_schema(token):
@@ -147,7 +182,22 @@ def verify_schema(token):
     require(isinstance(payload, list) and len(payload) == 1 and isinstance(payload[0], dict)
             and set(payload[0]) == set(SCHEMA_OK) and all(v is True for v in payload[0].values()),
             "Read-only remote schema/privilege validation failed; do not deploy.")
-    print("Expected B04-B08 tables, RLS, grants, restricted RPCs and readiness signature verified.")
+    print("Expected B04-B08 tables, RLS, grants, restricted RPCs, readiness signature and restricted demo Auth hook verified.")
+    # Aggregate-only inventory. No email, auth UID, metadata, or pairing code is
+    # returned. Unenrolled adults remain blocked; enrollment is a separate
+    # operator decision. This is not a readback of hosted Auth settings.
+    inventory = management(token, "/database/query", 201, {"query": """select
+      count(*) filter(where u.is_anonymous is false and u.email_confirmed_at is not null and o.origin='guardian') as enrolled_confirmed_adults,
+      count(*) filter(where u.is_anonymous is false and u.email_confirmed_at is not null and o.origin is null) as unenrolled_confirmed_adults,
+      count(*) filter(where u.is_anonymous is false and o.origin='anonymous') as converted_anonymous
+      from auth.users u left join private.demo_auth_origins o on o.auth_user_id=u.id
+      where u.deleted_at is null""", "read_only": True})
+    require(isinstance(inventory,list) and len(inventory)==1 and isinstance(inventory[0],dict)
+            and set(inventory[0])=={"enrolled_confirmed_adults","unenrolled_confirmed_adults","converted_anonymous"}
+            and all(type(v) is int and v>=0 for v in inventory[0].values()),
+            "Demo Auth aggregate inventory malformed.")
+    print("Demo Auth aggregate inventory:", json.dumps(inventory[0],sort_keys=True))
+    print("Hosted Auth hook activation, global signup and anonymous settings remain separate gates.")
 
 
 def apply_after_verified(token, versions, expected, workdir, env, pending, names, key):
@@ -227,8 +277,14 @@ def self_test():
     with patch.object(pre,"cli",return_value=listed) as cli, patch(__name__+".verify_schema"), patch(__name__+".verify_readiness"):
         apply_after_verified("fixture",versions,[],Path("."),{},[],[],"fixture-key")
         assert cli.call_count == 1 and cli.call_args.args[0][0:2] == ["migration","list"]
-    with patch(__name__+".management",return_value=[SCHEMA_OK]):
+    inventory = {"enrolled_confirmed_adults":1,"unenrolled_confirmed_adults":0,"converted_anonymous":0}
+    with patch(__name__+".management",side_effect=[[SCHEMA_OK],[inventory]]) as api:
         verify_schema("fixture")
+        assert api.call_count == 2 and all(c.args[3]["read_only"] is True for c in api.call_args_list)
+    for malformed in ([], [{"enrolled_confirmed_adults":1}], [{**inventory,"converted_anonymous":True}],
+                      [{**inventory,"converted_anonymous":-1}]):
+        with patch(__name__+".management",side_effect=[[SCHEMA_OK],malformed]):
+            rejects(verify_schema,"fixture")
     for name in SCHEMA_OK:
         with patch(__name__+".management",return_value=[{**SCHEMA_OK,name:False}]):
             rejects(verify_schema,"fixture")

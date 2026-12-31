@@ -1,0 +1,28 @@
+'use client';
+import { createContext,useContext } from 'react';
+import type { GuidedTaskPort,RoutineReadPort,TaskDefinitionPort,AccessContext,AccessError,FamilyAccessPort,GuardianInvitePort } from '@hackathon/core';
+import type { TimerStore } from '../execution-timer';
+import type { TaskEditorMemory } from '../tasks/task-editor-form';
+export type AccessScopeState =
+  | { status: 'checking' }
+  | { status: 'error'; error: AccessError }
+  | { status: 'ready'; context: AccessContext };
+type AccessScope = {
+  /** Start time of the last successful authorization query, not its delivery. */
+  verifiedAt: number;
+  verifiedReceivedAt: number;
+  verifiedAttempt: number;
+  verifying: boolean;
+  latestVerificationAttempt: () => number;
+  state: AccessScopeState; port: FamilyAccessPort | null; guardianInvites?: GuardianInvitePort; taskDefinitions?: TaskDefinitionPort; routineRead?:RoutineReadPort; guidedTask?:GuidedTaskPort; timerStore?:TimerStore; epoch: number; deviceLabel: string; active: boolean;
+  refresh: () => Promise<void>; refreshForeground: () => Promise<void>; signOut: () => Promise<void>;
+  taskEditorMemory: { current: TaskEditorMemory | undefined };
+  deniedChildRoute: boolean; setDeniedChildRoute: (denied: boolean) => void;
+};
+export const ScopeContext = createContext<AccessScope | null>(null);
+
+export function useFamilyAccess() {
+  const scope = useContext(ScopeContext);
+  if (!scope) throw new Error('FamilyAccessProvider ausente');
+  return scope;
+}
