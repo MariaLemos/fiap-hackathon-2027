@@ -1,7 +1,7 @@
 -- Local transaction only: hook admission and immutable anonymous origin.
 begin;
 set local search_path=public,extensions;
-select plan(16);
+select plan(21);
 select ok(has_function_privilege('supabase_auth_admin','private.demo_before_user_created(jsonb)','EXECUTE')
  and not has_function_privilege('anon','private.demo_before_user_created(jsonb)','EXECUTE')
  and not has_function_privilege('authenticated','private.demo_before_user_created(jsonb)','EXECUTE'),'hook executes only through Auth service');
@@ -22,6 +22,22 @@ select set_config('demo.family',(public.access_context()->'data'->'families'->0-
 select set_config('demo.child',(public.create_child(current_setting('demo.family')::uuid,'Demo hook child')->'data'->>'id'),true);
 select set_config('demo.codeid',(public.generate_pairing_code(current_setting('demo.child')::uuid)->'data'->>'id'),true);
 reset role;
+-- A still-unexpired code is insufficient if its issuer is no longer live.
+update private.profile_access set revoked_at=now()
+ where auth_user_id='29000000-0000-4000-8000-000000000001' and access_kind='guardian_account';
+select is(private.demo_before_user_created('{"user":{"id":"29000000-0000-4000-8000-000000000010","is_anonymous":true}}'::jsonb)->'error'->>'http_code','403','revoked issuer profile access cannot open registration');
+update private.profile_access set revoked_at=null
+ where auth_user_id='29000000-0000-4000-8000-000000000001' and access_kind='guardian_account';
+update auth.users set deleted_at=now() where id='29000000-0000-4000-8000-000000000001';
+select is(private.demo_before_user_created('{"user":{"id":"29000000-0000-4000-8000-000000000010","is_anonymous":true}}'::jsonb)->'error'->>'http_code','403','deleted issuer Auth identity cannot open registration');
+update auth.users set deleted_at=null,email_confirmed_at=null where id='29000000-0000-4000-8000-000000000001';
+select is(private.demo_before_user_created('{"user":{"id":"29000000-0000-4000-8000-000000000010","is_anonymous":true}}'::jsonb)->'error'->>'http_code','403','unconfirmed issuer Auth identity cannot open registration');
+update auth.users set email_confirmed_at=now(),is_anonymous=true where id='29000000-0000-4000-8000-000000000001';
+select is(private.demo_before_user_created('{"user":{"id":"29000000-0000-4000-8000-000000000010","is_anonymous":true}}'::jsonb)->'error'->>'http_code','403','anonymous issuer Auth identity cannot open registration');
+update auth.users set is_anonymous=false where id='29000000-0000-4000-8000-000000000001';
+select ok(not exists(select 1 from private.demo_auth_origins where auth_user_id='29000000-0000-4000-8000-000000000010')
+ and (select consumed_at is null and revoked_at is null from private.child_pairing_codes where id=current_setting('demo.codeid')::uuid),
+ 'denied registrations do not spend global cap or touch outstanding code');
 select is(private.demo_before_user_created('{"user":{"id":"29000000-0000-4000-8000-000000000010","is_anonymous":true}}'::jsonb),'{}'::jsonb,'valid outstanding code permits anonymous Auth admission');
 select ok((select origin='anonymous' from private.demo_auth_origins where auth_user_id='29000000-0000-4000-8000-000000000010')
  and not exists(select 1 from auth.users where id='29000000-0000-4000-8000-000000000010'),'origin recorded before Auth row insertion');

@@ -70,6 +70,9 @@ begin
    join public.families f on f.id=child.child_family_id and f.archived_at is null
    join public.family_memberships m on m.family_id=f.id and m.guardian_profile_id=c.created_by and m.revoked_at is null
    join public.profiles issuer on issuer.id=c.created_by and issuer.kind='guardian' and issuer.archived_at is null
+   join private.profile_access ga on ga.profile_id=issuer.id and ga.access_kind='guardian_account' and ga.revoked_at is null
+   join auth.users gu on gu.id=ga.auth_user_id and gu.email_confirmed_at is not null
+    and not gu.is_anonymous and gu.deleted_at is null
    where c.consumed_at is null and c.revoked_at is null and c.expires_at>at_time
   ) then return denied; end if;
   select count(*) into accepted_count from private.demo_auth_origins o

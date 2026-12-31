@@ -47,6 +47,22 @@ def main():
     # Earlier integration cases must have consumed/revoked their pairing codes.
     f.require(sql("select not exists(select 1 from private.child_pairing_codes where consumed_at is null and revoked_at is null and expires_at>clock_timestamp());")=="t","Unexpected live fixture code")
     try:
+        sql("update private.demo_auth_policy set restricted=true,anonymous_limit=30,anonymous_window=interval '10 minutes' where singleton;")
+        # Run the exact hosted verifier against this disposable local DB.
+        # No provider API/network call: only its SQL and result validator.
+        from unittest.mock import patch
+        verifier_path=Path(__file__).resolve().parents[1]/"scripts"/"apply-supabase-demo.py"
+        verification_spec=importlib.util.spec_from_file_location("demo_apply_verification",verifier_path)
+        verifier=importlib.util.module_from_spec(verification_spec);verification_spec.loader.exec_module(verifier)
+        def local_management(token,path,status,body):
+            f.require(token=="local-fixture" and path=="/database/query" and status==201
+                and body.get("read_only") is True and set(body)=={"query","read_only"},
+                "Unexpected provider verifier request")
+            return [json.loads(sql("begin read only; select row_to_json(q)::text from ("+body["query"]+") q; rollback;"))]
+        with patch.object(verifier,"management",side_effect=local_management) as local_api:
+            verifier.verify_schema("local-fixture")
+            f.require(local_api.call_count==2,"Exact verifier schema and inventory queries must both run")
+        print("Actual disposable DB: remote schema/owner/proconfig/grants, restricted policy and aggregate inventory verifier PASS")
         sql("update private.demo_auth_policy set restricted=true,anonymous_limit=(select count(*)::int+2 from private.demo_auth_origins where origin='anonymous' and registered_at>clock_timestamp()-interval '10 minutes') where singleton;")
         code,body=f.request(f.API+"/auth/v1/token?grant_type=password",{"email":email,"password":password})
         f.require(code==200 and isinstance(body,dict) and body.get("access_token"),"Existing guardian login regressed")
