@@ -10,13 +10,13 @@ from pathlib import Path
 
 SCREENSHOTS = {
     "maestro": {"b04-inicio", "b04-familia-android", "b04-crianca-android", "b04-revogado-android",
-                "b05-aceito", "b06-tarefa-android", "b06-arquivado-android", "b07-meu-dia-android", "b07-semana-android", "b08-guiada-android", "b08-foco-android"},
+                "b05-aceito", "b06-tarefa-android", "b06-arquivado-android", "b07-meu-dia-android", "b07-semana-android", "b08-guiada-android", "b08-foco-android", "b09-escolha-android", "b09-ordem-android"},
     "cypress": {"b03-home-320", "b03-home-1280", "b03-entrada-crianca-320", "b04-familia-1280", "b04-familia-320", "b04-crianca-320",
                 "b04-revogado-320", "b06-lista-1280", "b07-semana-1280", "b07-semana-320",
-                "b07-meu-dia-320", "b07-meu-dia-1280", "b08-guiada-320", "b08-guiada-1280", "b08-foco-320", "b08-foco-1280"},
+                "b07-meu-dia-320", "b07-meu-dia-1280", "b08-guiada-320", "b08-guiada-1280", "b08-foco-320", "b08-foco-1280", "b09-grupos-1280", "b09-escolhas-320", "b09-escolhas-1280"},
 }
-FLOWS = {"foundation", "b04-revoked", "b05-issue", "b05-accept", "b06-task-definition", "b07-routine", "b08-guided"}
-FLOW_DIRS = {"revoked": "b04-revoked", "b06": "b06-task-definition", "b07": "b07-routine", "b08": "b08-guided"}
+FLOWS = {"foundation", "b04-revoked", "b05-issue", "b05-accept", "b06-task-definition", "b07-routine", "b08-guided", "b09-choices"}
+FLOW_DIRS = {"revoked": "b04-revoked", "b06": "b06-task-definition", "b07": "b07-routine", "b08": "b08-guided", "b09": "b09-choices"}
 IDS = {"guardian-email", "guardian-password", "child-code", "invite-email", "accept-email",
        "accept-password", "accept-name", "accept-code", "invite-accept-submit", "task-title",
        "task-durationMinutes", "task-points", "task-scheduledTime", "task-steps-0-instruction",
@@ -61,7 +61,7 @@ LABELS = {"Hackathon 2027", "Aguardando interação.", "Testar interação",
           "Começar atividade", "ETAPA 1 DE 3", "ETAPA 2 DE 3", "Em andamento", "Pausado",
           "Modo foco", "Etapas da atividade", "Precisa de ajuda?", "Peça ajuda a um responsável por perto.",
           "Concluída", "Iniciar relógio", "Pausar relógio", "Retomar relógio", "Entrar no foco",
-          "Sair do foco", "Marcar etapa como feita"}
+          "Sair do foco", "Marcar etapa como feita", "Eu escolho", "Sua escolha"}
 CLASSES = {"android.view.View", "android.view.ViewGroup", "android.widget.TextView",
            "android.widget.EditText", "android.widget.Button", "android.widget.ImageView",
            "android.widget.ScrollView", "android.widget.HorizontalScrollView",
@@ -88,7 +88,11 @@ DYNAMIC_LABELS = {"Família Android": "[família fixture]",
                   "Semana de Criança Android A": "Semana de [criança fixture A]",
                   "Semana de Criança Android B": "Semana de [criança fixture B]",
                   "Leitura guiada": "[atividade guiada fixture A]", "Preparar o espaço": "[etapa fixture 1]",
-                  "Ler o capítulo": "[etapa fixture 2]", "Guardar o livro": "[etapa fixture 3]"}
+                  "Ler o capítulo": "[etapa fixture 2]", "Guardar o livro": "[etapa fixture 3]",
+                  "Escolher Desenho livre": "Escolher [atividade opção fixture 2]",
+                  "Desenho livre": "[atividade opção fixture 2]", "Subir Guardar livros": "Subir [atividade flexível fixture 2]",
+                  "1. Guardar livros": "1. [atividade flexível fixture 2]", "2. Organizar materiais": "2. [atividade flexível fixture 1]",
+                  "Escolha do irmão": "[grupo fixture B]"}
 
 
 def safe_label(value):
@@ -413,10 +417,15 @@ def self_test():
         (b08/"commands.json").write_text(json.dumps([{"command":{"assertConditionCommand":{"condition":{"visible":{"textRegex":"ETAPA 2 DE 3"}}}},"metadata":{"status":"COMPLETED"}}]))
         (b08/"b08-guiada-android.png").write_bytes(image)
         (b08/"b08-foco-android.png").write_bytes(image)
+        b09 = raw/"b09"; b09.mkdir()
+        (b09/"report.xml").write_text('<testsuites><testsuite tests="1" failures="0"><testcase name="secret-test-name" status="SUCCESS"/></testsuite></testsuites>')
+        (b09/"commands.json").write_text(json.dumps([{"command":{"assertConditionCommand":{"condition":{"visible":{"textRegex":"1. Guardar livros"}}}},"metadata":{"status":"COMPLETED"}}]))
+        (b09/"b09-escolha-android.png").write_bytes(image)
+        (b09/"b09-ordem-android.png").write_bytes(image)
         for name in ("b04-familia-android.png","step-003-inputText-failed.png","b05-convite.png"):
             (raw/name).write_bytes(image)
         sanitize(raw,safe,"maestro")
-        assert {p.name for p in safe.iterdir()} == {"foundation.commands.json","foundation.report.xml","diagnostic-categories.json","b04-familia-android.png","b05-accept.hierarchies.json", "b07-routine.report.xml", "b07-routine.commands.json", "b07-meu-dia-android.png", "b07-semana-android.png", "b08-guided.report.xml", "b08-guided.commands.json", "b08-guiada-android.png", "b08-foco-android.png"}
+        assert {p.name for p in safe.iterdir()} == {"foundation.commands.json","foundation.report.xml","diagnostic-categories.json","b04-familia-android.png","b05-accept.hierarchies.json", "b07-routine.report.xml", "b07-routine.commands.json", "b07-meu-dia-android.png", "b07-semana-android.png", "b08-guided.report.xml", "b08-guided.commands.json", "b08-guiada-android.png", "b08-foco-android.png", "b09-choices.report.xml", "b09-choices.commands.json", "b09-escolha-android.png", "b09-ordem-android.png"}
         for path in safe.iterdir():
             assert all(value.encode() not in path.read_bytes() for value in values)
         result = json.loads((safe/"foundation.commands.json").read_bytes())
@@ -438,16 +447,19 @@ def self_test():
         b08_trace = json.loads((safe/"b08-guided.commands.json").read_bytes())
         assert b08_trace[0]["selectorLabels"] == ["ETAPA 2 DE 3"]
         assert b08_trace[0]["status"] == "COMPLETED"
+        b09_trace = json.loads((safe/"b09-choices.commands.json").read_bytes())
+        assert b09_trace[0]["selectorLabels"] == ["1. [atividade flexível fixture 2]"]
+        assert b09_trace[0]["status"] == "COMPLETED"
         # Record only static command types and selectors for clock equality, never JS or copied content.
         clock_trace = trace([{"command":{"copyTextFromCommand":{"selector":{"idRegex":"guided-clock-value"},"value":"FixturePassword-Example!"}},"metadata":{"status":"COMPLETED"}}, {"command":{"evalScriptCommand":{"script":"FixturePassword-Example!"}},"metadata":{"status":"COMPLETED","output":"FixturePassword-Example!"}}, {"command":{"assertTrueCommand":{"condition":"FixturePassword-Example!"}},"metadata":{"status":"COMPLETED"}}])
         assert clock_trace[0]["command"] == "copyTextFromCommand" and clock_trace[0]["selectorIds"] == ["guided-clock-value"]
         assert clock_trace[1]["command"] == "evalScriptCommand" and clock_trace[2]["command"] == "assertTrueCommand"
         assert "FixturePassword-Example!" not in json.dumps(clock_trace)
         web = base/"web"; web.mkdir()
-        for name in ("b04-familia-1280.png","b05-aceite-erro-320.png","b05-coordenacao-1280.png","failed (failed).png","b07-semana-320.png","b07-meu-dia-1280.png","b07-login.png","b08-guiada-320.png","b08-foco-1280.png"):
+        for name in ("b04-familia-1280.png","b05-aceite-erro-320.png","b05-coordenacao-1280.png","failed (failed).png","b07-semana-320.png","b07-meu-dia-1280.png","b07-login.png","b08-guiada-320.png","b08-foco-1280.png","b09-grupos-1280.png","b09-escolhas-320.png","b09-escolhas-1280.png"):
             (web/name).write_bytes(image)
         sanitize(web,base/"web-safe","cypress")
-        assert {p.name for p in (base/"web-safe").iterdir()} == {"b04-familia-1280.png","b07-semana-320.png","b07-meu-dia-1280.png","b08-guiada-320.png","b08-foco-1280.png"}
+        assert {p.name for p in (base/"web-safe").iterdir()} == {"b04-familia-1280.png","b07-semana-320.png","b07-meu-dia-1280.png","b08-guiada-320.png","b08-foco-1280.png","b09-grupos-1280.png","b09-escolhas-320.png","b09-escolhas-1280.png"}
         (raw/"secret.env").write_text(values[1])
         try:
             sanitize(raw,base/"blocked","maestro")

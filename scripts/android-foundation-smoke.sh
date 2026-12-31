@@ -50,7 +50,7 @@ run_maestro_private() {
   shift
   local flow="${!#}" rc=0
   case "$flow" in
-    .maestro/foundation.yaml|.maestro/b04-revoked.yaml|.maestro/b06-task-definition.yaml|.maestro/b05-issue.yaml|.maestro/b05-accept.yaml|.maestro/b07-routine.yaml|.maestro/b08-guided.yaml) ;;
+    .maestro/foundation.yaml|.maestro/b04-revoked.yaml|.maestro/b06-task-definition.yaml|.maestro/b05-issue.yaml|.maestro/b05-accept.yaml|.maestro/b07-routine.yaml|.maestro/b08-guided.yaml|.maestro/b09-choices.yaml) ;;
     *) echo "Unexpected Maestro flow; refused." >&2; return 2 ;;
   esac
   mkdir -p "$log_dir"
@@ -123,7 +123,7 @@ if [[ "${1:-}" == "--self-test" ]]; then
     printf '%s\n' 'synthetic-secret-stderr-01234567' >&2
     return "${TEST_EXIT:-0}"
   }
-  for selftest_flow in .maestro/foundation.yaml .maestro/b07-routine.yaml .maestro/b08-guided.yaml; do
+  for selftest_flow in .maestro/foundation.yaml .maestro/b07-routine.yaml .maestro/b08-guided.yaml .maestro/b09-choices.yaml; do
     for expected in 0 37; do
       TEST_EXIT="$expected"
       actual=0
@@ -274,3 +274,19 @@ mkdir -p "$results/b08"
 wait_for_android
 run_maestro_private "$results/b08" maestro test --format junit --output "$results/b08/report.xml" --test-output-dir "$results/b08" --debug-output "$results/b08" \
   -e "B08_CODE=$b08_code" -e "B08_OCCURRENCE_ID=$b08_occurrence_id" -e "B08_OTHER_OCCURRENCE_ID=$b08_other_occurrence_id" .maestro/b08-guided.yaml
+
+# B09 uses a separate synthetic family. Create actual templates/groups via
+# guardian-authorized local RPCs; do not reuse B08's child identity.
+b09_email="b04-ui-b09-android-$(date +%s)-${GITHUB_RUN_ATTEMPT:-1}@example.com"
+b09_prepare="$(fixture_email="$b09_email" fixture_request prepare)"
+printf '%s' "$b09_prepare" | python3 -c 'import json,sys; assert json.load(sys.stdin)["ok"] is True'
+python3 -c 'import json,sys; print(json.dumps(dict(email=sys.argv[1],password=sys.argv[2],childA=sys.argv[3],childB="Criança Android B")))' "$b09_email" "$fixture_password" "$fixture_child" \
+  | python3 supabase/b09-ui-fixtures.py \
+  | python3 -c 'import json,sys; assert json.load(sys.stdin)=={"ok":True}'
+b09_code="$(fixture_email="$b09_email" fixture_request issue | python3 -c 'import json,sys; r=json.load(sys.stdin); assert r["ok"] is True; print(r["code"])')"
+clear_result="$(timeout 30 adb shell pm clear "$app_id" | tr -d '\r')"
+[[ "$clear_result" == "Success" ]]
+mkdir -p "$results/b09"
+wait_for_android
+run_maestro_private "$results/b09" maestro test --format junit --output "$results/b09/report.xml" --test-output-dir "$results/b09" --debug-output "$results/b09" \
+  -e "B09_CODE=$b09_code" .maestro/b09-choices.yaml

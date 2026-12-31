@@ -42,6 +42,7 @@ export function GuidedTaskRoute({occurrenceId,profileId,familyId}:{occurrenceId:
    client.setQueryData(queryKey,r.data);
    void client.invalidateQueries({queryKey:['routine-day',epoch]});
    void client.invalidateQueries({queryKey:['routine-week',epoch]});
+   void client.invalidateQueries({queryKey:['task-groups-child',epoch,profileId,familyId]});
    void client.invalidateQueries({queryKey,exact:true});
   }catch{if(mounted.current)setError('unavailable');}
   finally{locked.current=false;if(mounted.current)setBusy(false);}

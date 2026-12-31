@@ -22,3 +22,8 @@ export { GuidedTaskView } from './guided-task-screen';
 export { FamilyTodayPreview } from './family-today-preview';
 
 export { ChildAvatarSelector } from './child-avatar-selector';
+
+export { TaskGroupsScreen } from './task-groups/task-groups-screen';
+export { ChildChoicesSection } from './task-groups/child-choices-section';
+export { GroupEditor } from './task-groups/group-editor';
+export { GroupTemplateEditor } from './task-groups/group-template-editor';

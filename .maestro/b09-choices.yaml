@@ -1,0 +1,93 @@
+appId: com.hackathon2027.app
+---
+- launchApp
+- extendedWaitUntil:
+    visible: "Pequenos passos, grandes conquistas"
+    timeout: 25000
+- scrollUntilVisible:
+    element:
+      text: "Sou criança"
+    direction: DOWN
+- tapOn: "Sou criança"
+- extendedWaitUntil:
+    visible: "Vamos começar?"
+    timeout: 20000
+- scrollUntilVisible:
+    element:
+      id: child-code
+    direction: DOWN
+- tapOn:
+    id: child-code
+- inputText: "${B09_CODE}"
+- hideKeyboard
+- scrollUntilVisible:
+    element:
+      text: "Entrar no meu perfil"
+    direction: DOWN
+- tapOn: "Entrar no meu perfil"
+- extendedWaitUntil:
+    visible: "Meu dia"
+    timeout: 25000
+- scrollUntilVisible:
+    element:
+      text: "Eu escolho"
+    direction: DOWN
+    timeout: 20000
+- scrollUntilVisible:
+    element:
+      text: "Escolher Desenho livre"
+    direction: DOWN
+    timeout: 25000
+- tapOn: "Escolher Desenho livre"
+- scrollUntilVisible:
+    element:
+      text: "Sua escolha"
+    direction: DOWN
+    timeout: 20000
+- assertVisible: "Desenho livre"
+- takeScreenshot: "b09-escolha-android"
+# Both group cards are long at 320px. Navigate directly to the exact reorder action.
+- scrollUntilVisible:
+    element:
+      text: "Subir Guardar livros"
+    direction: DOWN
+    timeout: 40000
+- tapOn: "Subir Guardar livros"
+- scrollUntilVisible:
+    element:
+      text: "1. Guardar livros"
+    direction: UP
+    timeout: 20000
+- assertVisible: "1. Guardar livros"
+- takeScreenshot: "b09-ordem-android"
+- scrollUntilVisible:
+    element:
+      text: "2. Organizar materiais"
+    direction: DOWN
+    timeout: 20000
+- assertVisible: "2. Organizar materiais"
+- stopApp
+- launchApp
+- extendedWaitUntil:
+    visible: "Meu dia"
+    timeout: 25000
+# Relaunch uses verified child session, then re-reads the server-persisted choice/order.
+- scrollUntilVisible:
+    element:
+      text: "Sua escolha"
+    direction: DOWN
+    timeout: 25000
+- assertVisible: "Desenho livre"
+- scrollUntilVisible:
+    element:
+      text: "1. Guardar livros"
+    direction: DOWN
+    timeout: 40000
+- assertVisible: "1. Guardar livros"
+- scrollUntilVisible:
+    element:
+      text: "2. Organizar materiais"
+    direction: DOWN
+    timeout: 20000
+- assertVisible: "2. Organizar materiais"
+- assertNotVisible: "Escolha do irmão"

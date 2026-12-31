@@ -34,6 +34,126 @@ AUTH_FUNCTIONS = ("access_context()", "create_family(text,text,text)", "create_c
                   "get_my_task(uuid)", "start_my_task(uuid)", "complete_my_task_step(uuid,uuid)")
 SERVICE_FUNCTIONS = ("issue_guardian_invitation(uuid,uuid,text,uuid)",
                      "record_guardian_invitation_delivery(uuid,uuid,boolean)")
+# Exact ordered migration contracts supported by this verifier. B04-only remains
+# valid; the next B09 contract is opt-in by actual local/remote lineage, never by guess.
+B04_VERSIONS = ("20261227223500","20261228011500","20261228031000","20261228140000","20261228150000","20261228160000","20261228170000","20261228180000","20261228190000","20261228195000","20261228195900")
+B09_VERSION = "20261228200000"
+B09_VERSIONS = B04_VERSIONS + (B09_VERSION,)
+B09_RPC_TABLES = ("public.task_groups", "public.task_group_items", "public.task_group_assignments", "public.task_group_occurrences")
+B09_PRIVATE_TABLES = ("private.task_overlap_preferences", "private.task_overlap_authorizations")
+B09_AUTH_FUNCTIONS = (
+    ("get_my_choices()","s"),
+    ("choose_my_group_item(uuid,uuid,uuid)","v"),
+    ("reorder_my_group(uuid,uuid[])","v"),
+    ("get_my_task_overlap_preference()","s"),
+    ("set_my_task_overlap_preference(boolean)","v"),
+    ("list_group_task_templates(uuid)","s"),
+    ("save_group_task_template(uuid,uuid,jsonb)","v"),
+    ("list_task_groups(uuid)","s"),
+    ("save_task_group(uuid,uuid,jsonb)","v"),
+    ("archive_task_group(uuid,uuid)","v"),
+)
+B09_PRIVATE_FUNCTIONS = ("group_item_snapshot(uuid)","group_has_execution(uuid)","group_choice_summary(uuid)","own_group_family(uuid)","lock_own_group(uuid)","materialize_group_item(uuid,uuid,integer)","live_guardian_profile()","task_overlap_window(date,date,smallint[])","family_task_overlaps(uuid,date)","enforce_family_task_overlaps(uuid,uuid,boolean)","reconcile_task_group(uuid,integer,date)","refresh_task_groups_for_definition(uuid)","group_template_summary(uuid)","task_group_summary(uuid)")
+B09_COLUMNS = (
+    ("public.task_occurrences","assignment_id","pg_catalog.uuid",False,None),
+    ("public.task_occurrences","group_occurrence_id","pg_catalog.uuid",False,None),
+    ("public.task_occurrences","group_item_id","pg_catalog.uuid",False,None),
+    ("public.task_occurrences","group_id","pg_catalog.uuid",False,None),
+    ("public.task_occurrences","position","pg_catalog.int4",False,None),
+    ("public.tasks","group_only","pg_catalog.bool",True,"false"),
+    ("public.task_groups","id","pg_catalog.uuid",True,None),
+    ("public.task_groups","family_id","pg_catalog.uuid",True,None),
+    ("public.task_groups","mode","pg_catalog.text",True,None),
+    ("public.task_groups","recurrence","pg_catalog.text",True,None),
+    ("public.task_groups","starts_on","pg_catalog.date",True,None),
+    ("public.task_groups","archived_at","pg_catalog.timestamptz",False,None),
+    ("public.task_group_items","id","pg_catalog.uuid",True,None),
+    ("public.task_group_items","group_id","pg_catalog.uuid",True,None),
+    ("public.task_group_items","family_id","pg_catalog.uuid",True,None),
+    ("public.task_group_items","task_id","pg_catalog.uuid",True,None),
+    ("public.task_group_items","position","pg_catalog.int4",True,None),
+    ("public.task_group_items","archived_at","pg_catalog.timestamptz",False,None),
+    ("public.task_group_assignments","id","pg_catalog.uuid",True,None),
+    ("public.task_group_assignments","group_id","pg_catalog.uuid",True,None),
+    ("public.task_group_assignments","family_id","pg_catalog.uuid",True,None),
+    ("public.task_group_assignments","child_profile_id","pg_catalog.uuid",True,None),
+    ("public.task_group_assignments","starts_on","pg_catalog.date",True,None),
+    ("public.task_group_assignments","ends_on","pg_catalog.date",False,None),
+    ("public.task_group_assignments","archived_at","pg_catalog.timestamptz",False,None),
+    ("public.task_group_occurrences","id","pg_catalog.uuid",True,None),
+    ("public.task_group_occurrences","group_assignment_id","pg_catalog.uuid",True,None),
+    ("public.task_group_occurrences","group_id","pg_catalog.uuid",True,None),
+    ("public.task_group_occurrences","family_id","pg_catalog.uuid",True,None),
+    ("public.task_group_occurrences","child_profile_id","pg_catalog.uuid",True,None),
+    ("public.task_group_occurrences","scheduled_date","pg_catalog.date",True,None),
+    ("public.task_group_occurrences","mode","pg_catalog.text",True,None),
+    ("public.task_group_occurrences","items_snapshot","pg_catalog.jsonb",True,None),
+    ("public.task_group_occurrences","selected_item_id","pg_catalog.uuid",False,None),
+    ("public.task_group_occurrences","selected_at","pg_catalog.timestamptz",False,None),
+    ("public.task_group_occurrences","selected_by","pg_catalog.uuid",False,None),
+    ("public.task_group_occurrences","cancelled_at","pg_catalog.timestamptz",False,None),
+    ("public.task_group_occurrences","cancellation_reason","pg_catalog.text",False,None),
+    ("private.task_overlap_preferences","guardian_profile_id","pg_catalog.uuid",True,None),
+    ("private.task_overlap_preferences","allow_overlap","pg_catalog.bool",True,"true"),
+    ("private.task_overlap_preferences","updated_at","pg_catalog.timestamptz",True,None),
+    ("private.task_overlap_authorizations","id","pg_catalog.uuid",True,None),
+    ("private.task_overlap_authorizations","family_id","pg_catalog.uuid",True,None),
+    ("private.task_overlap_authorizations","group_id","pg_catalog.uuid",True,None),
+    ("private.task_overlap_authorizations","task_id","pg_catalog.uuid",True,None),
+    ("private.task_overlap_authorizations","child_profile_id","pg_catalog.uuid",True,None),
+    ("private.task_overlap_authorizations","first_date","pg_catalog.date",True,None),
+    ("private.task_overlap_authorizations","last_date","pg_catalog.date",False,None),
+    ("private.task_overlap_authorizations","weekdays","pg_catalog.int2[]",True,None),
+    ("private.task_overlap_authorizations","approved_by","pg_catalog.uuid",True,None),
+    ("private.task_overlap_authorizations","approved_at","pg_catalog.timestamptz",True,None),
+    ("private.task_overlap_authorizations","retired_at","pg_catalog.timestamptz",False,None),
+)
+B09_KEYS = (
+    ("public.task_groups","p",("id",),"",()),
+    ("public.task_group_items","p",("id",),"",()),
+    ("public.task_group_assignments","p",("id",),"",()),
+    ("public.task_group_occurrences","p",("id",),"",()),
+    ("private.task_overlap_preferences","p",("guardian_profile_id",),"",()),
+    ("private.task_overlap_authorizations","p",("id",),"",()),
+    ("public.task_groups","u",("id","family_id"),"",()),
+    ("public.profiles","u",("id","child_family_id"),"",()),
+    ("public.task_group_items","u",("id","group_id"),"",()),
+    ("public.task_group_items","u",("id","group_id","task_id"),"",()),
+    ("public.task_group_assignments","u",("id","group_id","child_profile_id","family_id"),"",()),
+    ("public.task_group_occurrences","u",("group_assignment_id","scheduled_date"),"",()),
+    ("public.task_group_occurrences","u",("group_id","child_profile_id","scheduled_date"),"",()),
+    ("public.task_group_occurrences","u",("id","group_id","child_profile_id","scheduled_date"),"",()),
+    ("public.task_occurrences","u",("group_occurrence_id","group_item_id"),"",()),
+    ("public.task_groups","f",("family_id",),"public.families",("id",)),
+    ("public.task_groups","f",("created_by","creator_kind"),"public.profiles",("id","kind")),
+    ("public.task_group_items","f",("group_id","family_id"),"public.task_groups",("id","family_id")),
+    ("public.task_group_items","f",("task_id","family_id"),"public.tasks",("id","family_id")),
+    ("public.task_group_assignments","f",("created_by","creator_kind"),"public.profiles",("id","kind")),
+    ("public.task_group_assignments","f",("group_id","family_id"),"public.task_groups",("id","family_id")),
+    ("public.task_group_assignments","f",("child_profile_id","family_id"),"public.profiles",("id","child_family_id")),
+    ("public.task_group_occurrences","f",("group_assignment_id","group_id","child_profile_id","family_id"),"public.task_group_assignments",("id","group_id","child_profile_id","family_id")),
+    ("public.task_group_occurrences","f",("selected_by",),"public.profiles",("id",)),
+    ("public.task_group_occurrences","f",("selected_item_id","group_id"),"public.task_group_items",("id","group_id")),
+    ("public.task_occurrences","f",("group_occurrence_id","group_id","child_profile_id","scheduled_date"),"public.task_group_occurrences",("id","group_id","child_profile_id","scheduled_date")),
+    ("public.task_occurrences","f",("group_item_id","group_id","task_id"),"public.task_group_items",("id","group_id","task_id")),
+    ("private.task_overlap_preferences","f",("guardian_profile_id",),"public.profiles",("id",)),
+    ("private.task_overlap_authorizations","f",("family_id",),"public.families",("id",)),
+    ("private.task_overlap_authorizations","f",("approved_by",),"public.profiles",("id",)),
+    ("private.task_overlap_authorizations","f",("group_id","family_id"),"public.task_groups",("id","family_id")),
+    ("private.task_overlap_authorizations","f",("task_id","family_id"),"public.tasks",("id","family_id")),
+    ("private.task_overlap_authorizations","f",("child_profile_id","family_id"),"public.profiles",("id","child_family_id")),
+)
+B09_INDEXES = (
+    ("public.task_group_items","task_group_active_item",True,("group_id","task_id"),"archived_atisnull"),
+    ("public.task_group_items","task_group_active_position",True,("group_id","position"),"archived_atisnull"),
+    ("public.task_group_assignments","task_group_active_assignment",True,("group_id","child_profile_id"),"archived_atisnull"),
+    ("public.task_group_occurrences","task_group_occurrences_child_date",False,("child_profile_id","scheduled_date"),""),
+    ("public.task_occurrences","task_occurrence_group_active_position",True,("group_occurrence_id","position"),"group_occurrence_idisnotnullandstatus<>'cancelled'"),
+    ("public.task_occurrences","task_occurrence_group_date_idx",False,("group_id","scheduled_date"),"group_idisnotnull"),
+    ("public.task_occurrences","task_occurrence_individual_child_date",True,("task_id","child_profile_id","scheduled_date"),"assignment_idisnotnull"),
+    ("private.task_overlap_authorizations","task_overlap_authorization_active",True,("group_id","task_id","child_profile_id"),"retired_atisnull"),
+)
+
 
 
 def expected_suffix(value, versions):
@@ -98,8 +218,130 @@ def values(items):
     return ",".join("('" + item + "')" for item in items)
 
 
-def schema_query():
-    return f"""select
+
+def schema_tier(versions):
+    require(isinstance(versions,(list,tuple)) and tuple(versions) in (B04_VERSIONS,B09_VERSIONS),
+            "Unknown or incomplete migration lineage; update reviewed schema verifier before remote apply.")
+    return "B09" if tuple(versions)==B09_VERSIONS else "B04"
+
+
+def sql_scalar(value):
+    # Only compile the fixed, checked-in schema tuples; never caller-supplied SQL.
+    if value is None:return "null::text"
+    if type(value) is bool:return "true" if value else "false"
+    if isinstance(value,tuple):return "array["+",".join(sql_scalar(v) for v in value)+"]::text[]"
+    require(isinstance(value,str),"Invalid schema verifier literal.")
+    return "'"+value.replace("'","''")+"'"
+
+
+def sql_rows(rows):
+    return ",".join("("+",".join(sql_scalar(item) for item in row)+")" for row in rows)
+
+
+def b09_schema_query():
+    # Exact client permissions, scoped RPC identity, physical constraints and
+    # index/column shape. These are read-only catalog queries, not migrations.
+    columns=sql_rows(B09_COLUMNS)
+    keys=sql_rows(B09_KEYS)
+    indexes=sql_rows(B09_INDEXES)
+    callbacks=sql_rows(B09_AUTH_FUNCTIONS)
+    return f""",
+      not exists (
+        select 1 from (values {values(B09_RPC_TABLES)}) expected(name)
+        left join pg_catalog.pg_class c on c.oid=pg_catalog.to_regclass(expected.name)
+        where c.oid is null or not c.relrowsecurity or c.relkind not in ('r','p')
+          or pg_catalog.has_table_privilege('anon',c.oid,'SELECT,INSERT,UPDATE,DELETE,TRUNCATE,REFERENCES,TRIGGER')
+          or pg_catalog.has_table_privilege('authenticated',c.oid,'SELECT,INSERT,UPDATE,DELETE,TRUNCATE,REFERENCES,TRIGGER')
+          or exists(select 1 from pg_catalog.aclexplode(coalesce(c.relacl,pg_catalog.acldefault('r',c.relowner))) acl where acl.grantee=0)
+      ) as b09_rpc_tables_protected,
+      not exists (
+        select 1 from (values {values(B09_PRIVATE_TABLES)}) expected(name)
+        left join pg_catalog.pg_class c on c.oid=pg_catalog.to_regclass(expected.name)
+        where c.oid is null or not c.relrowsecurity or c.relkind not in ('r','p')
+          or pg_catalog.has_table_privilege('anon',c.oid,'SELECT,INSERT,UPDATE,DELETE,TRUNCATE,REFERENCES,TRIGGER')
+          or pg_catalog.has_table_privilege('authenticated',c.oid,'SELECT,INSERT,UPDATE,DELETE,TRUNCATE,REFERENCES,TRIGGER')
+          or pg_catalog.has_table_privilege('supabase_auth_admin',c.oid,'SELECT,INSERT,UPDATE,DELETE,TRUNCATE,REFERENCES,TRIGGER')
+          or exists(select 1 from pg_catalog.aclexplode(coalesce(c.relacl,pg_catalog.acldefault('r',c.relowner))) acl where acl.grantee=0)
+      ) as b09_private_tables_protected,
+      not exists (
+        select 1 from (values {callbacks}) expected(signature,volatility)
+        left join pg_catalog.pg_proc p on p.oid=pg_catalog.to_regprocedure('public.'||expected.signature)
+        where p.oid is null or not p.prosecdef or p.provolatile::text is distinct from expected.volatility
+          or pg_catalog.pg_get_userbyid(p.proowner) is distinct from 'postgres'
+          or p.prorettype is distinct from 'pg_catalog.jsonb'::regtype
+          or ('search_path=""'=any(p.proconfig)) is not true
+          or not pg_catalog.has_function_privilege('authenticated',p.oid,'EXECUTE')
+          or pg_catalog.has_function_privilege('anon',p.oid,'EXECUTE')
+          or exists(select 1 from pg_catalog.aclexplode(coalesce(p.proacl,pg_catalog.acldefault('f',p.proowner))) acl
+                    where acl.grantee=0 and acl.privilege_type='EXECUTE')
+      ) as b09_authenticated_rpcs_restricted,
+      not exists (
+        select 1 from (values {values(B09_PRIVATE_FUNCTIONS)}) expected(signature)
+        left join pg_catalog.pg_proc p on p.oid=pg_catalog.to_regprocedure('private.'||expected.signature)
+        where p.oid is null or pg_catalog.pg_get_userbyid(p.proowner) is distinct from 'postgres'
+          or ('search_path=""'=any(p.proconfig)) is not true
+          or pg_catalog.has_function_privilege('authenticated',p.oid,'EXECUTE')
+          or pg_catalog.has_function_privilege('anon',p.oid,'EXECUTE')
+          or pg_catalog.has_function_privilege('supabase_auth_admin',p.oid,'EXECUTE')
+          or exists(select 1 from pg_catalog.aclexplode(coalesce(p.proacl,pg_catalog.acldefault('f',p.proowner))) acl
+                    where acl.grantee=0 and acl.privilege_type='EXECUTE')
+      ) as b09_private_rpcs_restricted,
+      not exists (
+        select 1 from (values {columns}) expected(rel,column_name,type_name,not_null,default_expr)
+        left join pg_catalog.pg_attribute a on a.attrelid=pg_catalog.to_regclass(expected.rel)
+          and a.attname=expected.column_name and a.attnum>0 and not a.attisdropped
+        left join pg_catalog.pg_attrdef d on d.adrelid=a.attrelid and d.adnum=a.attnum
+        where a.attnum is null or a.atttypid is distinct from pg_catalog.to_regtype(expected.type_name)
+          or a.attnotnull is distinct from expected.not_null
+          or (expected.default_expr is not null and pg_catalog.pg_get_expr(d.adbin,d.adrelid,true) is distinct from expected.default_expr)
+      ) as b09_columns_present,
+      not exists (
+        select 1 from (values {keys}) expected(rel,kind,cols,ref,refcols)
+        where not exists (
+          select 1 from pg_catalog.pg_constraint c
+          where c.conrelid=pg_catalog.to_regclass(expected.rel) and c.contype::text=expected.kind and c.convalidated
+            and array(select a.attname::text from unnest(c.conkey) with ordinality k(n,ord)
+                      join pg_catalog.pg_attribute a on a.attrelid=c.conrelid and a.attnum=k.n order by k.ord)=expected.cols
+            and (expected.kind<>'f' or (
+              c.confrelid=pg_catalog.to_regclass(nullif(expected.ref,''))
+              and array(select a.attname::text from unnest(c.confkey) with ordinality k(n,ord)
+                        join pg_catalog.pg_attribute a on a.attrelid=c.confrelid and a.attnum=k.n order by k.ord)=expected.refcols))
+        )
+      ) as b09_keys_present,
+      exists (
+        select 1 from pg_catalog.pg_constraint c
+        where c.conrelid='public.task_occurrences'::regclass and c.conname='task_occurrence_origin'
+          and c.contype='c' and c.convalidated
+          and lower(regexp_replace(pg_catalog.pg_get_expr(c.conbin,c.conrelid,true),'[[:space:]()"]','','g'))
+            ='assignment_idisnotnullandgroup_occurrence_idisnullandgroup_item_idisnullandgroup_idisnullandpositionisnullorassignment_idisnullandgroup_occurrence_idisnotnullandgroup_item_idisnotnullandgroup_idisnotnullandpositionisnotnullandposition>=1'
+      ) and exists (
+        select 1 from pg_catalog.pg_constraint c
+        where c.conrelid='public.task_occurrences'::regclass and c.conname='task_occurrences_cancellation_reason_check'
+          and c.contype='c' and c.convalidated
+          and lower(regexp_replace(replace(replace(pg_catalog.pg_get_expr(c.conbin,c.conrelid,true),'::text[]',''),'::text',''),'[[:space:]()"]','','g'))
+            = 'cancellation_reason=anyarray[''schedule_edit'',''task_archived'',''choice_changed'',''group_archived'',''group_schedule_edit'']'
+      ) and not exists (
+        select 1 from pg_catalog.pg_constraint c where c.conrelid='public.task_occurrences'::regclass
+          and c.conname='task_occurrences_task_id_child_profile_id_scheduled_date_key'
+      ) as b09_constraints_present,
+      not exists (
+        select 1 from (values {indexes}) expected(rel,index_name,is_unique,cols,predicate)
+        where not exists (
+          select 1 from pg_catalog.pg_index i join pg_catalog.pg_class c on c.oid=i.indexrelid
+            join pg_catalog.pg_am am on am.oid=c.relam
+          where i.indrelid=pg_catalog.to_regclass(expected.rel) and c.relname=expected.index_name
+            and i.indisvalid and i.indisready and i.indisunique=expected.is_unique and am.amname='btree'
+            and i.indnkeyatts=cardinality(expected.cols) and i.indnatts=cardinality(expected.cols)
+            and array(select replace(pg_catalog.pg_get_indexdef(i.indexrelid,n,true),'"','')
+                      from generate_series(1,i.indnkeyatts::int) as seq(n))=expected.cols
+            and lower(regexp_replace(replace(coalesce(pg_catalog.pg_get_expr(i.indpred,i.indrelid,true),''),'::text',''),'[[:space:]()"]','','g'))=expected.predicate
+        )
+      ) as b09_indexes_present"""
+
+
+def schema_query(versions):
+    tier=schema_tier(versions)
+    base = f"""select
       not exists (
         select 1 from (values {values(PUBLIC_TABLES)}) expected(name)
         left join pg_catalog.pg_class c on c.oid=pg_catalog.to_regclass('public.'||expected.name)
@@ -169,20 +411,38 @@ def schema_query():
         select 1 from auth.users u left join private.demo_auth_origins o on o.auth_user_id=u.id
         where u.deleted_at is null and u.is_anonymous is true and o.origin is distinct from 'anonymous'
       ) as demo_existing_anonymous_marked"""
+    return base + (b09_schema_query() if tier=="B09" else "")
 
 
 SCHEMA_OK = {"public_tables_protected": True, "private_tables_protected": True,
              "authenticated_rpcs_present": True, "service_rpcs_restricted": True, "readiness_rpc_safe": True,
              "demo_auth_hook_restricted": True, "demo_identity_kind_restricted": True,
              "demo_auth_policy_restricted": True, "demo_existing_anonymous_marked": True}
+B09_SCHEMA_OK = {name: True for name in (
+    "b09_rpc_tables_protected",
+    "b09_private_tables_protected",
+    "b09_authenticated_rpcs_restricted",
+    "b09_private_rpcs_restricted",
+    "b09_columns_present",
+    "b09_keys_present",
+    "b09_constraints_present",
+    "b09_indexes_present",
+)}
+
+def expected_schema(versions):
+    return {**SCHEMA_OK, **(B09_SCHEMA_OK if schema_tier(versions)=="B09" else {})}
 
 
-def verify_schema(token):
-    payload = management(token, "/database/query", 201, {"query": schema_query(), "read_only": True})
+
+def verify_schema(token, versions):
+    expected=expected_schema(versions)
+    payload = management(token, "/database/query", 201, {"query": schema_query(versions), "read_only": True})
     require(isinstance(payload, list) and len(payload) == 1 and isinstance(payload[0], dict)
-            and set(payload[0]) == set(SCHEMA_OK) and all(v is True for v in payload[0].values()),
+            and set(payload[0]) == set(expected) and all(v is True for v in payload[0].values()),
             "Read-only remote schema/privilege validation failed; do not deploy.")
     print("Expected B04-B08 tables, RLS, grants, restricted RPCs, readiness signature and restricted demo Auth hook verified.")
+    if schema_tier(versions)=="B09":
+        print("B09 RPC-only tables, private overlap tables, scoped RPCs, columns, keys, constraints and indexes verified.")
     # Aggregate-only inventory. No email, auth UID, metadata, or pairing code is
     # returned. Unenrolled adults remain blocked; enrollment is a separate
     # operator decision. This is not a readback of hosted Auth settings.
@@ -201,6 +461,7 @@ def verify_schema(token):
 
 
 def apply_after_verified(token, versions, expected, workdir, env, pending, names, key):
+    schema_tier(versions)
     require(pending == expected, "Pending migrations differ from explicitly approved suffix; stopped before apply.")
     if pending:
         # --yes is necessary for pinned CLI JSON/noninteractive hosted mutation.
@@ -217,7 +478,7 @@ def apply_after_verified(token, versions, expected, workdir, env, pending, names
     suffix, count = pre.history_pending(listed, versions)
     require(suffix == [] and count == len(versions), "Migration history is incomplete; stop, do not repair or retry.")
     print(f"Verified exact applied migration history: {count}/{len(versions)}.")
-    verify_schema(token)
+    verify_schema(token, versions)
     verify_readiness(key)
     print("Remote migration and read-only verification complete. Auth, live invitations, Edge, Web and physical Android remain separate gates.")
 
@@ -230,6 +491,7 @@ def run():
     token = os.environ.get("SUPABASE_ACCESS_TOKEN", "")
     require(token.startswith("sbp_fc") and not any(ch.isspace() for ch in token), "Missing project-scoped PAT; full-account tokens rejected.")
     files, versions = pre.local_migrations(pre.ROOT)
+    schema_tier(versions)
     expected = expected_suffix(os.environ.get("EXPECTED_PENDING", ""), versions)
     pre.check_metadata(pre.project_metadata(token))
     # Confirm read-only verification capability and public API key before the write.
@@ -250,14 +512,14 @@ def self_test():
         except pre.PreflightError:
             return
         raise AssertionError("Expected apply refusal")
-    versions = ["20261227223500", "20261228011500"]
-    names = [versions[1]+"_probe.sql"]
+    versions = list(B04_VERSIONS)
+    names = [versions[-1]+"_probe.sql"]
     target = {"kind":"linked", "project_ref":PROJECT, "environment":"production"}
     result = {"target": target, "dryRun":False, "upToDate":False, "migrations":names, "seeds":[], "roles":[]}
     listed = {"target":target,"migrations":[{"local":v,"remote":v} for v in versions]}
     assert expected_suffix("none", versions) == []
-    assert expected_suffix(versions[1], versions) == versions[1:]
-    for bad in ("", versions[0], versions[1]+","+versions[0], versions[1]+"\n"):
+    assert expected_suffix(versions[-1], versions) == versions[-1:]
+    for bad in ("", versions[0], versions[-1]+","+versions[0], versions[-1]+"\n"):
         rejects(expected_suffix,bad,versions)
     verify_applied(result,names)
     for k,bad in (("dryRun",True),("seeds",["seed.sql"]),("roles",["role.sql"]),("migrations",[]),("target",{"kind":"local"})):
@@ -265,29 +527,62 @@ def self_test():
     assert default_publishable_key([{"name":"default","type":"publishable","api_key":"sb_publishable_fixture"}]) == "sb_publishable_fixture"
     rejects(default_publishable_key,[{"name":"default","type":"secret","api_key":"sb_secret_fixture"}])
     with patch.object(pre,"cli",side_effect=[result,listed]) as cli, patch(__name__+".verify_schema") as schema, patch(__name__+".verify_readiness") as ready:
-        apply_after_verified("fixture",versions,versions[1:],Path("."),{},versions[1:],names,"fixture-key")
+        apply_after_verified("fixture",versions,versions[-1:],Path("."),{},versions[-1:],names,"fixture-key")
         assert cli.call_count == 2 and cli.call_args_list[0].args[0] == ["db","push","--remote","--skip-vault","--yes","--output-format","json"]
-        schema.assert_called_once_with("fixture");ready.assert_called_once_with("fixture-key")
+        schema.assert_called_once_with("fixture",versions);ready.assert_called_once_with("fixture-key")
     with patch.object(pre,"cli") as cli:
-        rejects(apply_after_verified,"fixture",versions,[],Path("."),{},versions[1:],names,"fixture-key")
+        rejects(apply_after_verified,"fixture",versions,[],Path("."),{},versions[-1:],names,"fixture-key")
         cli.assert_not_called()
     with patch.object(pre,"cli",side_effect=pre.PreflightError("fixture failure")) as cli, patch(__name__+".verify_schema") as schema:
-        rejects(apply_after_verified,"fixture",versions,versions[1:],Path("."),{},versions[1:],names,"fixture-key")
+        rejects(apply_after_verified,"fixture",versions,versions[-1:],Path("."),{},versions[-1:],names,"fixture-key")
         assert cli.call_count == 1;schema.assert_not_called()
     with patch.object(pre,"cli",return_value=listed) as cli, patch(__name__+".verify_schema"), patch(__name__+".verify_readiness"):
         apply_after_verified("fixture",versions,[],Path("."),{},[],[],"fixture-key")
         assert cli.call_count == 1 and cli.call_args.args[0][0:2] == ["migration","list"]
     inventory = {"enrolled_confirmed_adults":1,"unenrolled_confirmed_adults":0,"converted_anonymous":0}
     with patch(__name__+".management",side_effect=[[SCHEMA_OK],[inventory]]) as api:
-        verify_schema("fixture")
+        verify_schema("fixture",versions)
         assert api.call_count == 2 and all(c.args[3]["read_only"] is True for c in api.call_args_list)
     for malformed in ([], [{"enrolled_confirmed_adults":1}], [{**inventory,"converted_anonymous":True}],
                       [{**inventory,"converted_anonymous":-1}]):
         with patch(__name__+".management",side_effect=[[SCHEMA_OK],malformed]):
-            rejects(verify_schema,"fixture")
+            rejects(verify_schema,"fixture",versions)
     for name in SCHEMA_OK:
         with patch(__name__+".management",return_value=[{**SCHEMA_OK,name:False}]):
-            rejects(verify_schema,"fixture")
+            rejects(verify_schema,"fixture",versions)
+    assert schema_tier(versions)=="B04" and schema_tier(list(B09_VERSIONS))=="B09"
+    assert not any(name in schema_query(versions) for name in B09_SCHEMA_OK)
+    assert all(name in schema_query(B09_VERSIONS) for name in B09_SCHEMA_OK)
+    # Foundation runs this self-test with its pinned pglast; the separate
+    # hosted apply job also runs it without needing a parser installation.
+    try:
+        from pglast import parse_sql
+    except ModuleNotFoundError:
+        pass
+    else:
+        assert len(parse_sql(schema_query(versions)))==1 and len(parse_sql(schema_query(B09_VERSIONS)))==1
+        print("Both exact generated schema verifier queries parsed.")
+    for bad in ([], versions[:-1], list(reversed(versions)), versions+["20261228210000"], list(B09_VERSIONS)+["20261228210000"]):
+        rejects(schema_tier,bad)
+        with patch(__name__+".management") as api:
+            rejects(verify_schema,"fixture",bad)
+            api.assert_not_called()
+    with patch.object(pre,"cli") as cli:
+        rejects(apply_after_verified,"fixture",versions+["20261228210000"],[],Path("."),{},[],[],"fixture-key")
+        cli.assert_not_called()
+    b09_expected=expected_schema(B09_VERSIONS)
+    with patch(__name__+".management",side_effect=[[b09_expected],[inventory]]) as api:
+        verify_schema("fixture",B09_VERSIONS)
+        assert api.call_count==2 and all(c.args[3]["read_only"] is True for c in api.call_args_list)
+    for name in B09_SCHEMA_OK:
+        with patch(__name__+".management",return_value=[{**b09_expected,name:False}]):
+            rejects(verify_schema,"fixture",B09_VERSIONS)
+        with patch(__name__+".management",return_value=[{k:v for k,v in b09_expected.items() if k!=name}]):
+            rejects(verify_schema,"fixture",B09_VERSIONS)
+    with patch(__name__+".management",return_value=[b09_expected]):
+        rejects(verify_schema,"fixture",versions)
+    with patch(__name__+".management",return_value=[SCHEMA_OK]):
+        rejects(verify_schema,"fixture",B09_VERSIONS)
     # Exercise the actual shared dry-run routine and callback ordering offline,
     # including malformed plan refusal before any apply callback can execute.
     with TemporaryDirectory() as source_dir:
@@ -295,7 +590,7 @@ def self_test():
         for file in source_files:
             file.write_text("select 1;",encoding="utf-8")
         dry_plan = {**result,"dryRun":True}
-        partial = {"target":target,"migrations":[{"local":versions[0],"remote":versions[0]},{"local":versions[1],"remote":""}]}
+        partial = {"target":target,"migrations":[{"local":v,"remote":v if v!=versions[-1] else ""} for v in versions]}
         for accepted in (True,False):
             calls=[]
             def fake_cli(args,step,workdir,env,result=True):
@@ -312,7 +607,7 @@ def self_test():
                     raise AssertionError("Unexpected offline CLI operation")
             def verified(workdir,env,pending,files):
                 calls.append("verified")
-                assert pending==versions[1:] and files==names
+                assert pending==versions[-1:] and files==names
             with patch.dict(os.environ,{},clear=True), patch.object(pre.subprocess,"run",return_value=SimpleNamespace(returncode=0,stdout=pre.CLI_VERSION)), patch.object(pre,"cli",side_effect=fake_cli):
                 if accepted:
                     pre.dry_run("fixture",source_files,versions,verified)

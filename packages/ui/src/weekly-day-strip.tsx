@@ -18,7 +18,15 @@ export function WeeklyDayStrip({days,initialIndex}:{days:readonly {date:string;c
  const endPadding=Math.max(0,viewport-cardWidth);
  const limit=Math.max(0,(days.length-1)*stride);
  const pending=useRef<number|null>(null);
- const jump=(x:number)=>{const target=Math.max(0,Math.min(limit,x));scroll.current?.scrollTo({x:target,y:0,animated:false});setOffset(target);};
+ // RN Web dispatches scroll events asynchronously. At an interactive step
+ // use the actual scroll node, not a potentially delayed React event state.
+ const currentOffset=(fallback:number)=>{
+  if(!isWeb)return fallback;
+  const node:unknown=scroll.current?.getScrollableNode?.();
+  return node!==null&&typeof node==='object'&&'scrollLeft' in node&&typeof node.scrollLeft==='number'&&Number.isFinite(node.scrollLeft)
+   ?Math.max(0,Math.min(limit,node.scrollLeft)):fallback;
+ };
+ const jump=(x:number)=>{const target=Math.max(0,Math.min(limit,x));scroll.current?.scrollTo({x:target,y:0,animated:false});setOffset(currentOffset(target));};
  useEffect(()=>{
   if(!viewport)return;
   const target=Math.max(0,Math.min(limit,initialIndex*stride));
@@ -28,7 +36,7 @@ export function WeeklyDayStrip({days,initialIndex}:{days:readonly {date:string;c
  },[viewport,initialIndex,stride,limit]);
  const step=(direction:-1|1)=>{
   pending.current=null;
-  const relative=offset/stride;
+  const relative=currentOffset(offset)/stride;
   const index=direction<0?Math.ceil(relative-0.001)-1:Math.floor(relative+0.001)+1;
   jump(index*stride);
  };
@@ -41,7 +49,7 @@ export function WeeklyDayStrip({days,initialIndex}:{days:readonly {date:string;c
     testID="routine-calendar-scroll" accessibilityLabel="Dias da semana" {...(isWeb?{tabIndex:0 as const}:{})}
     onContentSizeChange={()=>{if(pending.current!==null)jump(pending.current);}}
     scrollEventThrottle={16}
-    onScroll={event=>setOffset(Math.max(0,Math.min(limit,event.nativeEvent.contentOffset.x)))}>
+    onScroll={event=>setOffset(currentOffset(Math.max(0,Math.min(limit,event.nativeEvent.contentOffset.x))))}>
     {days.map((day,index)=><View key={day.date} style={{width:cardWidth,flexShrink:0,marginRight:index===days.length-1?0:GAP}}>{day.content}</View>)}
    </ScrollView>
   </View>

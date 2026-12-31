@@ -101,17 +101,24 @@ describe('B07 componentes universais com estados sintéticos explícitos',()=>{
    expect(Array.from(cards,card=>card.getAttribute('data-testid'))).to.deep.eq(['routine-calendar-2026-12-28','routine-calendar-2026-12-29','routine-calendar-2026-12-30','routine-calendar-2026-12-31','routine-calendar-2027-01-01','routine-calendar-2027-01-02','routine-calendar-2027-01-03']);
    for(const card of Array.from(cards))expect(card.scrollWidth).to.be.at.most(card.clientWidth+1);
   });
-  const firstVisible=(date:string)=>cy.get('[data-testid="routine-calendar-scroll"]').should(scroll=>{
+  const firstVisible=(date:string,stage:string)=>cy.get('[data-testid="routine-calendar-scroll"]').should(scroll=>{
    const rect=scroll[0].getBoundingClientRect(),card=scroll.find('[data-testid="routine-calendar-'+date+'"]')[0].getBoundingClientRect();
-   expect(Math.abs(rect.left-card.left)).to.be.at.most(2);
+   expect(Math.abs(rect.left-card.left),stage+' '+date+' viewport '+scroll[0].ownerDocument.defaultView?.innerWidth+'px; signed offset '+(card.left-rect.left)).to.be.at.most(2);
   });
   checkOrder();cy.get('body').then(body=>expect(body[0].scrollWidth).to.be.at.most(320));
-  firstVisible('2026-12-30');
-  cy.get('[data-testid="routine-calendar-prev"]').click();firstVisible('2026-12-29');
-  cy.get('[data-testid="routine-calendar-next"]').click();firstVisible('2026-12-30');
+  firstVisible('2026-12-30','initial compact');
+  cy.get('[data-testid="routine-calendar-prev"]').click();firstVisible('2026-12-29','previous');
+  cy.get('[data-testid="routine-calendar-next"]').click();firstVisible('2026-12-30','next');
+  // Two activations in the same event turn must each advance the real
+  // scroll position, even before a throttled onScroll reaches React.
+  cy.get('[data-testid="routine-calendar-next"]').should('have.attr','aria-disabled','false').then(button=>{
+   button[0].click();button[0].click();
+  });firstVisible('2027-01-01','rapid next twice');
+  cy.get('[data-testid="routine-calendar-prev"]').click();firstVisible('2026-12-31','previous after rapid steps');
+  cy.get('[data-testid="routine-calendar-prev"]').click();firstVisible('2026-12-30','return to Wednesday');
   cy.get('[data-testid="routine-calendar-2026-12-30"]').contains('Uma atividade de leitura com título bastante longo para testar a quebra de linha').should('exist');
   cy.get('[data-testid="routine-calendar-2027-01-02"]').contains('Atividade no sábado').should('exist');
-  cy.viewport(1280,900);checkOrder();firstVisible('2026-12-30');cy.injectAxe();cy.checkA11y('main');
+  cy.viewport(1280,900);checkOrder();firstVisible('2026-12-30','resize desktop');cy.injectAxe();cy.checkA11y('main');
  });
 });
 

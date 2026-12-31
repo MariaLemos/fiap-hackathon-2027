@@ -1,13 +1,14 @@
 import { createClient } from '@supabase/supabase-js';
-import { isChildAvatarKey, type ChildAvatarKey, type GuidedTaskPort, type RoutineReadPort, type TaskDefinitionPort, type AccessContext, type AccessError, type ChildSummary, type DeviceSummary, type FamilyAccessPort, type FamilySummary, type GuardianSummary, type PairingCode, type Result, type GuardianInvitePort, type GuardianInvitation, type GuardianCoordination } from '@hackathon/core';
+import { isChildAvatarKey, type ChildAvatarKey, type TaskGroupPort, type GuidedTaskPort, type RoutineReadPort, type TaskDefinitionPort, type AccessContext, type AccessError, type ChildSummary, type DeviceSummary, type FamilyAccessPort, type FamilySummary, type GuardianSummary, type PairingCode, type Result, type GuardianInvitePort, type GuardianInvitation, type GuardianCoordination } from '@hackathon/core';
 import { resolveSupabaseConfig } from './supabase-config';
+import { createTaskGroupRpcPort, type TaskGroupRpcArguments } from './task-group-adapter';
 import { createGuidedRpcPort,type GuidedRpcArguments } from './guided-task-adapter';
 import { createRoutineRpcPort, type RoutineRpcArguments } from './routine-read-adapter';
 import { createTaskRpcPort, type TaskRpcArguments } from './task-definition-adapter';
 
 // Declare the precise RPC surface consumed by this adapter. Returns remain unknown
 // until the runtime DTO decoder confirms the wire envelope.
-type AccessRpcArguments = TaskRpcArguments & RoutineRpcArguments & GuidedRpcArguments & {
+type AccessRpcArguments = TaskRpcArguments & RoutineRpcArguments & GuidedRpcArguments & TaskGroupRpcArguments & {
   access_context: Record<string, never>;
   list_guardian_invites: {p_family_id:string};
   revoke_guardian_invitation: {p_family_id:string;p_invitation_id:string};
@@ -72,13 +73,13 @@ function decode<T>(value: unknown, valid: (o: unknown) => o is T): Result<T> {
   return failure();
 }
 
-function unavailablePort(): FamilyAccessPort & GuardianInvitePort & TaskDefinitionPort & RoutineReadPort & GuidedTaskPort {
+function unavailablePort(): FamilyAccessPort & GuardianInvitePort & TaskDefinitionPort & RoutineReadPort & GuidedTaskPort & TaskGroupPort {
   const unavailable = async () => failure<never>();
   return { signUpGuardian: unavailable, loginGuardian: unavailable, signOut: unavailable, getContext: unavailable,
     createFamily: unavailable, createChild: unavailable, generatePairingCode: unavailable, pairChildDevice: unavailable,
     listChildDevices: unavailable, revokeProfileAccess: unavailable, revokePairingCode: unavailable,
     listGuardianInvites: unavailable, issueGuardianInvite: unavailable, resendGuardianInvite: unavailable, revokeGuardianInvite: unavailable,
-    revokeGuardianMembership: unavailable, acceptGuardianInvite: unavailable, subscribeIdentityChange: () => () => undefined, ...createTaskRpcPort(unavailable),...createRoutineRpcPort(unavailable),...createGuidedRpcPort(unavailable) };
+    revokeGuardianMembership: unavailable, acceptGuardianInvite: unavailable, subscribeIdentityChange: () => () => undefined, ...createTaskRpcPort(unavailable),...createRoutineRpcPort(unavailable),...createGuidedRpcPort(unavailable),...createTaskGroupRpcPort(unavailable) };
 }
 
 /** Create exactly one instance per platform/session composition. Storage is explicitly injected.
@@ -87,7 +88,7 @@ function unavailablePort(): FamilyAccessPort & GuardianInvitePort & TaskDefiniti
  * storageKey names both storage and BroadcastChannel. Native uses the stable key.
  */
 export function createFamilyAccessPort(url: string | undefined, publicKey: string | undefined,
-  storage?: AuthSessionStorage, sessionScope?: string): FamilyAccessPort & GuardianInvitePort & TaskDefinitionPort & RoutineReadPort & GuidedTaskPort {
+  storage?: AuthSessionStorage, sessionScope?: string): FamilyAccessPort & GuardianInvitePort & TaskDefinitionPort & RoutineReadPort & GuidedTaskPort & TaskGroupPort {
   const config = resolveSupabaseConfig(url, publicKey);
   if (!config.ok || (sessionScope !== undefined && !id(sessionScope))) return unavailablePort();
   const endpoint = new URL(config.config.url);
@@ -241,6 +242,7 @@ export function createFamilyAccessPort(url: string | undefined, publicKey: strin
     ...createTaskRpcPort((name,args,valid) => read(()=>rpc(name,args as AccessRpcArguments[typeof name],valid))),
     ...createRoutineRpcPort((name,args,valid)=>read(()=>rpc(name,args as AccessRpcArguments[typeof name],valid))),
     ...createGuidedRpcPort((name,args,valid)=>read(()=>rpc(name,args as AccessRpcArguments[typeof name],valid))),
+    ...createTaskGroupRpcPort((name,args,valid)=>read(()=>rpc(name,args as AccessRpcArguments[typeof name],valid))),
     listGuardianInvites: input=>id(input.familyId)?read(()=>rpc('list_guardian_invites',{p_family_id:input.familyId},coordination)):Promise.resolve(failure('validation_error')),
     issueGuardianInvite: input=>id(input.familyId)&&text(input.email)&&input.email.trim().length<=254?read(()=>sendInvite({action:'issue',familyId:input.familyId,email:input.email.trim()})):Promise.resolve(failure('validation_error')),
     resendGuardianInvite: input=>id(input.familyId)&&id(input.invitationId)?read(()=>sendInvite({action:'resend',familyId:input.familyId,invitationId:input.invitationId})):Promise.resolve(failure('validation_error')),
