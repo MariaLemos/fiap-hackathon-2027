@@ -45,8 +45,10 @@ mkdir "$work/tracked"
 git archive HEAD | tar -x -C "$work/tracked"
 # Forbid tracked private credential file types even if a scanner rule misses one.
 python3 - <<'PY'
+import os
 import subprocess
-from pathlib import PurePosixPath
+import tempfile
+from pathlib import Path, PurePosixPath
 paths = subprocess.check_output(["git", "ls-files", "-z"]).decode().split("\0")
 forbidden = []
 for path in filter(None, paths):
@@ -56,6 +58,50 @@ for path in filter(None, paths):
 if forbidden:
     # Paths only, never file content.
     raise SystemExit("Forbidden tracked credential files: " + ", ".join(forbidden))
+
+# Gitleaks also loads on-disk .gitleaks.toml and source .gitleaksignore
+# during history scans, even with a different --gitleaks-ignore-path.
+# Prior CI steps must not be able to leave untracked policy files behind.
+# Inspect names only, including symlinks and nested paths; never traverse .git
+# metadata or directory symlinks. An unreadable directory is a hard failure.
+def refuse_disk_policy(root):
+    def fail_walk(_error):
+        raise ValueError("Could not verify on-disk secret scan policy.")
+    for directory, dirs, files in os.walk(root, followlinks=False, onerror=fail_walk):
+        if any(name.lower().startswith(".gitleaks") for name in dirs + files):
+            raise ValueError("Forbidden on-disk secret scan policy.")
+        if directory == str(root):
+            dirs[:] = [name for name in dirs if name != ".git"]
+
+
+with tempfile.TemporaryDirectory() as temporary:
+    root = Path(temporary)
+    (root / "nested").mkdir()
+    refuse_disk_policy(root)
+    for relative in (".gitleaks.toml", "nested/.gitleaksignore", "nested/.GITLEAKS.toml"):
+        probe = root / relative
+        probe.touch()
+        try:
+            refuse_disk_policy(root)
+        except ValueError:
+            pass
+        else:
+            raise SystemExit("On-disk secret policy refusal self-test failed.")
+        probe.unlink()
+    probe = root / ".gitleaksignore"
+    probe.symlink_to("missing")
+    try:
+        refuse_disk_policy(root)
+    except ValueError:
+        pass
+    else:
+        raise SystemExit("On-disk symlink policy refusal self-test failed.")
+try:
+    refuse_disk_policy(Path.cwd())
+except ValueError as error:
+    raise SystemExit(str(error)) from None
+print("On-disk secret scan policy self-tests passed.")
+
 PY
 base_sha=""
 case "${CI_EVENT:-}" in

@@ -236,7 +236,8 @@ def binding(fetch):
     mapping = {}
     for alias in sorted(set(aliases) | {d["name"] for d in domains["domains"]}):
         info = fetch("/v4/aliases/" + alias)
-        require(info.get("alias") == alias and info.get("deploymentId") == prod,
+        require(info.get("alias") == alias and info.get("deploymentId") == prod
+                and info.get("projectId") == PROJECT,
                 "Production alias target mismatch.")
         mapping[alias] = prod
     return prod, mapping
@@ -337,6 +338,87 @@ def self_test():
     reject(lambda: read_archive(archive("safe"), {"safe":"b"*40}, []))
     reject(lambda: read_archive(archive("safe"), {"safe":digest,"extra":digest}, []))
     reject(lambda: payload({}, "private", sha, "1"))
+    # Exercise the complete mutation contract, not just a rejected key.
+    # A synthetic publishable key is allowed only inside this offline fixture.
+    from unittest.mock import patch
+    fake_key = "sb_publishable_offline_fixture"
+    with patch(__name__ + ".PUBLIC_KEY_DIGEST", hashlib.sha256(fake_key.encode()).hexdigest()):
+        body = payload({"apps/web/page.tsx": b"source"}, fake_key, sha, "1")
+        reject(lambda: payload({SYNTHETIC: b"collision"}, fake_key, sha, "1"))
+    assert set(body) == {"name", "project", "meta", "files"}
+    assert body["name"] == release.PROJECT_NAME and body["project"] == PROJECT
+    assert body["meta"] == {"previewSha": sha, "previewPr": "1", "sourceFormat": "git-archive+public-next-env-v1"}
+    assert len(body["files"]) == 2 and all(set(f) == {"file", "data", "encoding"} and f["encoding"] == "base64" for f in body["files"])
+    assert {f["file"]: base64.b64decode(f["data"], validate=True) for f in body["files"]} == {
+        "apps/web/page.tsx": b"source",
+        SYNTHETIC: ("NEXT_PUBLIC_SUPABASE_URL=" + release.DEMO_URL + "\nNEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY=" + fake_key + "\n").encode()}
+    class Response(io.BytesIO):
+        status = 200
+    class Opener:
+        def __init__(self, handler, mode):
+            assert type(handler) is release.NoRedirect
+            self.handler, self.mode = handler, mode
+            self.calls = 0
+        def open(self, request, timeout):
+            self.calls += 1
+            assert self.calls == 1  # no provider create retry
+            assert timeout == 90 and request.get_method() == "POST"
+            assert request.full_url == "https://api.vercel.com/v13/deployments?teamId=" + TEAM
+            assert request.get_header("Authorization") == "Bearer synthetic-provider-token"
+            assert request.get_header("Content-type") == "application/json"
+            assert request.get_header("Accept") == "application/json"
+            assert json.loads(request.data) == body and b"synthetic-provider-token" not in request.data
+            if self.mode == "redirect":
+                return self.handler.redirect_request(request, None, 302, "redirect", {}, "https://untrusted.invalid/")
+            if isinstance(self.mode, int):
+                raise urllib.error.HTTPError(request.full_url, self.mode, "fixture", {}, io.BytesIO(b"raw-secret-marker"))
+            if self.mode == "network":
+                raise OSError("raw-secret-marker")
+            return Response(b'{"id":"dpl_preview"}')
+    def mocked_post(mode):
+        with patch.object(urllib.request, "build_opener", side_effect=lambda handler: Opener(handler, mode)):
+            return api_post(body, "synthetic-provider-token")
+    assert mocked_post("success") == {"id": "dpl_preview"}
+    for mode in ("redirect", "network", 401, 403, 402, 429, 500):
+        try:
+            mocked_post(mode)
+        except release.ReleaseError as error:
+            assert "raw-secret-marker" not in str(error)
+            if isinstance(mode, int):
+                assert "HTTP " + str(mode) in str(error)
+        else:
+            raise AssertionError("Expected provider request refusal")
+    with patch.object(urllib.request, "build_opener", side_effect=AssertionError("Unexpected provider mutation")):
+        for field, value in (("target", "production"), ("project", "other"), ("name", "other"),
+                             ("projectSettings", {}), ("gitSource", {}), ("alias", ["example.invalid"])):
+            reject(lambda: api_post({**body, field: value}, "synthetic-provider-token"))
+
+    prod = "dpl_prod"
+    domain = "crescedia-demo.vercel.app"
+    project = {"id": PROJECT, "accountId": TEAM, "name": release.PROJECT_NAME,
+               "framework": "nextjs", "rootDirectory": "apps/web", "nodeVersion": "22.x",
+               "sourceFilesOutsideRootDirectory": True, "targets": {"production": {"id": prod}}}
+    prod_data = {"id": prod, "target": "production", "readyState": "READY", "projectId": PROJECT,
+                 "ownerId": TEAM, "aliasAssigned": True, "alias": [domain]}
+    alias_data = {"alias": domain, "deploymentId": prod, "projectId": PROJECT}
+    def binding_fixture(p=project, d=prod_data, alias=alias_data):
+        def fetch(path):
+            if path == "/v9/projects/" + PROJECT: return p
+            if path == "/v9/projects/" + PROJECT + "/domains?limit=100":
+                return {"domains": [{"name": domain, "projectId": PROJECT}], "pagination": {"next": None}}
+            if path == "/v10/projects/" + PROJECT + "/env":
+                return [{"key": key, "target": ["production"], "type": "plain"} for key in release.PUBLIC]
+            if path == "/v13/deployments/" + prod: return d
+            if path == "/v4/aliases/" + domain: return alias
+            raise AssertionError("Unexpected binding endpoint")
+        return fetch
+    assert binding(binding_fixture()) == (prod, {domain: prod})
+    for field, value in (("ownerId", "other"), ("target", "preview"), ("aliasAssigned", False), ("projectId", "other")):
+        reject(lambda: binding(binding_fixture(d={**prod_data, field: value})))
+    for field, value in (("deploymentId", "dpl_other"), ("projectId", "other"), ("alias", "other.vercel.app")):
+        reject(lambda: binding(binding_fixture(alias={**alias_data, field: value})))
+    reject(lambda: binding(binding_fixture(p={**project, "targets": {}})))
+
     preview = {"id":"dpl_preview","projectId":PROJECT,"ownerId":TEAM,"target":None,"meta":{"previewSha":sha,"previewPr":"1"},
                "url":"crescedia-demo-test.vercel.app"}
     assert check_preview(preview, sha, "1", "dpl_prod", "dpl_preview").startswith("https://")
