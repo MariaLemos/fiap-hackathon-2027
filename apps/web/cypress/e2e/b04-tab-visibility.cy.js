@@ -32,7 +32,7 @@ describe('Web — revalidação de acesso ao retornar à mesma aba', () => {
     const draft='Rascunho preservado';
     let node;
     button('Adicionar criança').click();
-    input('Nome da criança').type(draft).then(elements=>{node=elements[0];});
+    input('Nome da criança').type(draft).should('be.focused').then(elements=>{node=elements[0];});
     holdContext();
     setVisibility('hidden');
     input('Nome da criança').then(elements=>{expect(elements[0]).to.eq(node);});
@@ -44,7 +44,7 @@ describe('Web — revalidação de acesso ao retornar à mesma aba', () => {
     });
     cy.contains('Carregando…').should('not.exist');
     cy.wait('@foregroundContext').its('response.statusCode').should('eq',200);
-    input('Nome da criança').should('have.value',draft);
+    input('Nome da criança').should('have.value',draft).should('be.focused');
 
     setVisibility('hidden');
     // Age of the last server authorization exceeds the existing five-second freshness budget.
@@ -222,6 +222,81 @@ describe('Web — revalidação de acesso ao retornar à mesma aba', () => {
     cy.then(()=>{captureRevoked=false;revokedResponses.forEach(release=>release());});
     cy.contains('O acesso deste aparelho terminou',{timeout:20000}).should('be.visible');
     cy.contains('Olá, Criança visibilidade!').should('not.exist');
+    cy.location('pathname').should('eq','/parear');
+  });
+
+  for(const initialSlow of [false,true]) it(
+    'autorização '+(initialSlow?'inicial sem cache':'iniciada após retornar')+' entregue após cinco segundos não revela dados',
+    {defaultCommandTimeout:20000},()=>{
+    let email;
+    prepare(initialSlow?'slow-initial':'slow-foreground').then(value=>{
+      email=value;
+      fixture(email,'issue',{password,childName:'Criança visibilidade'}).then(result=>{
+        cy.visit('/parear');
+        input('Código de acesso').type(result.code,{log:false});
+        button('Entrar no meu perfil').click();
+      });
+    });
+    cy.location('pathname',{timeout:20000}).should('eq','/crianca');
+    cy.contains('Olá, Criança visibilidade!',{timeout:20000}).should('be.visible');
+    let captureSlow=false, captureRevoked=false, serial=0;
+    const slowResponses=[], revokedResponses=[];
+    cy.intercept('POST',contextRpc,req=>{
+      const slow=captureSlow, alias=slow?'slowAuthorization'+(++serial):null;
+      if(alias)req.alias=alias;
+      req.continue(res=>{
+        const kind=res.body?.data?.kind;
+        if(slow&&kind==='child'){
+          expect(res.statusCode).to.eq(200);
+          return new Cypress.Promise(resolve=>slowResponses.push({alias,release:resolve}));
+        }
+        if(captureRevoked&&kind==='revoked'){
+          return new Cypress.Promise(resolve=>revokedResponses.push(resolve));
+        }
+      });
+    });
+    cy.window().then(win=>{cy.clock(win.Date.now(),['Date']);});
+    if(initialSlow){
+      // Fresh document, restored session, no cached authorization.
+      cy.visit('/crianca',{onBeforeLoad:()=>{captureSlow=true;}});
+    }else{
+      setVisibility('hidden');cy.tick(5300);
+      cy.then(()=>{captureSlow=true;});
+      setVisibility('visible');
+    }
+    // The server has already evaluated this child authorization successfully.
+    // For the foreground case it was initiated AFTER returning to the tab.
+    cy.wrap(null,{timeout:10000}).should(()=>expect(slowResponses.length).to.be.greaterThan(0));
+    const assertPrivateHidden = win=>{
+      const exact=value=>Array.from(win.document.querySelectorAll('main *')).filter(el=>el.textContent.trim()===value);
+      for(const value of ['Olá, Criança visibilidade!','Meu dia']){
+        expect(exact(value).some(el=>el.getClientRects().length>0&&win.getComputedStyle(el).visibility!=='hidden'),'private '+value).to.eq(false);
+      }
+    };
+    cy.window().then(assertPrivateHidden);
+    cy.then(()=>{captureSlow=false;captureRevoked=true;});
+    cy.then(()=>fixture(email,'revoke',{password,childName:'Criança visibilidade',deviceLabel:'Navegador'}));
+    // Deliver the previously authorized response after its own freshness
+    // budget expired, while network timers remain real.
+    cy.tick(5300);
+    cy.then(()=>{
+      const latest=slowResponses[slowResponses.length-1];
+      slowResponses.forEach(response=>response.release());
+      cy.wait('@'+latest.alias).its('response.body.data.kind').should('eq','child');
+    });
+    cy.window().then(win=>new Cypress.Promise(resolve=>win.requestAnimationFrame(()=>win.requestAnimationFrame(resolve))));
+    cy.window().then(assertPrivateHidden);
+    cy.contains('Não foi possível verificar o acesso com segurança.',{timeout:4000}).should('be.visible');
+    if(initialSlow)cy.contains('Olá, Criança visibilidade!').should('not.exist');
+    // A user can explicitly request a new verification. Keep the real revoked
+    // response pending until the hidden/private invariant has been checked.
+    button('Tentar novamente').click();
+    cy.wrap(null,{timeout:10000}).should(()=>expect(revokedResponses.length).to.be.greaterThan(0));
+    cy.window().then(assertPrivateHidden);
+    cy.then(()=>{captureRevoked=false;revokedResponses.forEach(release=>release());});
+    cy.contains('O acesso deste aparelho terminou',{timeout:20000}).should('be.visible');
+    cy.contains('Olá, Criança visibilidade!').should('not.exist');
+    cy.contains('Meu dia').should('not.exist');
     cy.location('pathname').should('eq','/parear');
   });
 });

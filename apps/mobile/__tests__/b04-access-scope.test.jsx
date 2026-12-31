@@ -2,7 +2,7 @@ import React from 'react';
 import { Text } from 'react-native';
 import { render, screen, waitFor, act } from '@testing-library/react-native';
 import { UIProvider } from '@hackathon/ui';
-import { FamilyAccessProvider, AccessRouteBoundary, GuardianEntryScreen, accessDestination, NavigationProvider, useFamilyAccess } from '@hackathon/presentation';
+import { FamilyAccessProvider, AccessRouteBoundary, GuardianEntryScreen, accessDestination, NavigationProvider, useFamilyAccess, isFreshAuthorization } from '@hackathon/presentation';
 const guardian = {kind:'guardian',profile:{id:'fixture-guardian',displayName:'Responsável exemplo'},families:[]};
 const child = {kind:'child',profile:{id:'fixture-child',displayName:'Criança exemplo',avatarKey:null},family:{id:'fixture-family',name:'Exemplo'}};
 test('matriz de proteção: sessão infantil não entra em nenhuma rota administrativa, e bootstrap é estrito', () => {
@@ -161,4 +161,46 @@ test('revalidação de retorno cancela contexto inicial sem cache e exige tentat
   await act(async()=>{pending[2]({ok:true,data:{kind:'revoked'}});});
   expect(await screen.findByText('revoked')).toBeTruthy();
   expect(scope.verifiedAttempt).toBeGreaterThan(secondFence);
+});
+
+test('freshness considera trânsito, render e relógio retrocedido',()=>{
+  const start=1800000000000;
+  expect(isFreshAuthorization(start,start,start)).toBe(true);
+  expect(isFreshAuthorization(start,start+4999,start+4999)).toBe(true);
+  expect(isFreshAuthorization(start,start+5000,start+5000)).toBe(false);
+  expect(isFreshAuthorization(start,start+10,start+5000)).toBe(false);
+  expect(isFreshAuthorization(start,start-1,start+1)).toBe(false);
+  expect(isFreshAuthorization(start,start+10,start+9)).toBe(false);
+});
+test('Web não estabelece contexto privado inicial vencido nem substitui identidade mantida por resposta vencida',async()=>{
+  let currentTime=1800000000000,scope;
+  const responses=[];
+  const time=jest.spyOn(Date,'now').mockImplementation(()=>currentTime);
+  const port={subscribeIdentityChange:()=>()=>{},getContext:jest.fn(()=>new Promise(resolve=>responses.push(resolve)))};
+  function Probe(){scope=useFamilyAccess();return <Text>{scope.state.status==='ready'?scope.state.context.kind:scope.state.status}</Text>;}
+  try{
+    await render(<UIProvider><FamilyAccessProvider port={port} deviceLabel="Fixture" enforceAuthorizationFreshness><Probe/></FamilyAccessProvider></UIProvider>);
+    await waitFor(()=>expect(responses).toHaveLength(1));
+    currentTime+=5300;
+    await act(async()=>{responses[0]({ok:true,data:child});});
+    expect(await screen.findByText('error')).toBeTruthy();
+    expect(screen.queryByText('child')).toBeNull();
+    expect(scope.verifiedReceivedAt-scope.verifiedAt).toBe(5300);
+    await act(async()=>{void scope.refreshForeground();});
+    await waitFor(()=>expect(responses).toHaveLength(2));
+    currentTime+=100;
+    await act(async()=>{responses[1]({ok:true,data:child});});
+    expect(await screen.findByText('child')).toBeTruthy();
+    const accepted=scope.verifiedAttempt;
+    await act(async()=>{void scope.refreshForeground();});
+    await waitFor(()=>expect(responses).toHaveLength(3));
+    currentTime+=5300;
+    await act(async()=>{responses[2]({ok:true,data:guardian});});
+    await waitFor(()=>expect(scope.verifiedAttempt).toBeGreaterThan(accepted));
+    // Prior same-epoch context is kept solely so the Web guard can hide its
+    // existing draft. The expired response's new authority is never published.
+    expect(scope.state.context).toEqual(child);
+    expect(screen.queryByText('guardian')).toBeNull();
+    expect(isFreshAuthorization(scope.verifiedAt,scope.verifiedReceivedAt,currentTime)).toBe(false);
+  }finally{time.mockRestore();}
 });

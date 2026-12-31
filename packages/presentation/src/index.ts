@@ -7,7 +7,7 @@ export { GuardianAccessView, GuardianConfirmationView, FamilyCreationView, Famil
 
 export { useGuardianAccessForm, useFamilyCreationForm, useChildCreationForm, useChildPairingForm, suggestedFamilyTimezone } from './family-access-forms';
 
-export { FamilyAccessProvider, AccessRouteBoundary, useFamilyAccess, accessDestination, type AccessRouteKind, type AccessScopeState } from './family-access-provider';
+export { FamilyAccessProvider, AccessRouteBoundary, useFamilyAccess, accessDestination, authorizationFreshnessMs, isFreshAuthorization, type AccessRouteKind, type AccessScopeState } from './family-access-provider';
 export { GuardianEntryScreen, FamilyAccessScreen, PairingAuthorizationScreen, ChildPairingScreen } from './family-access-screens';
 
 export { GuardianCoordinationScreen, GuardianInviteAcceptanceScreen } from './guardian-invite-screens';
