@@ -80,7 +80,9 @@ describe('Web — revalidação de acesso ao retornar à mesma aba', () => {
     cy.contains('Perfis das crianças').should('not.exist');
   });
 
-  it('sessão infantil revogada remotamente em aba oculta falha fechada, mesmo com resposta anterior atrasada', () => {
+  // This test deliberately holds a real response across the local revocation RPC.
+  // Cypress applies defaultCommandTimeout to the interceptor's returned promise too.
+  it('sessão infantil revogada remotamente em aba oculta falha fechada, mesmo com resposta anterior atrasada', { defaultCommandTimeout: 20000 }, () => {
     let email;
     prepare('revoked').then(value=>{
       email=value;
@@ -94,7 +96,13 @@ describe('Web — revalidação de acesso ao retornar à mesma aba', () => {
     cy.contains('Olá, Criança visibilidade!',{timeout:20000}).should('be.visible');
     let holdOld=false, releaseOld;
     cy.intercept('POST',contextRpc,req=>req.continue(res=>{
-      if(holdOld){holdOld=false;return new Cypress.Promise(resolve=>{releaseOld=resolve;});}
+      if(holdOld){
+        holdOld=false;
+        expect(res.statusCode).to.eq(200);
+        expect(res.body?.ok).to.eq(true);
+        expect(res.body?.data?.kind).to.eq('child');
+        return new Cypress.Promise(resolve=>{releaseOld=resolve;});
+      }
       res.setDelay(1600);
     })).as('childContext');
     cy.then(()=>{holdOld=true;});
@@ -108,8 +116,8 @@ describe('Web — revalidação de acesso ao retornar à mesma aba', () => {
     cy.tick(5300);
     cy.then(()=>fixture(email,'revoke',{password,childName:'Criança visibilidade',deviceLabel:'Navegador'}));
     setVisibility('visible');
-    cy.contains('Verificando acesso…').should('be.visible');
-    cy.contains('Olá, Criança visibilidade!').should('not.be.visible');
+    cy.contains('Verificando acesso…',{timeout:4000}).should('be.visible');
+    cy.contains('Olá, Criança visibilidade!',{timeout:4000}).should('not.be.visible');
     cy.then(()=>{releaseOld();});
     cy.contains('O acesso deste aparelho terminou',{timeout:20000}).should('be.visible');
     cy.contains('Olá, Criança visibilidade!').should('not.exist');

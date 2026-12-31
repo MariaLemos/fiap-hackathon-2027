@@ -53,7 +53,11 @@ describe('B05 — convite real local e responsáveis equivalentes',()=>{
     cy.contains('Responsável convidado').should('be.visible');button('Acesso de Criança B05').should('be.visible');
     button('Adicionar criança').click();input('Nome da criança').type('Irmão B05');button('Cadastrar criança').click();button('Acesso de Irmão B05').should('be.visible');
     cy.get('[data-testid="family-settings"]').click();cy.get('a[aria-label="Gerenciar responsáveis"]').click();
-    cy.contains('Responsável principal').should('be.visible');cy.contains('Responsável convidado (você)').should('be.visible');
+    // Compact coordination content can extend beyond its scroll viewport.
+    cy.contains('Responsável principal').scrollIntoView();
+    cy.contains('Responsável principal').should('be.visible');
+    cy.contains('Responsável convidado (você)').scrollIntoView();
+    cy.contains('Responsável convidado (você)').should('be.visible');
     cy.get('main').should('be.visible');cy.injectAxe();cy.checkA11y('main');
   });
 });
