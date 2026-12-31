@@ -22,7 +22,10 @@ describe('B08 componentes de execução com fixture explícita',()=>{
   // Assert real geometry in both widths, including the multiline instruction; a
   // centered row aligns to the wrong point when this instruction wraps.
   for(const width of [320,1280]){
-   cy.viewport(width,900);cy.document().then(doc=>doc.fonts.ready);cy.get('[data-testid="guided-step-list"]').should(list=>{
+   cy.viewport(width,900);cy.document().then(doc=>doc.fonts.ready);
+   cy.get('[data-testid="guided-main-title"]').should('have.attr','role','heading').and('have.attr','aria-level','1');
+   cy.get('[data-testid="guided-step-list-heading"]').should('have.attr','role','heading').and('have.attr','aria-level','2');
+   cy.get('[data-testid="guided-step-list"]').should(list=>{
     const rect=(id:string)=>{const node=list[0].querySelector('[data-testid="'+id+'"]');if(!node)throw Error('Missing '+id);return node.getBoundingClientRect();};
     const card=list[0].getBoundingClientRect(),heading=rect('guided-step-list-heading');
     if(width===320)expect(card.width,'compact card').to.be.at.most(320);else expect(card.width,'desktop card').to.be.greaterThan(320);

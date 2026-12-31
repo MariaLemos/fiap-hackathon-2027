@@ -48,7 +48,7 @@ export function GuidedTaskView({task,logo,focused,busy,error,clock,onStart,onSte
  const stepAction=current&&canExecute?<RoutineAction kind="primary" label="Marcar etapa como feita" testID="guided-step-done" disabled={busy} onPress={()=>onStep(current.id)}/>:null;
  return <RoutineFrame quiet={inFocus} logo={inFocus?<RoutineText heading size={20} bold>Modo foco</RoutineText>:logo} action={action}>
   <GuidedTaskHeading wide={wide} icon={<RoutineIconTile testID="guided-main-icon" name={task.iconKey} fill={brand.honey} size={48}/>}>
-   <RoutineText size={wide?28:22} bold heading testID="guided-main-title">{task.title}</RoutineText><RoutineStatus label={statusLabels[task.status]} kind={task.status}/>
+   <RoutineText size={wide?28:22} bold heading level={1} testID="guided-main-title">{task.title}</RoutineText><RoutineStatus label={statusLabels[task.status]} kind={task.status}/>
   </GuidedTaskHeading>
   {!inFocus&&task.description&&<RoutineText color={brand.muted}>{task.description}</RoutineText>}
   {error&&<AccessNotice kind="error">{accessErrorMessage(error)}</AccessNotice>}
@@ -104,7 +104,7 @@ function GuidedTaskRoute({occurrenceId,profileId,familyId}:{occurrenceId:string;
  }
  const back=()=>nav.replace(routes.child);
  if(!task)return <RoutineFrame logo={nav.compactLogo??nav.logo} action={<RoutineAction kind="soft" label="Voltar para Meu dia" display="Meu dia" icon="left" onPress={back}/>}>
-  <RoutineText heading size={24} bold>Detalhes da atividade</RoutineText>
+  <RoutineText heading level={1} size={24} bold>Detalhes da atividade</RoutineText>
   <Feedback state={query.isError?'error':'loading'} retry={()=>{void query.refetch();}}/>
  </RoutineFrame>;
  const clockScope={profileId,familyId,occurrenceId,stepId:current?.id??null};
@@ -115,6 +115,6 @@ export function GuidedTaskScreen({id}:{id:unknown}){
  const {state,epoch}=useFamilyAccess(),nav=useAppNavigation();
  if(state.status!=='ready'||state.context.kind!=='child')return null;
  const occurrenceId=canonicalOccurrenceId(id);
- if(!occurrenceId)return <RoutineFrame logo={nav.compactLogo??nav.logo}><RoutineText heading size={24} bold>Detalhes da atividade</RoutineText><RoutineText>Identificador inválido.</RoutineText><Feedback state="error"/><RoutineAction kind="soft" label="Voltar para Meu dia" onPress={()=>nav.replace(routes.child)}/></RoutineFrame>;
+ if(!occurrenceId)return <RoutineFrame logo={nav.compactLogo??nav.logo}><RoutineText heading level={1} size={24} bold>Detalhes da atividade</RoutineText><RoutineText>Identificador inválido.</RoutineText><Feedback state="error"/><RoutineAction kind="soft" label="Voltar para Meu dia" onPress={()=>nav.replace(routes.child)}/></RoutineFrame>;
  return <GuidedTaskRoute key={epoch+':'+state.context.profile.id+':'+state.context.family.id+':'+occurrenceId} occurrenceId={occurrenceId} profileId={state.context.profile.id} familyId={state.context.family.id}/>;
 }

@@ -73,7 +73,7 @@ function TextField({control,name,label,pending,hint}:{control:Control<FormValues
  return <AccessField label={label} testID={'task-'+name.replaceAll('.','-')} kind={numeric?'numeric':'text'} required={required} hint={hint} disabled={pending} field={{value:String(field.value??''),onChange:field.onChange,onBlur:field.onBlur,inputRef:field.ref,error:fieldState.error?.message}}/>;
 }
 function Choice<T extends string>({label,values,selected,onChange,pending,labels,compact=false}:{label:string;values:readonly T[];selected:T;onChange:(v:T)=>void;pending:boolean;labels:Record<T,string>;compact?:boolean}) {
- return <Surface><BrandText title size={18}>{label}</BrandText><AccessChoiceGrid label={label} compact={compact}>{values.map(value=><AccessAction key={value} selected={value===selected} secondary={value!==selected}
+ return <Surface><BrandText title level={2} size={18}>{label}</BrandText><AccessChoiceGrid label={label} compact={compact}>{values.map(value=><AccessAction key={value} selected={value===selected} secondary={value!==selected}
  disabled={pending} onPress={()=>onChange(value)}>{value===selected?'Selecionado: ':''}{labels[value]}</AccessAction>)}</AccessChoiceGrid></Surface>;
 }
 function TaskEditor({family,task,memory,onSaved,onCancel}:{family:FamilySummary;task?:TaskDefinition;memory:TaskEditorMemory;onSaved:()=>void;onCancel:()=>void}) {
@@ -113,7 +113,7 @@ function TaskEditor({family,task,memory,onSaved,onCancel}:{family:FamilySummary;
  <BrandText>Os pontos só são concedidos quando a conclusão é confirmada.</BrandText></Surface>
  <Choice compact label="Categoria" values={taskCategories} selected={v.category} labels={categoryLabels} pending={pending} onChange={x=>form.setValue('category',x)}/>
  <Choice compact label="Ícone" values={taskIcons} selected={v.iconKey} labels={iconLabels} pending={pending} onChange={x=>form.setValue('iconKey',x)}/>
- <Surface tone="support"><BrandText title size={20}>Crianças atribuídas</BrandText>
+ <Surface tone="support"><BrandText title level={2} size={20}>Crianças atribuídas</BrandText>
  <AccessChoiceGrid label="Crianças atribuídas" error={form.formState.errors.childIds?.message} compact={false}>{family.children.map((c,i)=><AccessAction key={c.id} focusRef={i===0?rememberFocus(firstChild):undefined} selected={v.childIds.includes(c.id)} secondary={!v.childIds.includes(c.id)} disabled={pending} onPress={()=>form.setValue('childIds',v.childIds.includes(c.id)?v.childIds.filter(id=>id!==c.id):[...v.childIds,c.id],{shouldValidate:true})}>{v.childIds.includes(c.id)?'Selecionado: ':''}{c.displayName}</AccessAction>)}</AccessChoiceGrid>
  </Surface>
  <Choice label="Recorrência" values={taskRecurrences} selected={v.recurrence} labels={recurrenceLabels} pending={pending} onChange={x=>form.setValue('recurrence',x)}/>
@@ -124,7 +124,7 @@ function TaskEditor({family,task,memory,onSaved,onCancel}:{family:FamilySummary;
  <Choice label="Programação" values={['period','time'] as const} selected={v.schedule} labels={{period:'Período do dia',time:'Horário específico'}} pending={pending} onChange={x=>form.setValue('schedule',x)}/>
  {v.schedule==='period'?<Choice label="Período" values={taskPeriods} selected={v.dayPeriod} labels={periodLabels} pending={pending} onChange={x=>form.setValue('dayPeriod',x)}/>:<Surface>{field('scheduledTime','Horário local','HH:MM')}</Surface>}
  <Choice label="Confirmação" values={taskConfirmations} selected={v.confirmationMode} labels={confirmationLabels} pending={pending} onChange={x=>form.setValue('confirmationMode',x)}/>
- <Surface><BrandText title size={20}>Etapas opcionais</BrandText>{steps.fields.map((s,i)=><Surface key={s.id}>
+ <Surface><BrandText title level={2} size={20}>Etapas opcionais</BrandText>{steps.fields.map((s,i)=><Surface key={s.id}>
  <BrandText>Etapa {i+1}</BrandText>{field(`steps.${i}.instruction`,`Instrução da etapa ${i+1}`)}{field(`steps.${i}.durationMinutes`,`Minutos da etapa ${i+1} (opcional)`)}
  <AccessAction secondary disabled={pending} onPress={()=>steps.remove(i)}>Remover etapa {i+1}</AccessAction></Surface>)}
  <AccessAction secondary disabled={pending||steps.fields.length>=50} onPress={()=>steps.append({instruction:'',durationMinutes:''})}>Adicionar etapa</AccessAction></Surface>
@@ -160,16 +160,16 @@ function FamilyTaskList({family,profileId}:{family:FamilySummary;profileId:strin
  const busy=archiveMutation.isPending||refreshMutation.isPending;
  return <ScreenFrame logo={navigation.logo}><AccessPanel wide>
  <BrandText title>Tarefas de {family.name}</BrandText>
- <Surface><BrandText title size={18}>Filtrar por criança</BrandText><AccessChoiceGrid label="Filtrar por criança"><AccessAction selected={childId===undefined} secondary={childId!==undefined} onPress={()=>setChildId(undefined)}>Todas as crianças</AccessAction>
+ <Surface><BrandText title level={2} size={18}>Filtrar por criança</BrandText><AccessChoiceGrid label="Filtrar por criança"><AccessAction selected={childId===undefined} secondary={childId!==undefined} onPress={()=>setChildId(undefined)}>Todas as crianças</AccessAction>
  {family.children.map(c=><AccessAction key={c.id} selected={childId===c.id} secondary={childId!==c.id} onPress={()=>setChildId(c.id)}>{childId===c.id?'Selecionado: ':''}{c.displayName}</AccessAction>)}</AccessChoiceGrid></Surface>
  <AccessAction disabled={busy||!family.children.length} onPress={()=>openEditor()}>Nova tarefa</AccessAction>
  {!family.children.length&&<AccessNotice kind="info">Cadastre uma criança antes de criar tarefas.</AccessNotice>}
  {query.isPending?<Feedback state="loading"/>:query.isError?<Feedback state="error" retry={()=>{void query.refetch();}}/>:query.data?.length===0?<Feedback state="empty"/>:query.data?.map(task=><Surface key={task.id} tone="support">
- <BrandText title size={20}>{iconLabels[task.iconKey]} {task.title}</BrandText><BrandText>{categoryLabels[task.category]} · {recurrenceLabels[task.recurrence]} · {task.points} pontos</BrandText>
+ <BrandText title level={2} size={20}>{iconLabels[task.iconKey]} {task.title}</BrandText><BrandText>{categoryLabels[task.category]} · {recurrenceLabels[task.recurrence]} · {task.points} pontos</BrandText>
  <BrandText>{task.childIds.map(id=>family.children.find(c=>c.id===id)?.displayName??'Perfil indisponível').join(', ')}</BrandText>
  <AccessChoiceGrid label="Ações da tarefa"><AccessAction secondary disabled={busy} onPress={()=>openEditor(task)}>Editar {task.title}</AccessAction>
  <AccessAction secondary disabled={busy} onPress={()=>setArchive(task)}>Arquivar {task.title}</AccessAction></AccessChoiceGrid></Surface>)}
- {archive&&<Surface tone="attention"><BrandText title size={20}>Arquivar {archive.title}?</BrandText><BrandText>As oportunidades futuras ainda não iniciadas serão canceladas. O histórico será preservado.</BrandText>
+ {archive&&<Surface tone="attention"><BrandText title level={2} size={20}>Arquivar {archive.title}?</BrandText><BrandText>As oportunidades futuras ainda não iniciadas serão canceladas. O histórico será preservado.</BrandText>
  <AccessAction disabled={busy} onPress={async()=>{setError(undefined);try{const result=await archiveMutation.mutateAsync(archive.id);if(result.ok){setArchive(undefined);invalidate();}else setError(result.error);}catch{setError('unavailable');}}}>Confirmar arquivamento</AccessAction><AccessAction secondary disabled={busy} onPress={()=>setArchive(undefined)}>Manter tarefa</AccessAction></Surface>}
  <AccessAction secondary disabled={busy} onPress={async()=>{setRefreshed(false);setError(undefined);try{const result=await refreshMutation.mutateAsync();if(result.ok){setRefreshed(true);invalidate();}else setError(result.error);}catch{setError('unavailable');}}}>Atualizar programação</AccessAction>
  {refreshed&&<AccessNotice kind="success">Programação atualizada pelo servidor.</AccessNotice>}
