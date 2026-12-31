@@ -1,7 +1,7 @@
 -- Local transaction only: hook admission and immutable anonymous origin.
 begin;
 set local search_path=public,extensions;
-select plan(21);
+select plan(29);
 select ok(has_function_privilege('supabase_auth_admin','private.demo_before_user_created(jsonb)','EXECUTE')
  and not has_function_privilege('anon','private.demo_before_user_created(jsonb)','EXECUTE')
  and not has_function_privilege('authenticated','private.demo_before_user_created(jsonb)','EXECUTE'),'hook executes only through Auth service');
@@ -51,12 +51,33 @@ select is(private.demo_before_user_created('{"user":{"id":"29000000-0000-4000-80
 -- the origin. This is a DB authorization test, not a provider mutation.
 insert into auth.users(id,email,email_confirmed_at,is_anonymous,aud,role,created_at,updated_at)
  values('29000000-0000-4000-8000-000000000010',null,null,true,'authenticated','authenticated',now(),now()),
- ('29000000-0000-4000-8000-000000000020','unknown-guardian@example.com',now(),false,'authenticated','authenticated',now(),now());
+ ('29000000-0000-4000-8000-000000000020','unknown-guardian@example.com',now(),false,'authenticated','authenticated',now(),now()),
+ ('29000000-0000-4000-8000-000000000011',null,null,true,'authenticated','authenticated',now(),now());
+insert into private.profile_access(auth_user_id,profile_id,access_kind)
+ values('29000000-0000-4000-8000-000000000011',current_setting('demo.child')::uuid,'child_device');
+set local role authenticated;
+select set_config('request.jwt.claim.sub','29000000-0000-4000-8000-000000000011',true);
+select is(public.access_context()->'data'->>'kind','child','paired anonymous identity before conversion');
+select is((select count(*)::int from public.profiles),1,'paired anonymous sees own profile before conversion');
+reset role;
 update auth.users set is_anonymous=false,email='converted-guest@example.com',email_confirmed_at=now()
  where id='29000000-0000-4000-8000-000000000010';
 set local role authenticated;
 select set_config('request.jwt.claim.sub','29000000-0000-4000-8000-000000000010',true);
 select is(public.create_family('Unauthorized','Converted guest','UTC')->>'error','unauthorized','converted anonymous origin never promotes to guardian');
+select is(public.access_context()->'data'->>'kind','unpaired-child','converted unbound origin stays child without profile');
+select is((select count(*)::int from public.profiles),0,'converted unbound child sees no profile');
+reset role;
+update auth.users set is_anonymous=false,email='converted-paired@example.com',email_confirmed_at=now() where id='29000000-0000-4000-8000-000000000011';
+set local role authenticated;
+select set_config('request.jwt.claim.sub','29000000-0000-4000-8000-000000000011',true);
+select is(public.access_context()->'data'->>'kind','child','paired origin preserves child kind after conversion');
+select is((select id from public.profiles),current_setting('demo.child')::uuid,'converted paired child retains only own profile');
+select is(public.create_family('Unauthorized','Converted paired','UTC')->>'error','unauthorized','converted paired child never becomes guardian');
+reset role;
+update private.profile_access set revoked_at=now() where auth_user_id='29000000-0000-4000-8000-000000000011';
+set local role authenticated;
+select is(public.access_context()->'data','{"kind":"revoked"}'::jsonb,'converted child loses access immediately after revocation');
 select set_config('request.jwt.claim.sub','29000000-0000-4000-8000-000000000020',true);
 select is(public.create_family('Unauthorized','Unknown adult','UTC')->>'error','unauthorized','unapproved adult remains denied even if Auth hook absent');
 select set_config('request.jwt.claim.sub','29000000-0000-4000-8000-000000000001',true);

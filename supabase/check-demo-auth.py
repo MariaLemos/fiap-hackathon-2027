@@ -1,6 +1,8 @@
 #!/usr/bin/env python3
 """Disposable local Auth hook integration. Never log auth IDs, codes or secrets."""
 import base64
+from concurrent.futures import ThreadPoolExecutor
+from threading import Barrier
 import importlib.util
 import json
 import os
@@ -43,6 +45,7 @@ def main():
     code,body=f.request(f.API+"/auth/v1/token?grant_type=password",{"email":email,"password":password})
     f.require(code==200 and isinstance(body,dict) and body.get("access_token"),"Local guardian confirmed login")
     adult=body["access_token"]; family,_=f.create_family(adult,"Demo-Hook");child=f.create_child(adult,family,"Demo-Hook")
+    f.create_child(adult,family,"Demo-Hook-Sibling")
     f.require(sql("select origin from private.demo_auth_origins where auth_user_id='"+uid(adult)+"'::uuid;")=="guardian","Real Auth hook origin missing")
     # Earlier integration cases must have consumed/revoked their pairing codes.
     f.require(sql("select not exists(select 1 from private.child_pairing_codes where consumed_at is null and revoked_at is null and expires_at>clock_timestamp());")=="t","Unexpected live fixture code")
@@ -71,7 +74,25 @@ def main():
         signup_denied({"email":"demo-denied-"+secrets.token_hex(8)+"@example.com","password":secrets.token_urlsafe(24)+"aA1!","data":{"is_anonymous":True}},403,"Registration restricted")
         signup_denied({"data":{}},403,"Registration restricted")
         live=f.ok(adult,"generate_pairing_code",{"p_child_id":child})
-        first,second=f.anonymous(),f.anonymous()
+        first=f.anonymous()
+        # Two actual GoTrue requests contend for the last global admission.
+        # Barrier synchronizes clients; exact marker delta checks serialization.
+        marker_count=lambda: int(sql("select count(*) from private.demo_auth_origins where origin='anonymous';"))
+        before=marker_count()
+        barrier=Barrier(2)
+        def contender():
+            barrier.wait(timeout=10)
+            return f.request(f.API+"/auth/v1/signup",{"data":{}})
+        with ThreadPoolExecutor(max_workers=2) as executor:
+            outcomes=list(executor.map(lambda _: contender(),range(2)))
+        f.require(sorted(result[0] for result in outcomes)==[200,429],"Last admission must have exactly one winner")
+        allowed=next(body for status,body in outcomes if status==200)
+        denied=next(body for status,body in outcomes if status==429)
+        f.require(isinstance(allowed,dict) and allowed.get("access_token") and allowed.get("user",{}).get("is_anonymous")
+            and isinstance(denied,dict) and "Registration temporarily limited" in json.dumps(denied)
+            and marker_count()==before+1,"Concurrent admission marker or hook limit mismatch")
+        second=allowed["access_token"]
+        print("Real concurrent GoTrue last-slot admission: exactly one success, one hook 429 and one origin marker PASS")
         f.require(sql("select origin from private.demo_auth_origins where auth_user_id='"+uid(first)+"'::uuid;")=="anonymous","Real anonymous origin missing")
         f.require(f.ok(first,"access_context")=={"kind":"unpaired-child"} and f.read(first,"profiles")==[],"Before pairing data leak")
         code,user=f.request(f.API+"/auth/v1/user",token=first)
@@ -81,6 +102,22 @@ def main():
         f.require(f.ok(first,"pair_child_device",{"p_code":live["code"]})["profile"]["id"]==child,"Real authorized pairing fails")
         f.expect_error(second,"pair_child_device",{"p_code":live["code"]},"invalid_code")
         f.require(f.read(second,"profiles")==[],"Reused code bound another device")
+        f.require(f.read(first,"profiles")==[{"id":child}],"Paired anonymous RLS before conversion")
+        # Simulate GoTrue's supported conversion state in the disposable DB,
+        # preserving UID. Exercise the actual Data API and existing JWT
+        # before/after, proving authorization uses live origin and link.
+        for token in (first,second):
+            identity=uid(token)
+            sql("update auth.users set is_anonymous=false,email='converted-"+identity+"@example.com',email_confirmed_at=now() where id='"+identity+"'::uuid;")
+            f.expect_error(token,"create_family",{"p_name":"Unauthorized","p_guardian_name":"Unauthorized","p_timezone":"UTC"},"unauthorized")
+        f.require(f.ok(first,"access_context")["profile"]["id"]==child and f.read(first,"profiles")==[{"id":child}],"Converted paired identity lost own RLS")
+        f.require(f.ok(second,"access_context")=={"kind":"unpaired-child"} and f.read(second,"profiles")==[] and f.read(second,"families")==[],"Converted unpaired identity acquired data")
+        devices=f.ok(adult,"list_child_devices",{"p_child_id":child})
+        f.require(len(devices)==1,"Unexpected converted device count")
+        f.ok(adult,"revoke_profile_access",{"p_access_id":devices[0]["id"]})
+        f.require(f.ok(first,"access_context")=={"kind":"revoked"} and f.read(first,"profiles")==[] and f.read(first,"families")==[],"Converted device retained data after revocation")
+        f.expect_error(first,"pair_child_device",{"p_code":live["code"]},"invalid_state")
+        print("Converted-origin child: actual HTTP/RLS own profile preserved, unpaired/revoked isolated, guardian denied PASS")
         expired=f.ok(adult,"generate_pairing_code",{"p_child_id":child})
         safe_id=str(uuid.UUID(expired["id"]))
         sql("update private.child_pairing_codes set created_at=clock_timestamp()-interval '20 minutes',expires_at=clock_timestamp()-interval '1 minute' where id='"+safe_id+"'::uuid;")

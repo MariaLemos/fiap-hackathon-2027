@@ -14,14 +14,19 @@ create table private.demo_auth_origins (
  origin text not null check(origin in ('anonymous','guardian')),
  registered_at timestamptz not null default clock_timestamp()
 );
--- Existing live child identities and established, confirmed family guardians.
+-- Existing live child identities (including permanent identities with an old
+-- child-device link) and established, confirmed family guardians.
+-- Historical child-device access proves anonymous origin, even when revoked,
+-- because pairing required a child identity. It takes precedence over guardian.
 -- Any approved unbound adult must be individually enrolled by the operator
 -- (private UID, never personal email in version control) before activation.
 insert into private.demo_auth_origins(auth_user_id,origin,registered_at)
- select u.id,case when u.is_anonymous is true then 'anonymous' else 'guardian' end,
+ select u.id,case when u.is_anonymous is true or child_access.auth_user_id is not null then 'anonymous' else 'guardian' end,
  coalesce(u.created_at,clock_timestamp())
- from auth.users u where u.deleted_at is null and (
- u.is_anonymous is true or (
+ from auth.users u left join private.profile_access child_access
+  on child_access.auth_user_id=u.id and child_access.access_kind='child_device'
+ where u.deleted_at is null and (
+ u.is_anonymous is true or child_access.auth_user_id is not null or (
   u.is_anonymous is false and u.email is not null and u.email_confirmed_at is not null
   and exists(select 1 from private.profile_access a join public.profiles p on p.id=a.profile_id
    join public.family_memberships m on m.guardian_profile_id=p.id and m.revoked_at is null
@@ -94,8 +99,10 @@ grant execute on function private.demo_before_user_created(jsonb) to supabase_au
 create or replace function private.identity_kind() returns text
 language sql stable security definer set search_path='' as $$
  select case
-   when u.is_anonymous is true and
-     (not coalesce((select restricted from private.demo_auth_policy where singleton),true) or o.origin='anonymous')
+   -- Auth can convert anonymous accounts to permanent identities. Preserve
+   -- immutable child origin; active_profile still requires a live child link.
+   when o.origin='anonymous' or (u.is_anonymous is true and o.origin is null
+     and not coalesce((select restricted from private.demo_auth_policy where singleton),true))
        then 'child'
    when u.is_anonymous is false and u.email is not null and u.email_confirmed_at is not null
      and o.origin is distinct from 'anonymous'
