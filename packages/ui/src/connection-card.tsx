@@ -1,4 +1,5 @@
 import { Button, Text, YStack } from 'tamagui';
+import { BrandCanvas } from './brand-backdrop';
 
 const backendMessages = {
   idle: 'Conexão ainda não verificada.',
@@ -17,7 +18,7 @@ export interface ConnectionCardProps {
 
 export function ConnectionCard({ confirmed, onConfirm, backendStatus, onProbe }: ConnectionCardProps) {
   return (
-    <YStack testID="foundation-card" flex={1} width="100%" maxWidth={560} alignSelf="center" justifyContent="center" padding={24} gap={20} backgroundColor="background">
+    <BrandCanvas><YStack testID="foundation-card" position="relative" zIndex={1} flex={1} width="100%" maxWidth={560} alignSelf="center" justifyContent="center" padding={24} gap={20} backgroundColor="transparent">
       <Text accessibilityRole="header" fontSize={28} fontWeight="700" color="color">Hackathon 2027</Text>
       <Text fontSize={16} color="color">Componente compartilhado entre Web e Mobile.</Text>
       <Button onPress={onConfirm} accessibilityLabel="Testar interação">
@@ -32,6 +33,6 @@ export function ConnectionCard({ confirmed, onConfirm, backendStatus, onProbe }:
         </Button>
         <Text accessibilityLiveRegion="polite" color="color">{backendMessages[backendStatus]}</Text>
       </>}
-    </YStack>
+    </YStack></BrandCanvas>
   );
 }

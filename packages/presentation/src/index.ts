@@ -18,3 +18,7 @@ export { WeeklyRoutineScreen, DayContent, WeekContent } from './routine-screens'
 export { createTimerStore,type TimerStore } from './execution-timer';
 
 export { GuidedTaskView } from './guided-task-screen';
+
+export { FamilyTodayPreview } from './family-today-preview';
+
+export { ChildAvatarSelector } from './child-avatar-selector';

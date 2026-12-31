@@ -46,7 +46,7 @@ export function GuidedTaskView({task,logo,focused,busy,error,clock,onStart,onSte
   {current&&<GuidedProgress total={task.steps.length} done={task.steps.filter(s=>s.done).length} current={current.position-1}/>}
  </RoutineBox>:null;
  const stepAction=current&&canExecute?<RoutineAction kind="primary" label="Marcar etapa como feita" testID="guided-step-done" disabled={busy} onPress={()=>onStep(current.id)}/>:null;
- return <RoutineFrame logo={inFocus?<RoutineText heading size={20} bold>Modo foco</RoutineText>:logo} action={action}>
+ return <RoutineFrame quiet={inFocus} logo={inFocus?<RoutineText heading size={20} bold>Modo foco</RoutineText>:logo} action={action}>
   <GuidedTaskHeading wide={wide} icon={<RoutineIconTile testID="guided-main-icon" name={task.iconKey} fill={brand.honey} size={48}/>}>
    <RoutineText size={wide?28:22} bold heading testID="guided-main-title">{task.title}</RoutineText><RoutineStatus label={statusLabels[task.status]} kind={task.status}/>
   </GuidedTaskHeading>

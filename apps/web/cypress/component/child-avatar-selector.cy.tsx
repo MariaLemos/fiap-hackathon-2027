@@ -1,0 +1,34 @@
+/// <reference types="cypress" />
+import React from 'react';
+import { mount } from 'cypress/react';
+import 'cypress-axe';
+import { UIProvider } from '@hackathon/ui';
+import { ChildAvatarSelector } from '@hackathon/presentation';
+
+function Fixture(){
+ const [value,setValue]=React.useState<React.ComponentProps<typeof ChildAvatarSelector>['value']>('star');
+ return <UIProvider><main><ChildAvatarSelector value={value} onChange={setValue}/></main></UIProvider>;
+}
+describe('Seletor de ícone do perfil',()=>{
+ it('oito opções, uma escolha, teclado e alvos de toque em 320px',()=>{
+  cy.viewport(320,640);
+  mount(<Fixture/>);
+  cy.get('[data-testid="child-avatar-selector"] button').should('have.length',8).each(button=>{
+   const rect=button[0].getBoundingClientRect();
+   expect(rect.width).to.be.at.least(48);expect(rect.height).to.be.at.least(48);
+   expect(rect.left).to.be.at.least(0);expect(rect.right).to.be.at.most(320);
+  });
+  cy.get('[data-testid="child-avatar-selector"] [aria-pressed="true"]').should('have.length',1).should('have.attr','aria-label','Estrela');
+  cy.get('button[aria-label="Gato"]').focus().should('be.focused');
+  cy.press(Cypress.Keyboard.Keys.ENTER);
+  cy.get('[data-testid="child-avatar-selector"] [aria-pressed="true"]').should('have.length',1).should('have.attr','aria-label','Gato');
+  cy.contains('Escolhido: Gato').should('be.visible');
+  cy.get('button[aria-label="Coroa"]').focus();
+  cy.press(Cypress.Keyboard.Keys.SPACE);
+  cy.get('[data-testid="child-avatar-selector"] [aria-pressed="true"]').should('have.length',1).should('have.attr','aria-label','Coroa');
+  cy.get('button[aria-label="Borboleta"]').click();
+  cy.get('[data-testid="child-avatar-selector"] [aria-pressed="true"]').should('have.length',1).should('have.attr','aria-label','Borboleta');
+  cy.get('body').then(body=>expect(body[0].scrollWidth).to.be.at.most(320));
+  cy.injectAxe();cy.checkA11y('main');
+ });
+});

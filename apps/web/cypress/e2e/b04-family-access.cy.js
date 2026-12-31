@@ -2,7 +2,7 @@ describe('B04 — jornada real Web, Supabase local e segunda sessão autenticada
   const email = 'b04-ui-web-' + Date.now() + '@example.com';
   const password = 'FixtureOnly-2027!';
   const childA = 'Criança Web A', childB = 'Criança Web B';
-  const button = label => cy.contains('button, [role="button"]', label);
+  const button = label => label.startsWith('Acesso de ')?cy.get('button[aria-label="'+label+'"]'):cy.contains('button, [role="button"]', label);
   const input = label => cy.get('input[aria-label="' + label + '"]');
   const fixture = (action, extra = {}) => cy.task('b04Fixture', action === 'pair' ? { action, ...extra } : { action, email, ...extra }, { log: false, timeout: 60000 });
   it('cadastro confirmado, família e dois filhos, pareamento, isolamento e revogação/re-pareamento', () => {
@@ -22,12 +22,26 @@ describe('B04 — jornada real Web, Supabase local e segunda sessão autenticada
     input('Fuso horário da família').should('have.value','America/Sao_Paulo');
     button('Criar família').click();
     cy.contains('Nenhum perfil cadastrado.',{timeout:20000}).should('be.visible');
-    input('Nome da criança').type(childA); button('Cadastrar criança').click();
+    input('Nome da criança').should('not.exist');button('Adicionar criança').click();
+    input('Nome da criança').should('be.focused');
+    cy.get('button[aria-label="Gato"]').click().should('have.attr','aria-pressed','true');
+    cy.contains('Informe o nome da criança.').should('not.exist');
+    button('Cadastrar criança').click();cy.contains('Informe o nome da criança.').should('be.visible');
+    input('Nome da criança').type('Rascunho descartado');button('Cancelar').click();
+    input('Nome da criança').should('not.exist');button('Adicionar criança').click();
+    cy.get('button[aria-label="Estrela"]').should('have.attr','aria-pressed','true');
+    cy.get('button[aria-label="Coração"]').click().should('have.attr','aria-pressed','true');
+    cy.intercept('POST','**/rest/v1/rpc/create_child').as('createChildAvatar');
+    input('Nome da criança').should('have.value','').type(childA); button('Cadastrar criança').click();
+    cy.wait('@createChildAvatar').its('request.body.p_avatar_key').should('eq','heart');
     button('Acesso de '+childA).should('be.visible');
+    input('Nome da criança').should('not.exist');button('Adicionar criança').click();
     input('Nome da criança').should('have.value','').type(childB); button('Cadastrar criança').click();
-    button('Acesso de '+childB).should('be.visible');
+    button('Acesso de '+childB).should('be.visible');input('Nome da criança').should('not.exist');
     cy.injectAxe(); cy.checkA11y('main'); cy.screenshot('b04-familia-1280');
-    button('Configurações').click(); cy.location('pathname').should('eq','/adulto/configuracoes');
+    cy.viewport(320,640);cy.get('[data-testid="family-create-column"]').should(col=>{const a=col[0].getBoundingClientRect(),b=col[0].ownerDocument.querySelector('[data-testid="family-profiles-column"]').getBoundingClientRect();expect(a.top).to.be.greaterThan(b.bottom);});
+    cy.checkA11y('main');cy.screenshot('b04-familia-320');cy.viewport(1280,900);
+    cy.get('[data-testid="family-settings"]').click(); cy.location('pathname').should('eq','/adulto/configuracoes');
     cy.get('a[aria-label="Voltar à área principal"]').click();
     cy.location('pathname').should('eq','/adulto/familia');
     // A different device consumes the code while this guardian remains on the same screen.
@@ -54,11 +68,11 @@ describe('B04 — jornada real Web, Supabase local e segunda sessão autenticada
     button('Gerar código').click();
     cy.contains(/^\d{8}$/, {timeout:15000}).invoke('text').then(code => {
       expect(code).to.match(/^\d{8}$/);
-      button('Voltar para família').click(); button('Sair da conta').click();
+      button('Voltar para família').click(); cy.get('[data-testid="family-signout"]').click();
       cy.location('pathname',{timeout:20000}).should('eq','/entrar');
       button('Voltar ao início').click();
       cy.viewport(320,640);
-      cy.get('a[aria-label="Área das crianças"]').click();
+      cy.get('a[aria-label="Sou criança"]').click();
       input('Código de acesso').type('0000000'); button('Entrar no meu perfil').click();
       cy.contains('Esse código não permite entrar.',{timeout:20000}).should('be.visible');
       input('Código de acesso').clear().type(code,{log:false}); button('Entrar no meu perfil').click();

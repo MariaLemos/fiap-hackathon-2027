@@ -1,0 +1,119 @@
+describe('Web — revalidação de acesso ao retornar à mesma aba', () => {
+  const password = 'FixtureOnly-2027!';
+  const input = label => cy.get('input[aria-label="' + label + '"]');
+  const button = label => cy.contains('button, [role="button"]', label);
+  const contextRpc = '**/rest/v1/rpc/access_context';
+  const fixture = (email, action, extra = {}) => cy.task('b04Fixture',{action,email,...extra},{log:false,timeout:60000});
+  const prepare = (suffix) => {
+    const email = 'b04-ui-visibility-'+suffix+'-'+Date.now()+'@example.com';
+    return fixture(email,'prepare',{password,familyName:'Família visibilidade '+suffix,guardianName:'Responsável visibilidade',children:['Criança visibilidade']}).then(()=>email);
+  };
+  function login(email) {
+    cy.visit('/entrar');
+    input('E-mail').type(email);
+    input('Senha').type(password,{log:false});
+    button('Entrar').click();
+    cy.location('pathname',{timeout:20000}).should('eq','/adulto/familia');
+    cy.contains('Perfis das crianças',{timeout:20000}).should('be.visible');
+  }
+  // Synthetic browser event, real app provider and actual Supabase requests.
+  function visibility(win, state) {
+    Object.defineProperty(win.document,'visibilityState',{configurable:true,get:()=>state});
+    Object.defineProperty(win.document,'hidden',{configurable:true,get:()=>state==='hidden'});
+    win.document.dispatchEvent(new win.Event('visibilitychange',{bubbles:true}));
+  }
+  const setVisibility = state => cy.window().then(win=>{visibility(win,state);});
+  function holdContext(ms=1600) {
+    cy.intercept('POST',contextRpc,req=>{req.continue(res=>res.setDelay(ms));}).as('foregroundContext');
+  }
+
+  it('retorno curto mantém DOM e rascunho; retorno stale protege sem desmontar e revalida; pagehide retira acesso', () => {
+    prepare('stable').then(login);
+    const draft='Rascunho preservado';
+    let node;
+    button('Adicionar criança').click();
+    input('Nome da criança').type(draft).then(elements=>{node=elements[0];});
+    holdContext();
+    setVisibility('hidden');
+    input('Nome da criança').then(elements=>{expect(elements[0]).to.eq(node);});
+    setVisibility('visible');
+    input('Nome da criança').then(elements=>{
+      expect(elements[0]).to.eq(node);
+      expect(elements).to.be.visible;
+      expect(elements.val()).to.eq(draft);
+    });
+    cy.contains('Carregando…').should('not.exist');
+    cy.wait('@foregroundContext').its('response.statusCode').should('eq',200);
+    input('Nome da criança').should('have.value',draft);
+
+    setVisibility('hidden');
+    // Age of the last server authorization exceeds the existing five-second freshness budget.
+    cy.wait(5300);
+    setVisibility('visible');
+    cy.contains('Verificando acesso…').should('be.visible');
+    input('Nome da criança').then(elements=>{
+      expect(elements[0]).to.eq(node);
+      expect(elements).not.to.be.visible;
+      expect(elements.val()).to.eq(draft);
+    });
+    cy.wait('@foregroundContext').its('response.statusCode').should('eq',200);
+    input('Nome da criança').should('be.visible').then(elements=>{
+      expect(elements[0]).to.eq(node);expect(elements.val()).to.eq(draft);
+    });
+    cy.contains('Verificando acesso…').should('not.exist');
+    // A real document-lifecycle event (unlike ordinary tab hide) must still retire access.
+    cy.window().then(win=>win.dispatchEvent(new win.PageTransitionEvent('pagehide',{persisted:true})));
+    cy.contains('Perfis das crianças').should('not.exist');
+    input('Nome da criança').should('not.exist');
+  });
+
+  it('falha na revalidação stale não restaura conteúdo privado', () => {
+    prepare('error').then(login);
+    setVisibility('hidden');
+    cy.wait(5300);
+    cy.intercept('POST',contextRpc,{statusCode:503,body:{message:'fixture unavailable'},delay:1200}).as('foregroundError');
+    setVisibility('visible');
+    cy.contains('Verificando acesso…').should('be.visible');
+    cy.contains('Perfis das crianças').should('not.be.visible');
+    cy.wait('@foregroundError');
+    cy.contains('Não foi possível verificar o acesso com segurança.').should('be.visible');
+    cy.contains('Perfis das crianças').should('not.exist');
+  });
+
+  it('sessão infantil revogada remotamente em aba oculta falha fechada, mesmo com resposta anterior atrasada', () => {
+    let email;
+    prepare('revoked').then(value=>{
+      email=value;
+      fixture(email,'issue',{password,childName:'Criança visibilidade'}).then(result=>{
+        cy.visit('/parear');
+        input('Código de acesso').type(result.code,{log:false});
+        button('Entrar no meu perfil').click();
+      });
+    });
+    cy.location('pathname',{timeout:20000}).should('eq','/crianca');
+    cy.contains('Olá, Criança visibilidade!',{timeout:20000}).should('be.visible');
+    let holdOld=false, releaseOld;
+    cy.intercept('POST',contextRpc,req=>req.continue(res=>{
+      if(holdOld){holdOld=false;return new Cypress.Promise(resolve=>{releaseOld=resolve;});}
+      res.setDelay(1600);
+    })).as('childContext');
+    cy.then(()=>{holdOld=true;});
+    setVisibility('hidden');
+    setVisibility('visible');
+    cy.wrap(null,{timeout:5000}).should(()=>expect(releaseOld).to.be.a('function'));
+    // Advance only Date; real networking/timeouts stay live. The captured old
+    // successful response remains pending while the freshness window expires.
+    cy.clock(Date.now(),['Date']);
+    setVisibility('hidden');
+    cy.tick(5300);
+    cy.then(()=>fixture(email,'revoke',{password,childName:'Criança visibilidade',deviceLabel:'Navegador'}));
+    setVisibility('visible');
+    cy.contains('Verificando acesso…').should('be.visible');
+    cy.contains('Olá, Criança visibilidade!').should('not.be.visible');
+    cy.then(()=>{releaseOld();});
+    cy.contains('O acesso deste aparelho terminou',{timeout:20000}).should('be.visible');
+    cy.contains('Olá, Criança visibilidade!').should('not.exist');
+    cy.contains('Meu dia').should('not.exist');
+    cy.location('pathname').should('eq','/parear');
+  });
+});

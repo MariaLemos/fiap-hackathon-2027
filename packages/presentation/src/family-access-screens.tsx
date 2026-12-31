@@ -1,11 +1,12 @@
 'use client';
 import { useEffect, useRef, useState } from 'react';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
-import type { AccessContext, AccessError, ChildSummary, CreateFamilyInput, DeviceSummary, FamilySummary, PairingCode, Result } from '@hackathon/core';
+import type { AccessContext, AccessError, ChildSummary, CreateChildInput, CreateFamilyInput, DeviceSummary, FamilySummary, PairingCode, Result } from '@hackathon/core';
 import { AccessAction, BrandText, Feedback, ScreenFrame } from '@hackathon/ui';
 import { useFamilyAccess } from './family-access-provider';
 import { useAppNavigation, routes } from './navigation';
 import { GuardianAccessView, GuardianConfirmationView, FamilyCreationView, FamilyOverviewView, PairingAuthorizationView, ChildPairingView, ChildSessionBlockedView } from './family-access-views';
+import { FamilyTodayPreview } from './family-today-preview';
 import { useGuardianAccessForm, useFamilyCreationForm, useChildCreationForm, useChildPairingForm } from './family-access-forms';
 const unavailable = <T,>(): Promise<Result<T>> => Promise.resolve({ ok: false, error: 'unavailable' });
 const useContextFromScope = () => {
@@ -43,12 +44,13 @@ function FamilyForGuardian({ family, guardianName, onChooseFamily }: {
 }) {
   const { port, refresh, signOut } = useFamilyAccess();
   const navigation = useAppNavigation();
-  const mutation = useMutation({ mutationFn: (input: { displayName: string }) =>
+  const [childFormOpen,setChildFormOpen]=useState(false);
+  const mutation = useMutation({ mutationFn: (input: Pick<CreateChildInput,"displayName"|"avatarKey">) =>
     port ? port.createChild({ familyId: family.id, ...input }) : unavailable<ChildSummary>(), gcTime: 0 });
-  const form = useChildCreationForm({ execute: mutation.mutateAsync, onSuccess: () => { mutation.reset(); void refresh(); } });
-  return <FamilyOverviewView logo={navigation.logo} familyName={family.name} guardianName={guardianName} children={family.children}
-    {...form} onOpenPairing={id => navigation.push(routes.pairing(id))} onSignOut={() => { void signOut(); }}
-    onChooseFamily={onChooseFamily} onWeek={()=>navigation.push(routes.week)} onSettings={() => navigation.push(routes.settings)} />;
+  const form = useChildCreationForm({ execute: mutation.mutateAsync, onSuccess: () => { mutation.reset();setChildFormOpen(false); void refresh(); } });
+  return <FamilyOverviewView logo={navigation.compactLogo??navigation.logo} familyName={family.name} guardianName={guardianName} children={family.children}
+    {...form} childFormOpen={childFormOpen} onOpenChildForm={()=>setChildFormOpen(true)} onCancelChildForm={()=>{if(!form.pending){form.resetForm();setChildFormOpen(false);}}} onOpenPairing={id => navigation.push(routes.pairing(id))} onSignOut={() => { void signOut(); }}
+    todayPreview={<FamilyTodayPreview familyId={family.id}/>} onChooseFamily={onChooseFamily} onWeek={()=>navigation.push(routes.week)} onSettings={() => navigation.push(routes.settings)} />;
 }
 export function FamilyAccessScreen() {
   const context = useContextFromScope();

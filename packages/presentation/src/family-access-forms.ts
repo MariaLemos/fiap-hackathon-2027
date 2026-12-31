@@ -4,7 +4,7 @@ import { useEffect, useRef, useState } from 'react';
 import { useController, useForm, type Control, type FieldPath, type FieldValues } from 'react-hook-form';
 import { zodResolver } from '@hookform/resolvers/zod';
 import { z } from 'zod';
-import type { AccessError, Result, GuardianCredentials, CreateFamilyInput } from '@hackathon/core';
+import { CHILD_AVATAR_KEYS, type ChildAvatarKey, type AccessError, type Result, type GuardianCredentials, type CreateFamilyInput } from '@hackathon/core';
 import type { FieldControl } from '@hackathon/ui';
 
 // UI validation mirrors the public input guard; domain authorization remains in the use cases/server.
@@ -19,7 +19,8 @@ const familySchema = z.object({
   guardianName: nonempty('seu nome', 100),
   timezone: nonempty('o fuso horário da família', 64),
 });
-const childSchema = z.object({ displayName: nonempty('o nome da criança', 100) });
+type ChildFormInput={displayName:string;avatarKey:ChildAvatarKey};
+const childSchema = z.object({ displayName: nonempty('o nome da criança', 100), avatarKey:z.enum(CHILD_AVATAR_KEYS) });
 // The server determines code validity/rate limits: never validate a guessed format on the client.
 const pairingSchema = z.object({ code: z.string().trim().min(1, 'Informe o código de acesso.') });
 
@@ -72,7 +73,7 @@ function useSubmission<TInput, TOutput>({ execute, onSuccess }: Submission<TInpu
     if (result.ok) onSuccess(result.data);
     else setError(result.error);
   }
-  return { pending, errorCode, submit };
+  return { pending, errorCode, submit, resetError:()=>{if(!busy.current)setError(undefined);} };
 }
 
 export function useGuardianAccessForm<T>(submission: Submission<GuardianCredentials, T>) {
@@ -98,16 +99,18 @@ export function useFamilyCreationForm<T>(submission: Submission<CreateFamilyInpu
     onSubmit: () => { void form.handleSubmit(action.submit)(); } };
 }
 
-export function useChildCreationForm<T>(submission: Submission<{ displayName: string }, T>) {
-  const form = useForm<{ displayName: string }>({
-    resolver: zodResolver(childSchema), defaultValues: { displayName: '' }, mode: 'onTouched',
+export function useChildCreationForm<T>(submission: Submission<ChildFormInput, T>) {
+  const form = useForm<ChildFormInput>({
+    resolver: zodResolver(childSchema), defaultValues: { displayName: '', avatarKey:'star' }, mode: 'onSubmit', reValidateMode: 'onChange',
   });
   const childName = useField(form.control, 'displayName');
+  const {field:avatar}=useController({control:form.control,name:'avatarKey'});
   const action = useSubmission({ execute: submission.execute, onSuccess: (value: T) => {
     form.reset();
     submission.onSuccess(value);
   } });
-  return { childName, pending: action.pending, errorCode: action.errorCode,
+  return { childName, avatarKey:avatar.value, onAvatarChange:(value:ChildAvatarKey)=>{if(!action.pending)avatar.onChange(value);}, pending: action.pending, errorCode: action.errorCode,
+    resetForm:()=>{if(!action.pending){form.reset();action.resetError();}},
     onSubmit: () => { void form.handleSubmit(action.submit)(); } };
 }
 

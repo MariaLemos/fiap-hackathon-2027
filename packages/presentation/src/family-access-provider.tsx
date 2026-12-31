@@ -13,6 +13,8 @@ export type AccessScopeState =
   | { status: 'error'; error: AccessError }
   | { status: 'ready'; context: AccessContext };
 type AccessScope = {
+  /** Timestamp of the last successful authorization query; no session data. */
+  verifiedAt: number;
   state: AccessScopeState; port: FamilyAccessPort | null; guardianInvites?: GuardianInvitePort; taskDefinitions?: TaskDefinitionPort; routineRead?:RoutineReadPort; guidedTask?:GuidedTaskPort; timerStore?:TimerStore; epoch: number; deviceLabel: string; active: boolean;
   refresh: () => Promise<void>; signOut: () => Promise<void>;
   taskEditorMemory: { current: TaskEditorMemory | undefined };
@@ -133,7 +135,7 @@ function AccessScopeProvider({ children, port: rawPort, deviceLabel, active, tim
   const recover = useCallback(async () => {
     if (leavingError) await signOut(); else await refresh();
   }, [leavingError, signOut, refresh]);
-  return <ScopeContext.Provider value={{ state, port, guardianInvites, taskDefinitions, routineRead, guidedTask, timerStore, epoch, deviceLabel, active, refresh: recover, signOut, taskEditorMemory, deniedChildRoute, setDeniedChildRoute }}>
+  return <ScopeContext.Provider value={{ state, verifiedAt: query.dataUpdatedAt, port, guardianInvites, taskDefinitions, routineRead, guidedTask, timerStore, epoch, deviceLabel, active, refresh: recover, signOut, taskEditorMemory, deniedChildRoute, setDeniedChildRoute }}>
     {children}
   </ScopeContext.Provider>;
 }

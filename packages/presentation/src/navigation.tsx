@@ -18,7 +18,7 @@ export const routes = {
     return `/crianca/tarefas/${encodeURIComponent(id)}`;
   },
 };
-export type RouteLinkProps = PropsWithChildren<{ to: AppRoute; label: string; tone?: 'agenda' | 'rewards' }>;
+export type RouteLinkProps = PropsWithChildren<{ to: AppRoute; label: string; tone?: 'agenda' | 'rewards' | 'home' | 'section-action' }>;
 export interface AppNavigation {
   push: (route: AppRoute) => void;
   replace: (route: AppRoute) => void;
