@@ -10,13 +10,13 @@ from pathlib import Path
 
 SCREENSHOTS = {
     "maestro": {"b03-login-android", "b04-inicio", "b04-familia-android", "b04-crianca-android", "b04-revogado-android",
-                "b05-aceito", "b06-quick-form-android", "b06-tarefa-android", "b06-arquivado-android", "b07-meu-dia-android", "b07-semana-android", "b08-guiada-android", "b08-foco-android", "b09-escolha-android", "b09-ordem-android"},
+                "b05-aceito", "b06-quick-form-android", "b06-tarefa-android", "b06-arquivado-android", "b07-meu-dia-android", "b07-semana-android", "b08-guiada-android", "b08-foco-android", "b09-escolha-android", "b09-ordem-android", "b10-concluida-android", "b10-carteira-android", "b10-lote-android"},
     "cypress": {"b03-login-320", "b03-login-1280", "b03-home-320", "b03-home-1280", "b03-entrada-crianca-320", "b04-familia-1280", "b04-familia-320", "b04-crianca-320",
                 "b04-revogado-320", "b06-quick-form-360", "b06-quick-form-360-bottom", "b06-quick-form-320", "b06-quick-form-320-bottom", "b06-lista-1280", "b06-lista-320", "b07-semana-1280", "b07-semana-320",
-                "b07-meu-dia-320", "b07-meu-dia-1280", "b08-guiada-320", "b08-guiada-1280", "b08-foco-320", "b08-foco-1280", "b09-grupos-1280", "b09-escolhas-320", "b09-escolhas-1280"},
+                "b07-meu-dia-320", "b07-meu-dia-1280", "b08-guiada-320", "b08-guiada-1280", "b08-foco-320", "b08-foco-1280", "b09-grupos-1280", "b09-escolhas-320", "b09-escolhas-1280", "b10-concluida-320", "b10-aguardando-320", "b10-carteira-1280", "b10-devolvida-320", "b10-retomadas-anteriores-320", "b10-lote-1280"},
 }
-FLOWS = {"foundation", "b04-revoked", "b05-issue", "b05-accept", "b06-task-definition", "b07-routine", "b08-guided", "b09-choices"}
-FLOW_DIRS = {"revoked": "b04-revoked", "b06": "b06-task-definition", "b07": "b07-routine", "b08": "b08-guided", "b09": "b09-choices"}
+FLOWS = {"foundation", "b04-revoked", "b05-issue", "b05-accept", "b06-task-definition", "b07-routine", "b08-guided", "b09-choices", "b10-completion"}
+FLOW_DIRS = {"revoked": "b04-revoked", "b06": "b06-task-definition", "b07": "b07-routine", "b08": "b08-guided", "b09": "b09-choices", "b10": "b10-completion"}
 IDS = {"guardian-email", "guardian-password", "child-code", "invite-email", "accept-email",
        "accept-password", "accept-name", "accept-code", "invite-accept-submit", "task-title",
        "task-durationMinutes", "task-points", "task-scheduledTime",
@@ -24,7 +24,7 @@ IDS = {"guardian-email", "guardian-password", "child-code", "invite-email", "acc
        "task-steps-0-durationMinutes", "task-save-edit-shortcut",
        "family-profile-access-0", "family-profile-access-1", "family-settings", "family-signout",
        "routine-open-featured", "guided-start", "guided-timer-start", "guided-timer-pause",
-       "guided-timer-resume", "guided-focus-enter", "guided-focus-exit", "guided-step-done", "guided-clock-value"}
+       "guided-timer-resume", "guided-focus-enter", "guided-focus-exit", "guided-step-done", "guided-clock-value", "guided-submit", "guided-resume", "guardian-batch-approval", "batch-review", "batch-confirm"}
 COMMANDS = {"defineVariablesCommand", "applyConfigurationCommand", "launchAppCommand",
             "assertConditionCommand", "tapOnElement", "inputTextCommand", "hideKeyboardCommand", "hideKeyboard",
             "scrollUntilVisibleCommand", "scrollUntilVisible", "extendedWaitUntilCommand", "extendedWaitUntil", "takeScreenshotCommand",
@@ -41,7 +41,7 @@ REASONS = {"adb-device-offline": r"device offline",
 
 # Static, reviewed source labels used by flows. No regex expansion: even a
 # dynamic label containing email, UUID, code or token becomes withheld.
-LABELS = {"Hackathon 2027", "Aguardando interação.", "Testar interação",
+LABELS = {"Selecionar atividades (2)", "Selecionar até 50", "2 de 2 confirmações verificadas.", "Fechar aprovação em lote", "Retomar atividade","Hackathon 2027", "Aguardando interação.", "Testar interação",
           "Interação confirmada.", "Pequenos passos, grandes conquistas",
           "Sou responsável", "Sou criança", "Bem-vindo de volta", "Acesso",
           "Entrar", "Vamos começar?", "Entrar no meu perfil", "Meu dia",
@@ -63,7 +63,8 @@ LABELS = {"Hackathon 2027", "Aguardando interação.", "Testar interação",
           "Começar atividade", "ETAPA 1 DE 3", "ETAPA 2 DE 3", "Em andamento", "Pausado",
           "Modo foco", "Etapas da atividade", "Precisa de ajuda?", "Peça ajuda a um responsável por perto.",
           "Concluída", "Iniciar relógio", "Pausar relógio", "Retomar relógio", "Entrar no foco",
-          "Sair do foco", "Marcar etapa como feita", "Eu escolho", "Sua escolha"}
+          "Sair do foco", "Marcar etapa como feita", "Eu escolho", "Sua escolha", "ETAPA 1 DE 1",
+          "Tudo pronto?", "Atividade concluída!", "Aguardando confirmação", "Confirmar aprovação?", "Confirmar conclusão?", "Confirmar"}
 CLASSES = {"android.view.View", "android.view.ViewGroup", "android.widget.TextView",
            "android.widget.EditText", "android.widget.Button", "android.widget.ImageView",
            "android.widget.ScrollView", "android.widget.HorizontalScrollView",
@@ -73,7 +74,7 @@ CLASSES = {"android.view.View", "android.view.ViewGroup", "android.widget.TextVi
            "androidx.recyclerview.widget.RecyclerView", "android.webkit.WebView",
            "TextView", "EditText", "View", "ViewGroup", "Button", "ScrollView"}
 BUTTON_IDS = {"family-profile-access-0", "family-profile-access-1", "family-settings", "family-signout", "invite-accept-submit", "task-save-edit-shortcut", "routine-open-featured", "guided-start", "guided-timer-start",
-              "guided-timer-pause", "guided-timer-resume", "guided-focus-enter", "guided-focus-exit", "guided-step-done",
+              "guided-timer-pause", "guided-timer-resume", "guided-focus-enter", "guided-focus-exit", "guided-step-done", "guided-submit",
               "task-definition-edit", "task-definition-archive", "task-category-selector", "task-difficulty-selector", "task-date-toggle", "task-time-toggle", "task-repeat-toggle", "task-customize", "task-save-submit", "routine-week-new-task", "routine-week-manage-tasks"}
 DYNAMIC_LABELS = {"Família Android": "[família fixture]",
                   "Tarefas de Família Android": "Tarefas de [família fixture]",
@@ -95,9 +96,18 @@ DYNAMIC_LABELS = {"Família Android": "[família fixture]",
                   "Escolher Desenho livre": "Escolher [atividade opção fixture 2]",
                   "Desenho livre": "[atividade opção fixture 2]", "Subir Guardar livros": "Subir [atividade flexível fixture 2]",
                   "1. Guardar livros": "1. [atividade flexível fixture 2]", "2. Organizar materiais": "2. [atividade flexível fixture 1]",
-                  "Escolha do irmão": "[grupo fixture B]"}
+                  "Escolha do irmão": "[grupo fixture B]",
+                  "Leitura autônoma": "[atividade autoconfirmação fixture]",
+                  "Organizar materiais": "[atividade fixture]", "Guardar mochila": "[atividade assistida fixture]",
+                  "Leitura em grupo": "[atividade lote fixture]", "Revisão sem pontos": "[atividade zero fixture]",
+                  "Aprovar Organizar materiais de Criança Android A": "Aprovar [atividade aprovação fixture] de [criança fixture A]",
+                  "Concluir pela criança Guardar mochila de Criança Android A": "Concluir pela criança [atividade assistida fixture] de [criança fixture A]",
+                  "0 pontos": "[saldo fixture 0]", "3 pontos": "[saldo fixture 3]",
+                  "8 pontos": "[saldo fixture 8]", "15 pontos": "[saldo fixture 15]", "17 pontos": "[saldo fixture 17]"}
 
 
+# The bare synthetic title Organizar materiais is shared by B09 and B10;
+# retain a neutral redaction, and use role-specific redaction only for explicit numbered/action labels.
 def safe_label(value):
     if not isinstance(value, str):
         return None
@@ -425,10 +435,16 @@ def self_test():
         (b09/"commands.json").write_text(json.dumps([{"command":{"assertConditionCommand":{"condition":{"visible":{"textRegex":"1. Guardar livros"}}}},"metadata":{"status":"COMPLETED"}}]))
         (b09/"b09-escolha-android.png").write_bytes(image)
         (b09/"b09-ordem-android.png").write_bytes(image)
+        b10 = raw/"b10"; b10.mkdir()
+        (b10/"report.xml").write_text('<testsuites><testsuite tests="1" failures="0"><testcase name="secret-test-name" status="SUCCESS"/></testsuite></testsuites>')
+        (b10/"commands.json").write_text(json.dumps([{"command":{"assertConditionCommand":{"condition":{"visible":{"textRegex":"15 pontos"}}}},"metadata":{"status":"COMPLETED"}}]))
+        (b10/"b10-concluida-android.png").write_bytes(image)
+        (b10/"b10-carteira-android.png").write_bytes(image)
+        (b10/"b10-lote-android.png").write_bytes(image)
         for name in ("b03-login-android.png","b04-familia-android.png","b06-quick-form-android.png","step-003-inputText-failed.png","b05-convite.png"):
             (raw/name).write_bytes(image)
         sanitize(raw,safe,"maestro")
-        assert {p.name for p in safe.iterdir()} == {"foundation.commands.json","foundation.report.xml","diagnostic-categories.json","b03-login-android.png","b04-familia-android.png","b06-quick-form-android.png","b05-accept.hierarchies.json", "b07-routine.report.xml", "b07-routine.commands.json", "b07-meu-dia-android.png", "b07-semana-android.png", "b08-guided.report.xml", "b08-guided.commands.json", "b08-guiada-android.png", "b08-foco-android.png", "b09-choices.report.xml", "b09-choices.commands.json", "b09-escolha-android.png", "b09-ordem-android.png"}
+        assert {p.name for p in safe.iterdir()} == {"foundation.commands.json","foundation.report.xml","diagnostic-categories.json","b03-login-android.png","b04-familia-android.png","b06-quick-form-android.png","b05-accept.hierarchies.json", "b07-routine.report.xml", "b07-routine.commands.json", "b07-meu-dia-android.png", "b07-semana-android.png", "b08-guided.report.xml", "b08-guided.commands.json", "b08-guiada-android.png", "b08-foco-android.png", "b09-choices.report.xml", "b09-choices.commands.json", "b09-escolha-android.png", "b09-ordem-android.png", "b10-completion.report.xml", "b10-completion.commands.json", "b10-concluida-android.png", "b10-carteira-android.png", "b10-lote-android.png"}
         for path in safe.iterdir():
             assert all(value.encode() not in path.read_bytes() for value in values)
         result = json.loads((safe/"foundation.commands.json").read_bytes())
@@ -460,16 +476,22 @@ def self_test():
         b09_trace = json.loads((safe/"b09-choices.commands.json").read_bytes())
         assert b09_trace[0]["selectorLabels"] == ["1. [atividade flexível fixture 2]"]
         assert b09_trace[0]["status"] == "COMPLETED"
+        b10_trace = json.loads((safe/"b10-completion.commands.json").read_bytes())
+        assert b10_trace[0]["selectorLabels"] == ["[saldo fixture 15]"]
+        assert b10_trace[0]["status"] == "COMPLETED"
+        assert safe_label("Organizar materiais") == "[atividade fixture]"
+        assert safe_label("2. Organizar materiais") == "2. [atividade flexível fixture 1]"
+        assert safe_label("Aprovar Organizar materiais de Criança Android A") == "Aprovar [atividade aprovação fixture] de [criança fixture A]"
         # Record only static command types and selectors for clock equality, never JS or copied content.
         clock_trace = trace([{"command":{"copyTextFromCommand":{"selector":{"idRegex":"guided-clock-value"},"value":"FixturePassword-Example!"}},"metadata":{"status":"COMPLETED"}}, {"command":{"evalScriptCommand":{"script":"FixturePassword-Example!"}},"metadata":{"status":"COMPLETED","output":"FixturePassword-Example!"}}, {"command":{"assertTrueCommand":{"condition":"FixturePassword-Example!"}},"metadata":{"status":"COMPLETED"}}])
         assert clock_trace[0]["command"] == "copyTextFromCommand" and clock_trace[0]["selectorIds"] == ["guided-clock-value"]
         assert clock_trace[1]["command"] == "evalScriptCommand" and clock_trace[2]["command"] == "assertTrueCommand"
         assert "FixturePassword-Example!" not in json.dumps(clock_trace)
         web = base/"web"; web.mkdir()
-        for name in ("b03-login-320.png","b03-login-1280.png","b04-familia-1280.png","b06-quick-form-360.png","b06-quick-form-360-bottom.png","b06-quick-form-320.png","b06-quick-form-320-bottom.png","b06-lista-320.png","b05-aceite-erro-320.png","b05-coordenacao-1280.png","failed (failed).png","b07-semana-320.png","b07-meu-dia-1280.png","b07-login.png","b08-guiada-320.png","b08-foco-1280.png","b09-grupos-1280.png","b09-escolhas-320.png","b09-escolhas-1280.png"):
+        for name in ("b03-login-320.png","b03-login-1280.png","b04-familia-1280.png","b06-quick-form-360.png","b06-quick-form-360-bottom.png","b06-quick-form-320.png","b06-quick-form-320-bottom.png","b06-lista-320.png","b05-aceite-erro-320.png","b05-coordenacao-1280.png","failed (failed).png","b07-semana-320.png","b07-meu-dia-1280.png","b07-login.png","b08-guiada-320.png","b08-foco-1280.png","b09-grupos-1280.png","b09-escolhas-320.png","b09-escolhas-1280.png","b10-concluida-320.png","b10-aguardando-320.png","b10-carteira-1280.png","b10-devolvida-320.png","b10-retomadas-anteriores-320.png","b10-lote-1280.png"):
             (web/name).write_bytes(image)
         sanitize(web,base/"web-safe","cypress")
-        assert {p.name for p in (base/"web-safe").iterdir()} == {"b03-login-320.png","b03-login-1280.png","b04-familia-1280.png","b06-quick-form-360.png","b06-quick-form-360-bottom.png","b06-quick-form-320.png","b06-quick-form-320-bottom.png","b06-lista-320.png","b07-semana-320.png","b07-meu-dia-1280.png","b08-guiada-320.png","b08-foco-1280.png","b09-grupos-1280.png","b09-escolhas-320.png","b09-escolhas-1280.png"}
+        assert {p.name for p in (base/"web-safe").iterdir()} == {"b03-login-320.png","b03-login-1280.png","b04-familia-1280.png","b06-quick-form-360.png","b06-quick-form-360-bottom.png","b06-quick-form-320.png","b06-quick-form-320-bottom.png","b06-lista-320.png","b07-semana-320.png","b07-meu-dia-1280.png","b08-guiada-320.png","b08-foco-1280.png","b09-grupos-1280.png","b09-escolhas-320.png","b09-escolhas-1280.png","b10-concluida-320.png","b10-aguardando-320.png","b10-carteira-1280.png","b10-devolvida-320.png","b10-retomadas-anteriores-320.png","b10-lote-1280.png"}
         (raw/"secret.env").write_text(values[1])
         try:
             sanitize(raw,base/"blocked","maestro")

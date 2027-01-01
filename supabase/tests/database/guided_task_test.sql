@@ -67,7 +67,7 @@ select is(public.start_my_task(current_setting('b08.cancelled')::uuid)->>'error'
 select is(public.start_my_task(current_setting('b08.completed')::uuid)->>'error','invalid_state','completed cannot start');
 select ok((select r->'data'->>'title'='Updated A' and r->'data'->>'durationMinutes'='5' and r->'data'->>'status'='pending'
  and r->'data'->'steps'->0->>'instruction'='Primeiro' and r->'data'->'steps'->1->'durationMinutes'='null'::jsonb
- and (select count(*) from jsonb_object_keys(r->'data'))=8 from public.get_my_task(current_setting('b08.occ')::uuid) r),'ordered strict snapshot and nullable step duration');
+ and (r->'data') ?& array['id','title','description','category','iconKey','status','durationMinutes','steps','attemptId','attemptNumber'] and not exists(select 1 from jsonb_object_keys(r->'data') as actual(key) where actual.key<>all(array['id','title','description','category','iconKey','status','durationMinutes','steps','attemptId','attemptNumber'])) and (r->'data'->>'attemptId')::uuid is not null and r->'data'->>'attemptNumber'='1' from public.get_my_task(current_setting('b08.occ')::uuid) r),'ordered strict snapshot and nullable step duration');
 select is(public.complete_my_task_step(current_setting('b08.occ')::uuid,current_setting('b08.first')::uuid)->>'error','invalid_state','step needs start');
 select is(public.start_my_task(current_setting('b08.occ')::uuid)->'data'->>'status','in_progress','start persists execution');
 reset role;

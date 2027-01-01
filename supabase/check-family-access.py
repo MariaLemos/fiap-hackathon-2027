@@ -187,7 +187,11 @@ def main():
     KEY=status.get("PUBLISHABLE_KEY") or status.get("ANON_KEY")
     require(isinstance(KEY,str) and KEY and not KEY.startswith("sb_secret_"),"Local public key unavailable")
 
-    a,b=guardian(),guardian()
+    # The first fixture already exercises the entire B02 local Auth/Mailpit
+    # smoke: signup, pre-confirmation denial, local link, confirmation and login.
+    a=guardian()
+    print("B02 local Auth signup, pre-confirmation denial, Mailpit capture, confirmation and login: PASS")
+    b=guardian()
     fa,ga=create_family(a,"A")
     fb,gb=create_family(b,"B")
     a1,a2,b1=create_child(a,fa,"A1"),create_child(a,fa,"A2"),create_child(b,fb,"B1")

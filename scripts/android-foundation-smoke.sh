@@ -50,7 +50,7 @@ run_maestro_private() {
   shift
   local flow="${!#}" rc=0
   case "$flow" in
-    .maestro/foundation.yaml|.maestro/b04-revoked.yaml|.maestro/b06-task-definition.yaml|.maestro/b05-issue.yaml|.maestro/b05-accept.yaml|.maestro/b07-routine.yaml|.maestro/b08-guided.yaml|.maestro/b09-choices.yaml) ;;
+    .maestro/foundation.yaml|.maestro/b04-revoked.yaml|.maestro/b06-task-definition.yaml|.maestro/b05-issue.yaml|.maestro/b05-accept.yaml|.maestro/b07-routine.yaml|.maestro/b08-guided.yaml|.maestro/b09-choices.yaml|.maestro/b10-completion.yaml) ;;
     *) echo "Unexpected Maestro flow; refused." >&2; return 2 ;;
   esac
   mkdir -p "$log_dir"
@@ -123,7 +123,7 @@ if [[ "${1:-}" == "--self-test" ]]; then
     printf '%s\n' 'synthetic-secret-stderr-01234567' >&2
     return "${TEST_EXIT:-0}"
   }
-  for selftest_flow in .maestro/foundation.yaml .maestro/b07-routine.yaml .maestro/b08-guided.yaml .maestro/b09-choices.yaml; do
+  for selftest_flow in .maestro/foundation.yaml .maestro/b07-routine.yaml .maestro/b08-guided.yaml .maestro/b09-choices.yaml .maestro/b10-completion.yaml; do
     for expected in 0 37; do
       TEST_EXIT="$expected"
       actual=0
@@ -141,7 +141,17 @@ if [[ "${1:-}" == "--self-test" ]]; then
       grep -q 'synthetic-secret-stderr-' "$selftest_dir/maestro-console.log"
     done
   done
+  # Reject unknown flows and path aliases before running the CLI or creating logs.
+  for rejected_flow in .maestro/unknown.yaml .maestro/../.maestro/b10-completion.yaml; do
+    actual=0
+    selftest_dir="$tmp/rejected"
+    summary="$(run_maestro_private "$selftest_dir" maestro test "$rejected_flow" 2>&1)" || actual=$?
+    [[ "$actual" == "2" ]]
+    [[ "$summary" == "Unexpected Maestro flow; refused." ]]
+    [[ ! -e "$selftest_dir" ]]
+  done
   echo "Maestro private-console success/failure self-tests passed."
+  echo "Maestro private-console refusal self-tests passed."
   exit 0
 fi
 
@@ -290,3 +300,22 @@ mkdir -p "$results/b09"
 wait_for_android
 run_maestro_private "$results/b09" maestro test --format junit --output "$results/b09/report.xml" --test-output-dir "$results/b09" --debug-output "$results/b09" \
   -e "B09_CODE=$b09_code" .maestro/b09-choices.yaml
+
+
+# B10 uses an independent local fixture with three distinct completion modes.
+b10_email="b04-ui-b10-android-$(date +%s)-${GITHUB_RUN_ATTEMPT:-1}@example.com"
+b10_prepare="$(fixture_email="$b10_email" fixture_request prepare)"
+printf '%s' "$b10_prepare" | python3 -c 'import json,sys; assert json.load(sys.stdin)["ok"] is True'
+b10_fixture="$(python3 -c 'import json,sys; print(json.dumps(dict(email=sys.argv[1],password=sys.argv[2],childA=sys.argv[3],childB="Criança Android B")))' "$b10_email" "$fixture_password" "$fixture_child" | python3 supabase/b10-ui-fixtures.py)"
+b10_self_id="$(printf '%s' "$b10_fixture" | python3 -c 'import json,sys,uuid; r=json.load(sys.stdin); assert r["ok"] is True; print(uuid.UUID(r["selfId"]))')"
+b10_guardian_id="$(printf '%s' "$b10_fixture" | python3 -c 'import json,sys,uuid; r=json.load(sys.stdin); assert r["ok"] is True; print(uuid.UUID(r["guardianId"]))')"
+b10_batch_id="$(printf '%s' "$b10_fixture" | python3 -c 'import json,sys,uuid; r=json.load(sys.stdin); assert r["ok"] is True; print(uuid.UUID(r["batchId"]))')"
+b10_batch_zero_id="$(printf '%s' "$b10_fixture" | python3 -c 'import json,sys,uuid; r=json.load(sys.stdin); assert r["ok"] is True; print(uuid.UUID(r["batchZeroId"]))')"
+b10_other_id="$(printf '%s' "$b10_fixture" | python3 -c 'import json,sys,uuid; r=json.load(sys.stdin); assert r["ok"] is True; print(uuid.UUID(r["otherId"]))')"
+b10_code="$(fixture_email="$b10_email" fixture_request issue | python3 -c 'import json,sys; r=json.load(sys.stdin); assert r["ok"] is True; print(r["code"])')"
+clear_result="$(timeout 30 adb shell pm clear "$app_id" | tr -d '\r')"
+[[ "$clear_result" == "Success" ]]
+mkdir -p "$results/b10"
+wait_for_android
+run_maestro_private "$results/b10" maestro test --format junit --output "$results/b10/report.xml" --test-output-dir "$results/b10" --debug-output "$results/b10" \
+  -e "B04_EMAIL=$b10_email" -e "B04_PASSWORD=$fixture_password" -e "B10_CODE=$b10_code" -e "B10_SELF_ID=$b10_self_id" -e "B10_GUARDIAN_ID=$b10_guardian_id" -e "B10_OTHER_ID=$b10_other_id" -e "B10_BATCH_ID=$b10_batch_id" -e "B10_BATCH_ZERO_ID=$b10_batch_zero_id" .maestro/b10-completion.yaml

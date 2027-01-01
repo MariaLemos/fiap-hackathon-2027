@@ -1,0 +1,333 @@
+appId: com.hackathon2027.app
+---
+- launchApp
+- extendedWaitUntil:
+    visible: "Pequenos passos, grandes conquistas"
+    timeout: 25000
+- scrollUntilVisible:
+    element:
+      text: "Sou criança"
+    direction: DOWN
+- tapOn: "Sou criança"
+- extendedWaitUntil:
+    visible: "Vamos começar?"
+    timeout: 20000
+- scrollUntilVisible:
+    element:
+      id: child-code
+    direction: DOWN
+- tapOn:
+    id: child-code
+- inputText: "${B10_CODE}"
+- hideKeyboard
+- scrollUntilVisible:
+    element:
+      text: "Entrar no meu perfil"
+    direction: DOWN
+- tapOn: "Entrar no meu perfil"
+- extendedWaitUntil:
+    visible: "Olá, Criança Android A!"
+    timeout: 25000
+- scrollUntilVisible:
+    element:
+      text: "0 pontos"
+    direction: DOWN
+- assertVisible: "0 pontos"
+- openLink: "fiap-hackathon-2027://crianca/tarefas/${B10_SELF_ID}"
+- extendedWaitUntil:
+    visible: "Leitura autônoma"
+    timeout: 20000
+- scrollUntilVisible:
+    element:
+      id: guided-start
+    direction: DOWN
+- tapOn:
+    id: guided-start
+- extendedWaitUntil:
+    visible: "ETAPA 1 DE 1"
+    timeout: 20000
+- assertNotVisible:
+    id: guided-submit
+- scrollUntilVisible:
+    element:
+      id: guided-step-done
+    direction: DOWN
+    timeout: 15000
+- tapOn:
+    id: guided-step-done
+- scrollUntilVisible:
+    element:
+      id: guided-submit
+    direction: UP
+    timeout: 15000
+- assertVisible: "Tudo pronto?"
+- tapOn:
+    id: guided-submit
+- extendedWaitUntil:
+    visible: "Atividade concluída!"
+    timeout: 20000
+- assertNotVisible:
+    id: guided-submit
+- takeScreenshot: "b10-concluida-android"
+- openLink: "fiap-hackathon-2027://crianca"
+- extendedWaitUntil:
+    visible: "Olá, Criança Android A!"
+    timeout: 20000
+- scrollUntilVisible:
+    element:
+      text: "3 pontos"
+    direction: DOWN
+- assertVisible: "3 pontos"
+- openLink: "fiap-hackathon-2027://crianca/tarefas/${B10_GUARDIAN_ID}"
+- extendedWaitUntil:
+    visible: "Organizar materiais"
+    timeout: 20000
+- scrollUntilVisible:
+    element:
+      id: guided-start
+    direction: DOWN
+- tapOn:
+    id: guided-start
+- scrollUntilVisible:
+    element:
+      id: guided-step-done
+    direction: DOWN
+    timeout: 20000
+- tapOn:
+    id: guided-step-done
+- scrollUntilVisible:
+    element:
+      id: guided-submit
+    direction: UP
+    timeout: 20000
+- tapOn:
+    id: guided-submit
+- extendedWaitUntil:
+    visible: "Aguardando confirmação"
+    timeout: 20000
+- assertNotVisible:
+    id: guided-submit
+- openLink: "fiap-hackathon-2027://crianca/tarefas/${B10_BATCH_ID}"
+- extendedWaitUntil:
+    visible: "Leitura em grupo"
+    timeout: 20000
+- scrollUntilVisible:
+    element:
+      id: guided-start
+    direction: DOWN
+- tapOn:
+    id: guided-start
+- scrollUntilVisible:
+    element:
+      id: guided-submit
+    direction: DOWN
+    timeout: 20000
+- tapOn:
+    id: guided-submit
+- extendedWaitUntil:
+    visible: "Aguardando confirmação"
+    timeout: 20000
+- openLink: "fiap-hackathon-2027://crianca/tarefas/${B10_BATCH_ZERO_ID}"
+- extendedWaitUntil:
+    visible: "Revisão sem pontos"
+    timeout: 20000
+- scrollUntilVisible:
+    element:
+      id: guided-start
+    direction: DOWN
+- tapOn:
+    id: guided-start
+- scrollUntilVisible:
+    element:
+      id: guided-submit
+    direction: DOWN
+    timeout: 20000
+- tapOn:
+    id: guided-submit
+- extendedWaitUntil:
+    visible: "Aguardando confirmação"
+    timeout: 20000
+- openLink: "fiap-hackathon-2027://crianca"
+- extendedWaitUntil:
+    visible: "Olá, Criança Android A!"
+    timeout: 20000
+- scrollUntilVisible:
+    element:
+      text: "3 pontos"
+    direction: DOWN
+- assertVisible: "3 pontos"
+- openLink: "fiap-hackathon-2027://crianca/tarefas/${B10_OTHER_ID}"
+- extendedWaitUntil:
+    visible: "Não foi possível carregar"
+    timeout: 20000
+- assertNotVisible: "Rotina do irmão"
+- openLink: "fiap-hackathon-2027://crianca"
+- extendedWaitUntil:
+    visible: "Olá, Criança Android A!"
+    timeout: 20000
+- scrollUntilVisible:
+    element:
+      text: "Sair do meu perfil"
+    direction: DOWN
+    timeout: 20000
+- tapOn: "Sair do meu perfil"
+- extendedWaitUntil:
+    visible: "Vamos começar?"
+    timeout: 20000
+- scrollUntilVisible:
+    element:
+      text: "Voltar ao início"
+    direction: DOWN
+- tapOn: "Voltar ao início"
+- scrollUntilVisible:
+    element:
+      text: "Sou responsável"
+    direction: DOWN
+- tapOn: "Sou responsável"
+- extendedWaitUntil:
+    visible: "Bem-vindo de volta"
+    timeout: 20000
+- scrollUntilVisible:
+    element:
+      id: guardian-email
+    direction: DOWN
+- tapOn:
+    id: guardian-email
+- inputText: "${B04_EMAIL}"
+- hideKeyboard
+- scrollUntilVisible:
+    element:
+      id: guardian-password
+    direction: DOWN
+- tapOn:
+    id: guardian-password
+- inputText: "${B04_PASSWORD}"
+- hideKeyboard
+- scrollUntilVisible:
+    element:
+      text: "Entrar"
+    direction: DOWN
+- tapOn: "Entrar"
+- extendedWaitUntil:
+    visible: "Família Android"
+    timeout: 25000
+- scrollUntilVisible:
+    element:
+      text: "Painel semanal"
+    direction: DOWN
+- tapOn: "Painel semanal"
+- extendedWaitUntil:
+    visible: "Painel semanal"
+    timeout: 20000
+- scrollUntilVisible:
+    element:
+      text: "Criança Android A"
+    direction: DOWN
+- tapOn: "Criança Android A"
+- scrollUntilVisible:
+    element:
+      text: "3 pontos"
+    direction: DOWN
+- assertVisible: "3 pontos"
+- scrollUntilVisible:
+    element:
+      text: "Aprovar Organizar materiais de Criança Android A"
+    direction: DOWN
+    timeout: 20000
+- tapOn: "Aprovar Organizar materiais de Criança Android A"
+- scrollUntilVisible:
+    element:
+      text: "Confirmar aprovação?"
+    direction: DOWN
+- assertVisible: "Confirmar aprovação?"
+- scrollUntilVisible:
+    element:
+      text: "Confirmar"
+    direction: DOWN
+- tapOn: "Confirmar"
+- scrollUntilVisible:
+    element:
+      text: "8 pontos"
+    direction: UP
+    timeout: 20000
+- assertVisible: "8 pontos"
+- scrollUntilVisible:
+    element:
+      text: "Concluir pela criança Guardar mochila de Criança Android A"
+    direction: DOWN
+    timeout: 20000
+- tapOn: "Concluir pela criança Guardar mochila de Criança Android A"
+- scrollUntilVisible:
+    element:
+      text: "Confirmar conclusão?"
+    direction: DOWN
+- assertVisible: "Confirmar conclusão?"
+- scrollUntilVisible:
+    element:
+      text: "Confirmar"
+    direction: DOWN
+- tapOn: "Confirmar"
+- scrollUntilVisible:
+    element:
+      text: "15 pontos"
+    direction: UP
+    timeout: 20000
+- assertVisible: "15 pontos"
+- scrollUntilVisible:
+    element:
+      id: guardian-batch-approval
+    direction: DOWN
+    timeout: 20000
+- scrollUntilVisible:
+    element:
+      text: "Selecionar atividades (2)"
+    direction: DOWN
+- tapOn: "Selecionar atividades (2)"
+- scrollUntilVisible:
+    element:
+      text: "Selecionar até 50"
+    direction: DOWN
+- tapOn: "Selecionar até 50"
+- scrollUntilVisible:
+    element:
+      id: batch-review
+    direction: DOWN
+- tapOn:
+    id: batch-review
+- scrollUntilVisible:
+    element:
+      id: batch-confirm
+    direction: DOWN
+- tapOn:
+    id: batch-confirm
+- extendedWaitUntil:
+    visible: "2 de 2 confirmações verificadas."
+    timeout: 20000
+- takeScreenshot: "b10-lote-android"
+- scrollUntilVisible:
+    element:
+      text: "Fechar aprovação em lote"
+    direction: DOWN
+- tapOn: "Fechar aprovação em lote"
+- scrollUntilVisible:
+    element:
+      text: "17 pontos"
+    direction: UP
+    timeout: 20000
+- assertVisible: "17 pontos"
+- takeScreenshot: "b10-carteira-android"
+- scrollUntilVisible:
+    element:
+      text: "Criança Android B"
+    direction: UP
+- tapOn: "Criança Android B"
+- scrollUntilVisible:
+    element:
+      text: "0 pontos"
+    direction: DOWN
+- assertVisible: "0 pontos"
+- scrollUntilVisible:
+    element:
+      text: "Rotina do irmão"
+    direction: DOWN
+- assertNotVisible: "Leitura autônoma"

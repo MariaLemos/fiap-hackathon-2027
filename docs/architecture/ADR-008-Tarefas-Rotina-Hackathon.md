@@ -137,3 +137,8 @@ A escolha de ordem e de alternativas oferece participação da criança no plane
 
 - FIAP. *POSTECH — FRNT — Hackathon — Fase 5*, pp. 2–5 (rotina, autonomia, tarefas guiadas, confirmação e gamificação).
 - ADR-001, ADR-006 e ADR-007.
+
+### Política B10.2 aprovada
+- Aprovar individualmente ou em lote; erro de uma ocorrência não compromete as demais (decisão explícita de Maria).
+- Lote de até 50 ocorrências da seleção autorizada, cada uma por RPC individual transacional, com resultado próprio, reconsulta de resultados indeterminados e nova tentativa apenas de itens não confirmados, sem repetir créditos. A autorização, o estado e a identidade da tentativa são revalidados a cada transação.
+- Devolução requer feedback construtivo; retomada explícita preserva as etapas já feitas, autoria e datas, cria nova identidade, mantém a submissão anterior e a decisão de devolução no histórico. Sem penalidade ou crédito antes da aprovação; clientes legados só podem enviar/aprovar/concluir a primeira tentativa.

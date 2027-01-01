@@ -114,13 +114,11 @@ appId: com.hackathon2027.app
     visible: "Painel semanal"
     timeout: 20000
 - tapOn: "Criança Android A"
-- extendedWaitUntil:
-    visible: "Pendentes"
-    timeout: 20000
 - scrollUntilVisible:
     element:
       text: "Pendentes"
     direction: DOWN
+    timeout: 20000
 - assertVisible: "Pendentes"
 - takeScreenshot: "b07-semana-android"
 - scrollUntilVisible:
@@ -139,9 +137,12 @@ appId: com.hackathon2027.app
     direction: UP
     timeout: 20000
 - tapOn: "Criança Android B"
-- extendedWaitUntil:
-    visible: "Pendentes"
+- scrollUntilVisible:
+    element:
+      text: "Pendentes"
+    direction: DOWN
     timeout: 20000
+- assertVisible: "Pendentes"
 - scrollUntilVisible:
     element:
       text: "Rotina do irmão"

@@ -1,7 +1,7 @@
 'use client';
 import { useEffect,useState } from 'react';
-import { useQueries } from '@tanstack/react-query';
-import { addLocalDays,type FamilySummary,type ChildWeek } from '@hackathon/core';
+import { useQueries,useQueryClient } from '@tanstack/react-query';
+import { addLocalDays,type FamilySummary,type ChildWeek,type OccurrenceSummary } from '@hackathon/core';
 import { AccessNotice,Feedback,brand,useRoutineWide,RoutineText,RoutineBox,RoutineStack,RoutineRow,RoutineFlex,RoutineAction,RoutineSegment } from '@hackathon/ui';
 import { useFamilyAccess } from '../family-access-provider';
 import { weekRange } from './routine-format';
@@ -10,8 +10,12 @@ import { WeekHeader } from './week-header';
 import { routes,useAppNavigation } from '../navigation';
 import { newTaskMemory } from '../tasks/task-editor-form';
 import { restoreWeeklySelection,type WeeklySelection } from './weekly-selection-memory';
+import { GuardianCompletionAction } from '../completion/guardian-completion-action';
+import { GuardianBatchApproval } from '../completion/guardian-batch-approval';
+import type { BatchItem } from '../completion/use-batch-approval';
+import { PointsWalletPanel } from '../completion/points-wallet-panel';
 export function WeeklyScope({families,profileId}:{families:readonly FamilySummary[];profileId:string}){
- const wide=useRoutineWide(),{epoch,port,routineRead,taskEditorMemory,weeklySelectionMemory}=useFamilyAccess(),navigation=useAppNavigation();
+ const wide=useRoutineWide(),{epoch,port,routineRead,taskEditorMemory,weeklySelectionMemory}=useFamilyAccess(),navigation=useAppNavigation(),client=useQueryClient();
  const [selection,setLocalSelection]=useState<WeeklySelection>(()=>restoreWeeklySelection(weeklySelectionMemory.current,port,epoch,profileId,families));
  const rememberSelection=(next:WeeklySelection)=>{
   if(port&&next.familyId&&families.some(f=>f.id===next.familyId&&(!next.childId||f.children.some(c=>c.id===next.childId))))
@@ -37,11 +41,18 @@ export function WeeklyScope({families,profileId}:{families:readonly FamilySummar
  const busy=queries.some(q=>q.isFetching),failed=queries.some(q=>q.isError);
  const data=queries.flatMap(q=>q.data?[q.data]:[]);
  const anchor=data[0];
+ const hardDenied=queries.some(q=>q.isError&&q.error instanceof Error&&['forbidden','unauthorized'].includes(q.error.message));
  const mismatch=Boolean(anchor&&data.some(w=>w.localDate!==anchor.localDate||w.weekStart!==anchor.weekStart||w.weekEnd!==anchor.weekEnd||w.timezone!==anchor.timezone));
  const week:ChildWeek|undefined=!failed&&!mismatch&&anchor&&data.length===selectedChildren.length?{...anchor,occurrences:data.flatMap(w=>w.occurrences)}:undefined;
  const childNames=!child&&week?new Map(data.flatMap((w,i)=>w.occurrences.map(o=>[o.id,selectedChildren[i].displayName] as const))):undefined;
+ const childByOccurrence=week?new Map(data.flatMap((w,i)=>w.occurrences.map(o=>[o.id,selectedChildren[i]] as const))):undefined;
+ const renderTaskAction=(task:OccurrenceSummary)=>{const owner=childByOccurrence?.get(task.id);return family&&owner?<GuardianCompletionAction task={task} familyId={family.id} childId={owner.id} childName={owner.displayName} weekStart={weekStart}/>:null;};
+ const batchItems:BatchItem[]=week?week.occurrences.flatMap(task=>{
+  const owner=childByOccurrence?.get(task.id);
+  return owner&&task.status==='awaiting_approval'&&task.attemptId?[{task:{...task,attemptId:task.attemptId},childId:owner.id,childName:owner.displayName}]:[];
+ }):[];
  const range=week?weekRange(week.weekStart,week.weekEnd):undefined;
- const refresh=()=>{queries.forEach(q=>{void q.refetch();});};
+ const refresh=()=>{queries.forEach(q=>{void q.refetch();});if(family&&child)void client.invalidateQueries({queryKey:['points-wallet',epoch,profileId,family.id,child.id]});};
  const hasChildren=selectedChildren.length>0;
  const createTask=family&&family.children.length>0?()=>{rememberSelection({familyId:family.id,childId:child?.id,weekStart});taskEditorMemory.current=newTaskMemory(epoch,profileId,family,child?.id);navigation.push(routes.tasks);}:undefined;
  const manageTasks=family?()=>{
@@ -72,8 +83,10 @@ export function WeeklyScope({families,profileId}:{families:readonly FamilySummar
     </RoutineStack>}
   </>:<RoutineText>Escolha a família.</RoutineText>}
   {manageTasks&&<RoutineAction kind="plain" label="Gerenciar tarefas" onPress={manageTasks} testID="routine-week-manage-tasks"/>}
+  {family&&child&&<PointsWalletPanel familyId={family.id} childId={child.id} timezone={family.timezone}/>}
+  {family&&anchor&&!hardDenied&&<GuardianBatchApproval key={epoch+':'+family.id+':'+(child?.id??'all')+':'+anchor.weekStart} items={batchItems} familyId={family.id} profileId={profileId} weekStart={anchor.weekStart}/>}
   {family&&hasChildren?<>
-   {failed||mismatch?<Feedback state="error" retry={refresh}/>:week?<WeekContent key={family.id+':'+(child?.id??'all')+':'+(weekStart??'current')} week={week} childNames={childNames} childName={child?.displayName}/>:<Feedback state="loading"/>}
+   {failed||mismatch?<Feedback state="error" retry={refresh}/>:week?<WeekContent key={family.id+':'+(child?.id??'all')+':'+(weekStart??'current')} week={week} childNames={childNames} childName={child?.displayName} renderTaskAction={renderTaskAction}/>:<Feedback state="loading"/>}
   </>:null}
  </WeekHeader>;
 }
