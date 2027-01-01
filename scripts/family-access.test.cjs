@@ -10,7 +10,7 @@ function load(relative, imports={}) {
   vm.runInNewContext(compiled.outputText,{exports:exported,require:n=>{
     if(!(n in imports)) throw Error('Unexpected import '+n);
     return imports[n];
-  },URL,AbortController,setTimeout,clearTimeout,Set});
+  },URL,AbortController,setTimeout,clearTimeout,Set,Date});
   return exported;
 }
 const config=load('packages/infrastructure/src/supabase-config.ts');
@@ -445,5 +445,41 @@ test('B05 optional account label times out without primary signout',async()=>{
   const pending=a.port.getContext();await jest.advanceTimersByTimeAsync(3000);
   expect(await pending).toEqual({ok:true,data:{kind:'unbound-guardian'}});
   expect(accountVerifier.dispose).toHaveBeenCalledTimes(1);expect(a.auth.signOut).not.toHaveBeenCalled();
+ }finally{jest.useRealTimers();}
+});
+
+test.each([[2100,4000],[3900,4000],[4100,4100]])('B05 optional account verification uses only the remaining authorization budget: domain %ims',async(domainMs,totalMs)=>{
+ jest.useFakeTimers();
+ try{
+  const startedAt=Date.now();
+  const session={access_token:'fixture-current',user:{id:childId,is_anonymous:false}};
+  const accountVerifier={getUser:jest.fn(()=>new Promise(()=>{})),dispose:jest.fn()};
+  const a=adapter({session,accountVerifier,reply:()=>new Promise(resolve=>setTimeout(()=>resolve({ok:true,data:{kind:'unbound-guardian'}}),domainMs))});
+  let completedAt;const pending=a.port.getContext().then(result=>{completedAt=Date.now();return result;});await jest.advanceTimersByTimeAsync(totalMs);
+  expect(completedAt-startedAt).toBe(totalMs);
+  expect(await pending).toEqual({ok:true,data:{kind:'unbound-guardian'}});
+  expect(accountVerifier.getUser).toHaveBeenCalledTimes(domainMs<4000?1:0);
+  expect(accountVerifier.dispose).toHaveBeenCalledTimes(domainMs<4000?1:0);
+  expect(a.auth.signOut).not.toHaveBeenCalled();
+ }finally{jest.useRealTimers();}
+});
+test('B05 generation retry shares the original optional account verification deadline',async()=>{
+ jest.useFakeTimers();
+ try{
+  const startedAt=Date.now();
+  const session={access_token:'fixture-current',user:{id:childId,is_anonymous:false}};
+  const oldUser={id:childId,email:'old@example.com',is_anonymous:false,email_confirmed_at:'2027-01-01T00:00:00Z'};
+  const accountVerifier={getUser:jest.fn().mockImplementationOnce(()=>new Promise(resolve=>setTimeout(()=>resolve({data:{user:oldUser},error:null}),2200))).mockImplementationOnce(()=>new Promise(()=>{})),dispose:jest.fn()};
+  let domains=0;
+  const a=adapter({session,accountVerifier,reply:()=>new Promise(resolve=>setTimeout(()=>resolve({ok:true,data:{kind:'unbound-guardian'}}),++domains===1?1000:500))});
+  let completedAt;const pending=a.port.getContext().then(result=>{completedAt=Date.now();return result;});await jest.advanceTimersByTimeAsync(1000);
+  expect(accountVerifier.getUser).toHaveBeenCalledWith('fixture-current');
+  a.emitAuth('SIGNED_IN',{access_token:'fixture-other',user:{id:familyId,is_anonymous:false}});
+  await jest.advanceTimersByTimeAsync(3000);
+  expect(completedAt-startedAt).toBe(4000);
+  expect(await pending).toEqual({ok:true,data:{kind:'unbound-guardian'}});
+  expect(accountVerifier.getUser.mock.calls).toEqual([['fixture-current'],['fixture-other']]);
+  expect(accountVerifier.dispose).toHaveBeenCalledTimes(2);
+  expect(a.auth.signOut).not.toHaveBeenCalled();
  }finally{jest.useRealTimers();}
 });

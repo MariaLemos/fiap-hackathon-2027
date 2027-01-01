@@ -92,7 +92,8 @@ export function createFamilyAccessPort(url: string | undefined, publicKey: strin
   storage?: AuthSessionStorage, sessionScope?: string): FamilyAccessPort & GuardianInvitePort & TaskDefinitionPort & RoutineReadPort & GuidedTaskPort & TaskGroupPort & TaskCompletionPort {
   const config = resolveSupabaseConfig(url, publicKey);
   if (!config.ok || (sessionScope !== undefined && !id(sessionScope))) return unavailablePort();
-  const endpoint = new URL(config.config.url);
+  const {url:validatedUrl,publishableKey:validatedKey}=config.config;
+  const endpoint = new URL(validatedUrl);
   const storageKey = 'crescedia.auth.v1.' + endpoint.protocol.replace(':','') + '.' +
     endpoint.hostname.replace(/[^A-Za-z0-9_.-]/g,'_') + '.' + (endpoint.port || 'default') + (sessionScope ? '.' + sessionScope.toLowerCase() : '');
   let storageFailed = false;
@@ -104,7 +105,7 @@ export function createFamilyAccessPort(url: string | undefined, publicKey: strin
   } : undefined;
   let client: ReturnType<typeof createClient<FamilyAccessDatabase>>;
   try {
-    client = createClient<FamilyAccessDatabase>(config.config.url, config.config.publishableKey, {
+    client = createClient<FamilyAccessDatabase>(validatedUrl, validatedKey, {
       auth: { storageKey, persistSession: !!checkedStorage, storage: checkedStorage, autoRefreshToken: false, detectSessionInUrl: false },
     });
   } catch { return unavailablePort(); }
@@ -198,7 +199,9 @@ export function createFamilyAccessPort(url: string | undefined, publicKey: strin
     } finally { clearing=false; }
   }
   let accountVerifierCount=0;
-  async function getContext(): Promise<Result<AccessContext>> {
+  // Optional metadata must not consume the presentation's 5s authorization window.
+  // The public reader passes the same start through every generation retry.
+  async function getContext(optionalLabelStartedAt=Date.now()): Promise<Result<AccessContext>> {
     if (retainedRevoked) return success<AccessContext>({kind:'revoked'});
     if (blocked) return failure('unauthorized');
     const snapshot=generation;
@@ -227,14 +230,16 @@ export function createFamilyAccessPort(url: string | undefined, publicKey: strin
     // The domain RPC establishes a live unbound guardian. Only then ask Auth
     // for its current own email, never trust the cached session user email.
     // The scratch client must not remove or replace the primary session.
-    if(result.ok&&result.data.kind==='unbound-guardian'&&text(data.session.access_token)&&id(data.session.user.id)){
+    const optionalElapsed=Date.now()-optionalLabelStartedAt;
+    const optionalBudget=optionalElapsed>=0?Math.min(3000,4000-optionalElapsed):0;
+    if(optionalBudget>0&&result.ok&&result.data.kind==='unbound-guardian'&&text(data.session.access_token)&&id(data.session.user.id)){
       const accessToken=data.session.access_token,userId=data.session.user.id;
       const controller=new AbortController();
       let timer:ReturnType<typeof setTimeout>;
-      const timeout=new Promise<null>(resolve=>{timer=setTimeout(()=>{controller.abort();resolve(null);},3000);});
+      const timeout=new Promise<null>(resolve=>{timer=setTimeout(()=>{controller.abort();resolve(null);},optionalBudget);});
       let verifier:ReturnType<typeof createClient>|undefined;
       try{
-        verifier=createClient(config.config.url,config.config.publishableKey,{
+        verifier=createClient(validatedUrl,validatedKey,{
         auth:{storageKey:storageKey+'.invite-account.'+(++accountVerifierCount),persistSession:false,autoRefreshToken:false,detectSessionInUrl:false},
         global:{fetch:(input,init)=>fetch(input,{...init,signal:controller.signal})}
         });
@@ -329,12 +334,13 @@ export function createFamilyAccessPort(url: string | undefined, publicKey: strin
       // Wait for the serialized transition rather than report a transient
       // invalid_state that would unmount a public form. The internal context
       // reader used by a transition is intentionally unchanged (no self-wait).
+      const optionalLabelStartedAt=Date.now();
       for(let attempt=0;attempt<3;attempt++){
         if(transitioning) await transition;
         if(transitioning) continue;
         if(retainedRevoked) return success<AccessContext>({kind:'revoked'});
         const snapshot=generation;
-        const result=await read(getContext);
+        const result=await read(()=>getContext(optionalLabelStartedAt));
         if(!transitioning && retainedRevoked) return success<AccessContext>({kind:'revoked'});
         // Never return a response from a retired generation; only retry known
         // local races. A stable server denial (including invalid_state) stands.
