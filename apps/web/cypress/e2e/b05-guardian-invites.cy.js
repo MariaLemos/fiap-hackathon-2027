@@ -38,6 +38,16 @@ describe('B05 — convite real local e responsáveis equivalentes',()=>{
       cy.window({log:false}).then(win=>{win.location.hash='invite='+result.token;});
       cy.location('hash',{log:false}).should('eq','');
       input('Código do convite').should(field=>expect(field.val()===result.token).to.eq(true));
+      // Browser without Navigation API must discard abandoned drafts on back.
+      cy.visit('/convite',{onBeforeLoad(win){Object.defineProperty(win,'navigation',{value:undefined,configurable:true});}});
+      input('Código do convite').should('have.value','');
+      cy.window({log:false}).then(win=>{win.location.hash='invite='+('c'.repeat(64));});
+      cy.location('hash',{log:false}).should('eq','');
+      input('Código do convite').should(field=>expect(field.val()===('c'.repeat(64))).to.eq(true));
+      cy.go('back');input('Código do convite').should('have.value','');
+      cy.window({log:false}).then(win=>{win.location.hash='invite='+result.token;});
+      cy.location('hash',{log:false}).should('eq','');
+      input('Código do convite').should(field=>expect(field.val()===result.token).to.eq(true));
       input('Seu nome').type('Responsável convidado');button('Confirmar aceite').click();
       cy.contains('Não foi possível aceitar este convite.',{timeout:20000}).should('be.visible');
       cy.contains('Conta conectada: Responsável principal').should('be.visible');

@@ -37,14 +37,21 @@ export function InviteFragmentProvider({children}:PropsWithChildren){
    else update();
   };
   const navigation=(window as Window&{navigation?:EventTarget}).navigation;
+  const onPopState=()=>{
+   // In browsers without Navigation API, popstate is the traversal signal.
+   // A nonempty new fragment is still captured; a scrubbed prior entry is not.
+   if(!navigation&&window.location.pathname==='/convite'&&!window.location.hash&&!window.location.search)
+    setDraft(before=>({code:'',revision:before.revision+1,ready:true}));
+   else update();
+  };
   window.addEventListener('hashchange',update);
-  window.addEventListener('popstate',update);
+  window.addEventListener('popstate',onPopState);
   window.addEventListener('pagehide',discard);
   navigation?.addEventListener('currententrychange',onEntryChange);
   update();
   return ()=>{
    window.removeEventListener('hashchange',update);
-   window.removeEventListener('popstate',update);
+   window.removeEventListener('popstate',onPopState);
    window.removeEventListener('pagehide',discard);
    navigation?.removeEventListener('currententrychange',onEntryChange);
   };
