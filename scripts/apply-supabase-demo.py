@@ -159,6 +159,13 @@ B09_INDEXES = (
 # B10 is an exact complete three-migration suffix. Partial and future tiers fail closed.
 B10_SUFFIX = ("20261228210000", "20261228211000", "20261228212000")
 B10_VERSIONS = B09_VERSIONS + B10_SUFFIX
+B05_DEMO_VERSION = "20261228213000"
+B05_DEMO_VERSIONS = B10_VERSIONS + (B05_DEMO_VERSION,)
+# SHA256 of the exact reviewed PL/pgSQL source in the demo-only migration.
+B05_DEMO_ISSUE_SOURCE_SHA256 = (
+    "52fa0bee7c029c3ff50afed1a7d00031"
+    "c9a11b8f73064f14a07b270a6bcd22ca"
+)
 B10_TABLES = ("public.points_wallets", "public.points_history_entries",
               "public.task_approvals", "public.task_attempt_submissions")
 B10_AUTH_FUNCTIONS = (
@@ -307,9 +314,9 @@ def values(items):
 
 
 def schema_tier(versions):
-    require(isinstance(versions,(list,tuple)) and tuple(versions) in (B04_VERSIONS,B09_VERSIONS,B10_VERSIONS),
+    require(isinstance(versions,(list,tuple)) and tuple(versions) in (B04_VERSIONS,B09_VERSIONS,B10_VERSIONS,B05_DEMO_VERSIONS),
             "Unknown or incomplete migration lineage; update reviewed schema verifier before remote apply.")
-    return {B04_VERSIONS:"B04",B09_VERSIONS:"B09",B10_VERSIONS:"B10"}[tuple(versions)]
+    return {B04_VERSIONS:"B04",B09_VERSIONS:"B09",B10_VERSIONS:"B10",B05_DEMO_VERSIONS:"B05_DEMO"}[tuple(versions)]
 
 
 def sql_scalar(value):
@@ -551,6 +558,67 @@ def b10_schema_query():
       ) as b10_triggers_present"""
 
 
+def b05_demo_schema_query():
+    # The issue RPC body is reviewed exactly because a same-signature function
+    # could silently remove the approved caps or permit arbitrary recipients.
+    return f""",
+      exists (
+        select 1 from pg_catalog.pg_class c where c.oid=pg_catalog.to_regclass('private.demo_invitation_accounts')
+          and c.relkind='r' and c.relrowsecurity and pg_catalog.pg_get_userbyid(c.relowner)='postgres'
+          and not pg_catalog.has_table_privilege('anon',c.oid,'SELECT,INSERT,UPDATE,DELETE,TRUNCATE,REFERENCES,TRIGGER')
+          and not pg_catalog.has_table_privilege('authenticated',c.oid,'SELECT,INSERT,UPDATE,DELETE,TRUNCATE,REFERENCES,TRIGGER')
+          and not pg_catalog.has_table_privilege('service_role',c.oid,'SELECT,INSERT,UPDATE,DELETE,TRUNCATE,REFERENCES,TRIGGER')
+          and not pg_catalog.has_table_privilege('supabase_auth_admin',c.oid,'SELECT,INSERT,UPDATE,DELETE,TRUNCATE,REFERENCES,TRIGGER')
+          and not exists(select 1 from pg_catalog.aclexplode(coalesce(c.relacl,pg_catalog.acldefault('r',c.relowner))) acl where acl.grantee=0)
+          and not exists(select 1 from pg_catalog.pg_policy p where p.polrelid=c.oid)
+          and (select count(*) from pg_catalog.pg_attribute a where a.attrelid=c.oid and a.attnum>0 and not a.attisdropped)=2
+          and exists(select 1 from pg_catalog.pg_attribute a where a.attrelid=c.oid and a.attname='auth_user_id'
+            and a.attnum>0 and not a.attisdropped and a.atttypid='pg_catalog.uuid'::regtype and a.attnotnull)
+          and exists(select 1 from pg_catalog.pg_attribute a join pg_catalog.pg_attrdef d on d.adrelid=a.attrelid and d.adnum=a.attnum
+            where a.attrelid=c.oid and a.attname='enrolled_at' and a.attnum>0 and not a.attisdropped
+            and a.atttypid='pg_catalog.timestamptz'::regtype and a.attnotnull
+            and pg_catalog.pg_get_expr(d.adbin,d.adrelid,true)='clock_timestamp()')
+          and exists(select 1 from pg_catalog.pg_constraint k where k.conrelid=c.oid and k.contype='p' and k.convalidated
+            and k.conkey=array[(select a.attnum from pg_catalog.pg_attribute a where a.attrelid=c.oid and a.attname='auth_user_id')])
+          and exists(select 1 from pg_catalog.pg_constraint k where k.conrelid=c.oid and k.contype='f' and k.convalidated
+            and k.confrelid='auth.users'::regclass and k.confdeltype='c'
+            and k.conkey=array[(select a.attnum from pg_catalog.pg_attribute a where a.attrelid=c.oid and a.attname='auth_user_id')]
+            and k.confkey=array[(select a.attnum from pg_catalog.pg_attribute a where a.attrelid='auth.users'::regclass and a.attname='id')])
+      ) as b05_demo_invite_accounts_protected,
+      not exists (
+        select 1 from private.demo_invitation_accounts a
+        left join auth.users u on u.id=a.auth_user_id
+        left join private.demo_auth_origins o on o.auth_user_id=a.auth_user_id
+        where u.id is null or u.deleted_at is not null or u.is_anonymous or u.email is null
+          or u.email_confirmed_at is null or o.origin is distinct from 'guardian'
+      ) as b05_demo_invite_enrollments_valid,
+      exists (
+        select 1 from pg_catalog.pg_proc p
+        where p.oid=pg_catalog.to_regprocedure('public.issue_guardian_invitation(uuid,uuid,text,uuid)')
+          and p.prosecdef and p.provolatile='v' and p.prorettype='pg_catalog.jsonb'::regtype
+          and p.pronargdefaults=1 and p.proconfig=array['search_path=""']
+          and pg_catalog.pg_get_userbyid(p.proowner)='postgres'
+          and pg_catalog.has_function_privilege('service_role',p.oid,'EXECUTE')
+          and not pg_catalog.has_function_privilege('anon',p.oid,'EXECUTE')
+          and not pg_catalog.has_function_privilege('authenticated',p.oid,'EXECUTE')
+          and not pg_catalog.has_function_privilege('supabase_auth_admin',p.oid,'EXECUTE')
+          and not exists(select 1 from pg_catalog.aclexplode(coalesce(p.proacl,pg_catalog.acldefault('f',p.proowner))) acl
+            where acl.grantee=0 and acl.privilege_type='EXECUTE')
+          and pg_catalog.encode(pg_catalog.sha256(pg_catalog.convert_to(p.prosrc,'UTF8')),'hex')='{B05_DEMO_ISSUE_SOURCE_SHA256}'
+      ) as b05_demo_invite_issue_contract,
+      exists (
+        select 1 from pg_catalog.pg_index i join pg_catalog.pg_class c on c.oid=i.indexrelid
+          join pg_catalog.pg_am am on am.oid=c.relam
+        where i.indrelid='private.family_invitation_audit'::regclass and c.relname='family_invitation_audit_demo_window_idx'
+          and i.indisvalid and i.indisready and not i.indisunique and am.amname='btree'
+          and i.indnkeyatts=2 and i.indnatts=2 and i.indoption::text='0 0'
+          and pg_catalog.pg_get_indexdef(i.indexrelid,1,true)='created_at'
+          and pg_catalog.pg_get_indexdef(i.indexrelid,2,true)='invitation_id'
+          and lower(regexp_replace(replace(pg_catalog.pg_get_expr(i.indpred,i.indrelid,true),'::text',''),'[[:space:]()"]','','g'))
+            ='action=anyarray[''issued'',''resent'']'
+      ) as b05_demo_invite_audit_index"""
+
+
 def schema_query(versions):
     tier=schema_tier(versions)
     base = f"""select
@@ -623,7 +691,9 @@ def schema_query(versions):
         select 1 from auth.users u left join private.demo_auth_origins o on o.auth_user_id=u.id
         where u.deleted_at is null and u.is_anonymous is true and o.origin is distinct from 'anonymous'
       ) as demo_existing_anonymous_marked"""
-    return base + (b09_schema_query() if tier in ("B09","B10") else "") + (b10_schema_query() if tier=="B10" else "")
+    return (base + (b09_schema_query() if tier in ("B09","B10","B05_DEMO") else "")
+            + (b10_schema_query() if tier in ("B10","B05_DEMO") else "")
+            + (b05_demo_schema_query() if tier=="B05_DEMO" else ""))
 
 
 SCHEMA_OK = {"public_tables_protected": True, "private_tables_protected": True,
@@ -653,10 +723,19 @@ B10_SCHEMA_OK = {name: True for name in (
     "b10_triggers_present",
 )}
 
+B05_DEMO_SCHEMA_OK = {name: True for name in (
+    "b05_demo_invite_accounts_protected",
+    "b05_demo_invite_enrollments_valid",
+    "b05_demo_invite_issue_contract",
+    "b05_demo_invite_audit_index",
+)}
+
+
 def expected_schema(versions):
     tier=schema_tier(versions)
-    return {**SCHEMA_OK, **(B09_SCHEMA_OK if tier in ("B09","B10") else {}),
-            **(B10_SCHEMA_OK if tier=="B10" else {})}
+    return {**SCHEMA_OK, **(B09_SCHEMA_OK if tier in ("B09","B10","B05_DEMO") else {}),
+            **(B10_SCHEMA_OK if tier in ("B10","B05_DEMO") else {}),
+            **(B05_DEMO_SCHEMA_OK if tier=="B05_DEMO" else {})}
 
 
 
@@ -667,10 +746,12 @@ def verify_schema(token, versions):
             and set(payload[0]) == set(expected) and all(v is True for v in payload[0].values()),
             "Read-only remote schema/privilege validation failed; do not deploy.")
     print("Expected B04-B08 tables, RLS, grants, restricted RPCs, readiness signature and restricted demo Auth hook verified.")
-    if schema_tier(versions) in ("B09","B10"):
+    if schema_tier(versions) in ("B09","B10","B05_DEMO"):
         print("B09 RPC-only tables, private overlap tables, scoped RPCs, columns, keys, constraints and indexes verified.")
-    if schema_tier(versions)=="B10":
+    if schema_tier(versions) in ("B10","B05_DEMO"):
         print("B10 wallet, immutable credit and attempt provenance tables, scoped policies, RPCs, physical constraints, indexes and triggers verified.")
+    if schema_tier(versions)=="B05_DEMO":
+        print("B05 restricted demo invitation enrollment, exact issue contract and attempt-window index verified.")
     # Aggregate-only inventory. No email, auth UID, metadata, or pairing code is
     # returned. Unenrolled adults remain blocked; enrollment is a separate
     # operator decision. This is not a readback of hosted Auth settings.
@@ -779,6 +860,9 @@ def self_test():
         with patch(__name__+".management",return_value=[{**SCHEMA_OK,name:False}]):
             rejects(verify_schema,"fixture",versions)
     assert schema_tier(versions)=="B04" and schema_tier(list(B09_VERSIONS))=="B09" and schema_tier(B10_VERSIONS)=="B10"
+    assert schema_tier(B05_DEMO_VERSIONS)=="B05_DEMO"
+    assert not any(name in schema_query(B10_VERSIONS) for name in B05_DEMO_SCHEMA_OK)
+    assert all(name in schema_query(B05_DEMO_VERSIONS) for name in (*B09_SCHEMA_OK,*B10_SCHEMA_OK,*B05_DEMO_SCHEMA_OK))
     assert not any(name in schema_query(B09_VERSIONS) for name in B10_SCHEMA_OK)
     assert all(name in schema_query(B10_VERSIONS) for name in (*B09_SCHEMA_OK,*B10_SCHEMA_OK))
     assert not any(name in schema_query(versions) for name in B09_SCHEMA_OK)
@@ -790,9 +874,9 @@ def self_test():
     except ModuleNotFoundError:
         pass
     else:
-        assert all(len(parse_sql(schema_query(v)))==1 for v in (B04_VERSIONS,B09_VERSIONS,B10_VERSIONS))
-        print("All three exact generated schema verifier queries parsed.")
-    for bad in ([], versions[:-1], list(reversed(versions)), versions+["20261228210000"], list(B09_VERSIONS)+["20261228210000"], list(B10_VERSIONS[:-1]), list(B10_VERSIONS)+["20261228213000"]):
+        assert all(len(parse_sql(schema_query(v)))==1 for v in (B04_VERSIONS,B09_VERSIONS,B10_VERSIONS,B05_DEMO_VERSIONS))
+        print("All four exact generated schema verifier queries parsed.")
+    for bad in ([], versions[:-1], list(reversed(versions)), versions+["20261228210000"], list(B09_VERSIONS)+["20261228210000"], list(B10_VERSIONS[:-1]), list(B10_VERSIONS)+["20261228214000"], list(B05_DEMO_VERSIONS)+["20261228215000"]):
         rejects(schema_tier,bad)
         with patch(__name__+".management") as api:
             rejects(verify_schema,"fixture",bad)
@@ -826,6 +910,20 @@ def self_test():
         rejects(verify_schema,"fixture",B09_VERSIONS)
     with patch(__name__+".management",return_value=[b09_expected]):
         rejects(verify_schema,"fixture",B10_VERSIONS)
+    b05_demo_expected=expected_schema(B05_DEMO_VERSIONS)
+    with patch(__name__+".management",side_effect=[[b05_demo_expected],[inventory]]) as api:
+        verify_schema("fixture",B05_DEMO_VERSIONS)
+        assert api.call_count==2 and all(c.args[3]["read_only"] is True for c in api.call_args_list)
+    for name in B05_DEMO_SCHEMA_OK:
+        with patch(__name__+".management",return_value=[{**b05_demo_expected,name:False}]):
+            rejects(verify_schema,"fixture",B05_DEMO_VERSIONS)
+        with patch(__name__+".management",return_value=[{k:v for k,v in b05_demo_expected.items() if k!=name}]):
+            rejects(verify_schema,"fixture",B05_DEMO_VERSIONS)
+    with patch(__name__+".management",return_value=[b10_expected]):
+        rejects(verify_schema,"fixture",B05_DEMO_VERSIONS)
+    with patch(__name__+".management",return_value=[b05_demo_expected]):
+        rejects(verify_schema,"fixture",B10_VERSIONS)
+    assert expected_suffix(B05_DEMO_VERSION,list(B05_DEMO_VERSIONS))==[B05_DEMO_VERSION]
     assert expected_suffix(",".join(B10_SUFFIX),list(B10_VERSIONS))==list(B10_SUFFIX)
     # Exercise the actual shared dry-run routine and callback ordering offline,
     # including malformed plan refusal before any apply callback can execute.
