@@ -114,11 +114,28 @@ appId: com.hackathon2027.app
     visible: "Painel semanal"
     timeout: 20000
 - tapOn: "Criança Android A"
+- extendedWaitUntil:
+    visible:
+      text: "Criança Android A"
+      selected: true
+    timeout: 20000
+# B10 inserts the selected child's independently loaded wallet above the counts.
+# Wait for its verified balance before scrolling, not the previous child layout.
 - scrollUntilVisible:
     element:
-      text: "Pendentes"
+      id: points-wallet-balance
+      text: "0 pontos"
     direction: DOWN
     timeout: 20000
+- assertVisible:
+    id: points-wallet-balance
+    text: "0 pontos"
+- scrollUntilVisible:
+    element:
+      id: routine-count-pending
+    direction: DOWN
+    timeout: 20000
+    centerElement: true
 - assertVisible: "Pendentes"
 - takeScreenshot: "b07-semana-android"
 - scrollUntilVisible:
@@ -137,11 +154,28 @@ appId: com.hackathon2027.app
     direction: UP
     timeout: 20000
 - tapOn: "Criança Android B"
+- extendedWaitUntil:
+    visible:
+      text: "Criança Android B"
+      selected: true
+    timeout: 20000
+# B10 inserts the selected child's independently loaded wallet above the counts.
+# Wait for its verified balance before scrolling, not the previous child layout.
 - scrollUntilVisible:
     element:
-      text: "Pendentes"
+      id: points-wallet-balance
+      text: "0 pontos"
     direction: DOWN
     timeout: 20000
+- assertVisible:
+    id: points-wallet-balance
+    text: "0 pontos"
+- scrollUntilVisible:
+    element:
+      id: routine-count-pending
+    direction: DOWN
+    timeout: 20000
+    centerElement: true
 - assertVisible: "Pendentes"
 - scrollUntilVisible:
     element:
