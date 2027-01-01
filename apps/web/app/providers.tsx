@@ -3,6 +3,7 @@ import { useEffect, useState, type PropsWithChildren } from 'react';
 import { flushSync } from 'react-dom';
 import { WebNavigation } from './navigation';
 import { WebForegroundGuard } from './web-foreground-guard';
+import { InviteFragmentProvider } from './convite/invite-fragment-provider';
 import { useServerInsertedHTML } from 'next/navigation';
 import { UIProvider, tamaguiConfig } from '@hackathon/ui';
 import { FamilyAccessProvider,createTimerStore,type TimerStore } from '@hackathon/presentation';
@@ -79,5 +80,5 @@ export function AppProviders({ children }: PropsWithChildren) {
   useServerInsertedHTML(() => (
     <style id="tamagui-css" dangerouslySetInnerHTML={{ __html: tamaguiConfig.getCSS() }} />
   ));
-  return <UIProvider><WebNavigation><FamilyAccessProvider port={port} deviceLabel="Navegador" active={active} timerStore={timerStore} enforceAuthorizationFreshness><WebForegroundGuard>{children}</WebForegroundGuard></FamilyAccessProvider></WebNavigation></UIProvider>;
+  return <UIProvider><WebNavigation><FamilyAccessProvider port={port} deviceLabel="Navegador" active={active} timerStore={timerStore} enforceAuthorizationFreshness><InviteFragmentProvider><WebForegroundGuard>{children}</WebForegroundGuard></InviteFragmentProvider></FamilyAccessProvider></WebNavigation></UIProvider>;
 }

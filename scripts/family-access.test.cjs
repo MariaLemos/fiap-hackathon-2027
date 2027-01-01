@@ -184,7 +184,7 @@ test('B05 failed invitation after explicit login clears temporary adult credenti
   expect(await a.port.getContext()).toEqual({ok:true,data:{kind:'signed-out'}});
 });
 test('B05 differentiates authentication failure before any acceptance RPC',async()=>{
-  for(const [error,expected] of [[{code:'invalid_credentials'},'invalid_credentials'],[{code:'email_not_confirmed'},'email_confirmation_required'],[{status:429},'rate_limited'],[{status:503},'unavailable']]){
+  for(const [error,expected] of [[{code:'invalid_credentials'},'invalid_credentials'],[{code:'email_not_confirmed'},'email_confirmation_required'],[{status:429},'rate_limited'],[{status:0},'unavailable'],[{status:503},'unavailable']]){
     const a=adapter();a.auth.signInWithPassword.mockResolvedValueOnce({error});
     expect(await a.port.acceptGuardianInvite({token:'a'.repeat(64),displayName:'Fixture',credentials:{email:'fixture@example.com',password:'synthetic'}})).toEqual({ok:false,error:expected});
     expect(a.rpc).not.toHaveBeenCalled();expect(a.auth.signOut).not.toHaveBeenCalled();

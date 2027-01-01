@@ -30,7 +30,14 @@ describe('B05 — convite real local e responsáveis equivalentes',()=>{
       cy.location('hash',{log:false}).should('eq','');
       cy.contains('Conta conectada: Responsável principal',{timeout:20000}).should('be.visible');
       input('E-mail do convite').should('not.exist');
-      input('Código do convite').should(field=>expect(field.val().length).to.eq(64));
+      input('Código do convite').should(field=>expect(field.val()===result.token).to.eq(true));
+      // A new link on the same page is scrubbed and must replace the previous draft.
+      cy.window({log:false}).then(win=>{win.location.hash='invite='+('b'.repeat(64));});
+      cy.location('hash',{log:false}).should('eq','');
+      input('Código do convite').should(field=>expect(field.val()===('b'.repeat(64))).to.eq(true));
+      cy.window({log:false}).then(win=>{win.location.hash='invite='+result.token;});
+      cy.location('hash',{log:false}).should('eq','');
+      input('Código do convite').should(field=>expect(field.val()===result.token).to.eq(true));
       input('Seu nome').type('Responsável convidado');button('Confirmar aceite').click();
       cy.contains('Não foi possível aceitar este convite.',{timeout:20000}).should('be.visible');
       cy.contains('Conta conectada: Responsável principal').should('be.visible');

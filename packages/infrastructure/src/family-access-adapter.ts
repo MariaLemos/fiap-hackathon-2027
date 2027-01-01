@@ -264,7 +264,7 @@ export function createFamilyAccessPort(url: string | undefined, publicKey: strin
       if(!data.session) {
         if(!input.credentials) return failure('unauthorized');
         const signed=await client.auth.signInWithPassword({email:input.credentials.email.trim(),password:input.credentials.password});
-        if(signed.error) return failure(signed.error.code==='invalid_credentials'?'invalid_credentials':signed.error.code==='email_not_confirmed'?'email_confirmation_required':signed.error.status===429?'rate_limited':signed.error.status!==undefined&&signed.error.status>=500?'unavailable':'unauthorized');
+        if(signed.error) return failure(signed.error.code==='invalid_credentials'?'invalid_credentials':signed.error.code==='email_not_confirmed'?'email_confirmation_required':signed.error.status===429?'rate_limited':(signed.error.status===0||signed.error.status!==undefined&&signed.error.status>=500)?'unavailable':'unauthorized');
         if(!signed.data.session||signed.data.session.user.is_anonymous||storageFailed) {
           await clearSession(); retainedRevoked=oldRevoked; identityChanged(); return failure('unauthorized');
         }
