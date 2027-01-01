@@ -415,16 +415,26 @@ test('B05 optional account label fails closed without changing current authorize
   expect(a.auth.signOut).not.toHaveBeenCalled();expect(a.auth.signInWithPassword).not.toHaveBeenCalled();
  }
 });
-test('B05 stale unbound email verification cannot publish across an identity transition',async()=>{
+test.each([
+ ['verified fresh label',{data:{user:{id:familyId,email:'new@example.com',is_anonymous:false,email_confirmed_at:'2027-01-01T00:00:00Z'}},error:null},{kind:'unbound-guardian',accountEmail:'new@example.com'}],
+ ['unavailable fresh label',{data:{user:null},error:{status:503}},{kind:'unbound-guardian'}]
+])('B05 stale unbound verification is discarded and retries current identity: %s',async(_name,freshReply,expected)=>{
  const session={access_token:'fixture-current',user:{id:childId,is_anonymous:false}};
  let resolve,started;
  const entered=new Promise(ok=>{started=ok;});
- const accountVerifier={getUser:jest.fn(()=>{started();return new Promise(ok=>{resolve=ok;});}),dispose:jest.fn()};
+ const accountVerifier={getUser:jest.fn()
+  .mockImplementationOnce(()=>{started();return new Promise(ok=>{resolve=ok;});})
+  .mockResolvedValueOnce(freshReply),dispose:jest.fn()};
  const a=adapter({session,accountVerifier,reply:{ok:true,data:{kind:'unbound-guardian'}}});
  const pending=a.port.getContext();await entered;
  a.emitAuth('SIGNED_IN',{access_token:'fixture-other',user:{id:familyId,is_anonymous:false}});
  resolve({data:{user:{id:childId,email:'old@example.com',is_anonymous:false,email_confirmed_at:'2027-01-01T00:00:00Z'}},error:null});
- expect(await pending).toEqual({ok:false,error:'invalid_state'});expect(a.auth.signOut).not.toHaveBeenCalled();
+ // The public reader discards the retired generation and retries the actual current session.
+ expect(await pending).toEqual({ok:true,data:expected});
+ expect(a.calls).toEqual([['access_context',{}],['access_context',{}]]);
+ expect(accountVerifier.getUser.mock.calls).toEqual([['fixture-current'],['fixture-other']]);
+ expect(accountVerifier.dispose).toHaveBeenCalledTimes(2);
+ expect(a.auth.signOut).not.toHaveBeenCalled();expect(a.auth.signInWithPassword).not.toHaveBeenCalled();
 });
 test('B05 optional account label times out without primary signout',async()=>{
  jest.useFakeTimers();
