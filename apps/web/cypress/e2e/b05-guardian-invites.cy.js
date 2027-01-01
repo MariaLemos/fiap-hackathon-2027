@@ -25,8 +25,8 @@ describe('B05 — convite real local e responsáveis equivalentes',()=>{
     cy.injectAxe();cy.checkA11y('main');cy.screenshot('b05-coordenacao-1280');
     cy.task('b05InviteFixture',{action:'capture',email:guest},{log:false,timeout:60000}).then(result=>{
       // The issuer is still signed in and must not consume the recipient's invite.
-      cy.request('/convite').its('headers').its('referrer-policy').should('eq','no-referrer');
       cy.visit('/convite#invite='+result.token,{log:false});
+      cy.get('meta[name=referrer]').should('have.attr','content','no-referrer');
       cy.location('hash',{log:false}).should('eq','');
       cy.contains('Conta conectada: Responsável principal',{timeout:20000}).should('be.visible');
       input('E-mail do convite').should('not.exist');
