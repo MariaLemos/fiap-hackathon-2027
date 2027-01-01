@@ -24,9 +24,20 @@ describe('B05 — convite real local e responsáveis equivalentes',()=>{
     cy.contains(guest).should('be.visible');cy.contains('Aguardando aceite').should('be.visible');
     cy.injectAxe();cy.checkA11y('main');cy.screenshot('b05-coordenacao-1280');
     cy.task('b05InviteFixture',{action:'capture',email:guest},{log:false,timeout:60000}).then(result=>{
-      button('Voltar para configurações').click();cy.get('a[aria-label="Voltar à área principal"]').click();
-      cy.get('[data-testid="family-signout"]').click();cy.location('pathname',{timeout:20000}).should('eq','/entrar');
-      button('Recebi um convite').click();cy.viewport(320,640);
+      // The issuer is still signed in and must not consume the recipient's invite.
+      cy.request('/convite').its('headers').its('referrer-policy').should('eq','no-referrer');
+      cy.visit('/convite#invite='+result.token,{log:false});
+      cy.location('hash',{log:false}).should('eq','');
+      cy.contains('Conta conectada: Responsável principal',{timeout:20000}).should('be.visible');
+      input('E-mail do convite').should('not.exist');
+      input('Código do convite').should(field=>expect(field.val().length).to.eq(64));
+      input('Seu nome').type('Responsável convidado');button('Confirmar aceite').click();
+      cy.contains('Não foi possível aceitar este convite.',{timeout:20000}).should('be.visible');
+      cy.contains('Conta conectada: Responsável principal').should('be.visible');
+      button('Usar outra conta').click();
+      input('E-mail do convite').should('be.visible');
+      input('Código do convite').should(field=>expect(field.val().length).to.eq(64));
+      cy.visit('/convite');cy.viewport(320,640);
       cy.contains('Aceitar convite').should('be.visible');
       button('Confirmar aceite').click();
       input('Código do convite').should('have.attr','aria-invalid','true');
@@ -36,7 +47,10 @@ describe('B05 — convite real local e responsáveis equivalentes',()=>{
       button('Confirmar aceite').click();
       input('E-mail do convite').should('have.attr','aria-invalid','true').should('be.focused');
       input('Senha').should('have.attr','aria-invalid','true');
-      input('E-mail do convite').type(guest);input('Senha').type(password,{log:false});
+      input('E-mail do convite').type(guest);input('Senha').type('synthetic-wrong-password',{log:false});
+      button('Confirmar aceite').click();
+      cy.contains('E-mail ou senha incorretos.',{timeout:20000}).should('be.visible');
+      input('Senha').should('have.attr','aria-invalid','true').should('be.focused').clear().type(password,{log:false});
       button('Confirmar aceite').click();
       cy.contains('Não foi possível aceitar este convite.',{timeout:20000}).should('be.visible');
       input('Código do convite').should('have.attr','aria-invalid','true').should('be.focused').then(field=>{
@@ -46,8 +60,12 @@ describe('B05 — convite real local e responsáveis equivalentes',()=>{
       cy.get('body').then(body=>expect(body[0].scrollWidth).to.be.at.most(320));
       cy.injectAxe();cy.checkA11y('main');
       cy.screenshot('b05-aceite-erro-320');
-      input('Código do convite').clear().type(result.token,{log:false}).focus();
-      cy.press(Cypress.Keyboard.Keys.ENTER);
+      cy.visit('/convite#invite='+result.token,{log:false});
+      cy.location('hash',{log:false}).should('eq','');
+      cy.location('pathname').should('eq','/convite');
+      input('Código do convite').should(field=>expect(field.val().length).to.eq(64));
+      input('E-mail do convite').type(guest);input('Senha').type(password,{log:false});input('Seu nome').type('Responsável convidado');
+      input('Código do convite').focus();cy.press(Cypress.Keyboard.Keys.ENTER);
     });
     cy.location('pathname',{timeout:20000}).should('eq','/adulto/familia');
     cy.contains('Responsável convidado').should('be.visible');button('Acesso de Criança B05').should('be.visible');

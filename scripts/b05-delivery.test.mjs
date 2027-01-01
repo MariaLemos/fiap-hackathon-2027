@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { deliverInvite } from '../supabase/functions/guardian-invite/delivery.ts';
+import { takeInviteCode } from '../apps/web/app/convite/invite-fragment.ts';
 
 // All identities, codes, credentials and network responses in this suite are
 // synthetic. Every test injects a request function or a closed routing stub.
@@ -41,7 +42,7 @@ function assertPrivateLogs(logs) {
   }
 }
 
-function assertBrevoRequest(url, options) {
+function assertBrevoRequest(url, options, fragmentEnabled=false) {
   assert.equal(url, 'https://api.brevo.com/v3/smtp/email');
   assert.equal(options.method, 'POST');
   assert.deepEqual(options.headers, { 'content-type': 'application/json', 'api-key': fixtureCredential });
@@ -51,7 +52,7 @@ function assertBrevoRequest(url, options) {
     sender: { name: 'CresceDia', email: sender },
     to: [{ email: recipient }],
     subject,
-    textContent: expectedBody,
+    textContent: expectedBody + '\nAbra seu convite: https://crescedia-demo.vercel.app/convite' + (fragmentEnabled?'#invite='+inviteCode:'') + '\nSe o código não for preenchido, copie o código completo acima.',
   });
   assert.equal(options.body.includes(fixtureCredential), false, 'Provider credential belongs only in its header');
 }
@@ -216,4 +217,22 @@ test('Edge records provider acceptance or failure once, with no invitation code/
   }
   assertPrivateLogs(logs);
   assert.equal(logs.join('\n').includes(serviceCredential), false);
+});
+
+
+test('B05 link is token-free by default; only exact enabled configuration permits a fragment', async t=>{
+  forbidNetwork(t);const logs=captureConsole(t);
+  for(const flag of [undefined,'false','TRUE','true']) {
+    let calls=0;
+    const request=async(url,options)=>{calls++;assertBrevoRequest(url,options,flag==='true');return new Response(null,{status:201});};
+    assert.equal(await deliverInvite(mail,env({...configured,CRESCEDIA_INVITE_FRAGMENT_EMAIL_ENABLED:flag}),request),true);
+    assert.equal(calls,1);
+  }
+  assertPrivateLogs(logs);
+});
+
+test('B05 takes only exact invite fragment, never query or auth tokens, and removes it before use',()=>{
+  const cases=[['#invite='+inviteCode,'','/convite',inviteCode,true],['#invite='+inviteCode.toUpperCase(),'','/convite',inviteCode,true],['#invite='+inviteCode+'&invite='+inviteCode,'','/convite','',true],['#invite='+inviteCode,'?invite=x','/convite','',true],['#access_token=fixture','','/convite','',true],['#invite=short','','/convite','',true],['#invite='+('z'.repeat(64)),'','/convite','',true],['#invite=%61'+inviteCode.slice(1),'','/convite','',true],['','','/convite','',false],['#invite='+inviteCode,'','/adulto/familia','',false],['','?invite='+inviteCode,'/convite','',true]];
+  for(const [hash,search,pathname,wanted,scrubbed] of cases){const calls=[];const state={fixture:true};const history={state,replaceState:(...args)=>calls.push(args)};assert.equal(takeInviteCode({hash,search,pathname},history),wanted);assert.deepEqual(calls,scrubbed?[[state,'',pathname]]:[]);}
+  assert.equal(takeInviteCode({hash:'#invite='+inviteCode,search:'',pathname:'/convite'},{state:null,replaceState:()=>{throw Error('synthetic');}}),'');
 });

@@ -1,5 +1,5 @@
 export type AccessError = 'unauthorized' | 'forbidden' | 'validation_error' | 'conflict' | 'invalid_state'
-  | 'invalid_code' | 'rate_limited' | 'unavailable' | 'email_confirmation_required';
+  | 'invalid_code' | 'invalid_credentials' | 'rate_limited' | 'unavailable' | 'email_confirmation_required';
 export type AccessResult<T> = { ok: true; data: T } | { ok: false; error: AccessError };
 export type Result<T> = AccessResult<T>;
 

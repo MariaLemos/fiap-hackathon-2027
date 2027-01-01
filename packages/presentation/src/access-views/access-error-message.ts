@@ -2,6 +2,7 @@ import type { AccessError } from '@hackathon/core';
 export function accessErrorMessage(code: AccessError): string {
   switch (code) {
     case 'email_confirmation_required': return 'Confirme seu e-mail antes de entrar.';
+    case 'invalid_credentials': return 'E-mail ou senha incorretos. Use a conta que recebeu o convite.';
     case 'unauthorized': return 'Não foi possível confirmar seu acesso. Entre novamente.';
     case 'forbidden': return 'Você não tem acesso a esta ação.';
     case 'validation_error': return 'Revise as informações e tente novamente.';

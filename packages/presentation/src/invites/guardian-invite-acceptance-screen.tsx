@@ -1,5 +1,5 @@
 'use client';
-import { useEffect } from 'react';
+import { useEffect, useState } from 'react';
 import { useForm } from 'react-hook-form';
 import { zodResolver } from '@hookform/resolvers/zod';
 import { AccessAction,AccessField,AccessPanel,BrandText,ScreenFrame,Surface } from '@hackathon/ui';
@@ -9,20 +9,30 @@ import { emailSchema,acceptSchema,type AcceptInput } from './invite-schema';
 import { useInviteField } from './use-invite-field';
 import { useAction } from './use-invite-action';
 import { Problem } from './problem';
-export function GuardianInviteAcceptanceScreen(){
-  const {state,guardianInvites}=useFamilyAccess(),nav=useAppNavigation();
+export function GuardianInviteAcceptanceScreen({initialToken=''}:{initialToken?:string}={}){
+  const {state,guardianInvites,signOut}=useFamilyAccess(),nav=useAppNavigation();
   const action=useAction();
+  const [switching,setSwitching]=useState(false);
+  const busy=action.pending||switching||state.status!=='ready';
   const context=state.status==='ready'?state.context:null;
   const needsLogin=context?.kind!=='guardian'&&context?.kind!=='unbound-guardian';
-  const form=useForm<AcceptInput>({resolver:zodResolver(acceptSchema),defaultValues:{token:'',displayName:'',email:'',password:''},mode:'onTouched'});
+  const form=useForm<AcceptInput>({resolver:zodResolver(acceptSchema),defaultValues:{token:initialToken,displayName:'',email:'',password:''},mode:'onTouched'});
   const code=useInviteField(form.control,'token'),name=useInviteField(form.control,'displayName'),email=useInviteField(form.control,'email'),password=useInviteField(form.control,'password');
   useEffect(()=>{
     if(action.error==='invalid_code'&&!action.pending){
       form.setError('token',{type:'server',message:"Não foi possível aceitar este convite. Confira o código, o e-mail confirmado e se o convite ainda está válido."});
       form.setFocus('token');
+    } else if(action.error==='invalid_credentials'&&!action.pending){
+      form.setError('password',{type:'server',message:'E-mail ou senha incorretos. Use a conta que recebeu o convite.'});
+      form.setFocus('password');
     }
   },[action.error,action.pending,form.setError,form.setFocus]);
-  const submit=()=>{void form.handleSubmit(value=>{
+  const switchAccount=async()=>{
+    if(busy)return; setSwitching(true); action.setError(undefined);
+    form.setValue('email',''); form.setValue('password','');
+    try { await signOut(); } finally { setSwitching(false); }
+  };
+  const submit=()=>{if(busy)return;void form.handleSubmit(value=>{
     if(!guardianInvites){action.setError('unavailable');return;}
     if(needsLogin){
       const invalidEmail=!emailSchema.safeParse({email:value.email}).success;
@@ -36,13 +46,14 @@ export function GuardianInviteAcceptanceScreen(){
   return <ScreenFrame logo={nav.logo}><AccessPanel><BrandText title>Aceitar convite</BrandText>
     <BrandText>Use o código recebido por e-mail. Apenas o destinatário com e-mail confirmado pode aceitar.</BrandText>
     <Surface>
-      {needsLogin&&<><AccessField label="E-mail do convite" testID="accept-email" kind="email" field={email} required disabled={action.pending}/><AccessField label="Senha" testID="accept-password" kind="password" field={password} required disabled={action.pending}/></>}
-      <AccessField label="Seu nome" testID="accept-name" field={name} required disabled={action.pending}/>
-      <AccessField label="Código do convite" testID="accept-code" kind="code" field={code} required hint="Cole o código completo recebido no e-mail." disabled={action.pending} onSubmit={submit}/>
-      <Problem error={action.error==='invalid_code'?undefined:action.error}/>
-      <AccessAction testID="invite-accept-submit" disabled={action.pending} onPress={submit}>{action.pending?'Aguarde…':'Confirmar aceite'}</AccessAction>
-      {needsLogin&&<AccessAction secondary disabled={action.pending} onPress={()=>nav.replace(routes.signup)}>Criar conta e confirmar e-mail</AccessAction>}
-      <AccessAction secondary disabled={action.pending} onPress={()=>nav.replace(context?.kind==='guardian'||context?.kind==='unbound-guardian'?routes.family:routes.login)}>Voltar</AccessAction>
+      {!needsLogin&&<><BrandText>{context?.kind==='guardian'?'Conta conectada: '+context.profile.displayName:'Conta de responsável conectada'}</BrandText><BrandText>Confirme que esta é a conta que recebeu o convite.</BrandText><AccessAction secondary disabled={busy} onPress={()=>{void switchAccount();}}>Usar outra conta</AccessAction></>}
+      {needsLogin&&<><AccessField label="E-mail do convite" testID="accept-email" kind="email" field={email} required disabled={busy}/><AccessField label="Senha" testID="accept-password" kind="password" field={password} required disabled={busy}/></>}
+      <AccessField label="Seu nome" testID="accept-name" field={name} required disabled={busy}/>
+      <AccessField label="Código do convite" testID="accept-code" kind="invitation-code" field={code} required hint="Se não estiver preenchido, copie o código completo recebido no e-mail." disabled={busy} onSubmit={submit}/>
+      <Problem error={action.error==='invalid_code'||action.error==='invalid_credentials'?undefined:action.error}/>
+      <AccessAction testID="invite-accept-submit" disabled={busy} onPress={submit}>{action.pending?'Aguarde…':'Confirmar aceite'}</AccessAction>
+      {needsLogin&&<AccessAction secondary disabled={busy} onPress={()=>nav.replace(routes.signup)}>Criar conta e confirmar e-mail</AccessAction>}
+      <AccessAction secondary disabled={busy} onPress={()=>nav.replace(context?.kind==='guardian'||context?.kind==='unbound-guardian'?routes.family:routes.login)}>Voltar</AccessAction>
     </Surface>
   </AccessPanel></ScreenFrame>;
 }

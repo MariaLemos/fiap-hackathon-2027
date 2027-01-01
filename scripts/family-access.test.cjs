@@ -183,6 +183,29 @@ test('B05 failed invitation after explicit login clears temporary adult credenti
   expect(a.auth.signOut).toHaveBeenCalledWith({scope:'local'});
   expect(await a.port.getContext()).toEqual({ok:true,data:{kind:'signed-out'}});
 });
+test('B05 differentiates authentication failure before any acceptance RPC',async()=>{
+  for(const [error,expected] of [[{code:'invalid_credentials'},'invalid_credentials'],[{code:'email_not_confirmed'},'email_confirmation_required'],[{status:429},'rate_limited'],[{status:503},'unavailable']]){
+    const a=adapter();a.auth.signInWithPassword.mockResolvedValueOnce({error});
+    expect(await a.port.acceptGuardianInvite({token:'a'.repeat(64),displayName:'Fixture',credentials:{email:'fixture@example.com',password:'synthetic'}})).toEqual({ok:false,error:expected});
+    expect(a.rpc).not.toHaveBeenCalled();expect(a.auth.signOut).not.toHaveBeenCalled();
+  }
+});
+test('B05 does not switch an authenticated session even when stale form supplies credentials',async()=>{
+  const a=adapter({session:{user:{is_anonymous:false}}});
+  expect(await a.port.acceptGuardianInvite({token:'a'.repeat(64),displayName:'Fixture',credentials:{email:'fixture@example.com',password:'synthetic'}})).toEqual({ok:false,error:'invalid_state'});
+  expect(a.auth.signInWithPassword).not.toHaveBeenCalled();expect(a.rpc).not.toHaveBeenCalled();expect(a.auth.signOut).not.toHaveBeenCalled();
+});
+test('B05 a failed explicit account switch stays blocked and never accepts an invite',async()=>{
+  const a=adapter({session:{user:{is_anonymous:false}},signoutError:{message:'fixture only'}});
+  expect(await a.port.signOut()).toEqual({ok:false,error:'unavailable'});
+  expect(await a.port.acceptGuardianInvite({token:'a'.repeat(64),displayName:'Fixture',credentials:{email:'fixture@example.com',password:'synthetic'}})).toEqual({ok:false,error:'unauthorized'});
+  expect(a.auth.signInWithPassword).not.toHaveBeenCalled();expect(a.rpc).not.toHaveBeenCalled();
+});
+test('B05 manual uppercase hex is normalized without changing an existing identity',async()=>{
+  const a=adapter({session:{user:{is_anonymous:false}},reply:{ok:false,error:'invalid_code'}});
+  expect(await a.port.acceptGuardianInvite({token:'AB'.repeat(32),displayName:'Fixture'})).toEqual({ok:false,error:'invalid_code'});
+  expect(a.calls).toEqual([['accept_guardian_invitation',{p_token:'ab'.repeat(32),p_display_name:'Fixture'}]]);expect(a.auth.signOut).not.toHaveBeenCalled();
+});
 test('B05 active guardian family membership change retires scope on revalidation',async()=>{
   const ctx={kind:'guardian',profile:{id:childId,displayName:'Fixture'},families:[{id:familyId,name:'Family',timezone:'UTC',children:[]}]};
   let current=ctx;

@@ -251,20 +251,26 @@ export function createFamilyAccessPort(url: string | undefined, publicKey: strin
     revokeGuardianInvite: input=>read(()=>rpc('revoke_guardian_invitation',{p_family_id:input.familyId,p_invitation_id:input.invitationId},nothing)),
     revokeGuardianMembership: input=>read(()=>rpc('revoke_guardian_membership',{p_family_id:input.familyId,p_membership_id:input.membershipId},nothing)),
     acceptGuardianInvite: input=>change(async()=>{
-      if(!text(input.token)||!/^[0-9a-f]{64}$/.test(input.token.trim())||!text(input.displayName)||input.displayName.trim().length>100)
+      const token=text(input.token)?input.token.trim().toLowerCase():'';
+      if(!/^[0-9a-f]{64}$/.test(token)||!text(input.displayName)||input.displayName.trim().length>100)
         return failure('validation_error');
       if(blocked||storageFailed) return failure('unauthorized');
       const oldRevoked=retainedRevoked;
       const {data,error}=await client.auth.getSession();
       if(error||data.session?.user.is_anonymous) return failure('unauthorized');
+      // Credentials on an already-signed-in tab are a stale form, not permission to discard its identity.
+      if(data.session&&input.credentials) return failure('invalid_state');
       let newLogin=false;
       if(!data.session) {
         if(!input.credentials) return failure('unauthorized');
         const signed=await client.auth.signInWithPassword({email:input.credentials.email.trim(),password:input.credentials.password});
-        if(signed.error) return failure(signed.error.code==='email_not_confirmed'?'email_confirmation_required':signed.error.status===429?'rate_limited':'unauthorized');
+        if(signed.error) return failure(signed.error.code==='invalid_credentials'?'invalid_credentials':signed.error.code==='email_not_confirmed'?'email_confirmation_required':signed.error.status===429?'rate_limited':signed.error.status!==undefined&&signed.error.status>=500?'unavailable':'unauthorized');
+        if(!signed.data.session||signed.data.session.user.is_anonymous||storageFailed) {
+          await clearSession(); retainedRevoked=oldRevoked; identityChanged(); return failure('unauthorized');
+        }
         newLogin=true; retainedRevoked=false;
       } else if(retainedRevoked) return failure('invalid_state');
-      const accepted=await rpc('accept_guardian_invitation',{p_token:input.token.trim(),p_display_name:input.displayName.trim()},context);
+      const accepted=await rpc('accept_guardian_invitation',{p_token:token,p_display_name:input.displayName.trim()},context);
       if(accepted.ok && accepted.data.kind==='guardian') { retainedRevoked=false; lastGuardianScope=guardianScope(accepted.data); identityChanged(); return accepted; }
       if(newLogin) { await clearSession(); retainedRevoked=oldRevoked; identityChanged(); }
       return accepted.ok?failure('invalid_state'):accepted;
