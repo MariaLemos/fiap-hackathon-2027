@@ -52,6 +52,35 @@ def flow_contract(text):
     return ids, variables
 
 
+def linked_flow_contract(path, root, ancestry=()):
+    """Check IDs and environment bindings in an explicit flow and every local subflow."""
+    root, path = root.resolve(), path.resolve()
+    if not path.is_relative_to(root) or path in ancestry or path.suffix != ".yaml":
+        raise ValueError("Unsafe or cyclic Maestro subflow reference")
+    text = path.read_text(encoding="utf-8")
+    ids, variables = flow_contract(text)
+    references = set()
+    def visit(value):
+        if isinstance(value, dict):
+            for key, item in value.items():
+                if key == "runFlow":
+                    target = item if isinstance(item, str) else item.get("file") if isinstance(item, dict) else None
+                    if target is not None:
+                        if not isinstance(target, str) or Path(target).is_absolute() or "${" in target:
+                            raise ValueError("Maestro subflow must be an explicit local path")
+                        references.add(target)
+                visit(item)
+        elif isinstance(value, list):
+            for item in value:
+                visit(item)
+    visit(documents(text)[1])
+    for target in sorted(references):
+        sub_ids, sub_vars = linked_flow_contract(path.parent / target, root, (*ancestry, path))
+        ids.update(sub_ids)
+        variables.update(sub_vars)
+    return ids, variables
+
+
 def explicit_test_ids(sources):
     # Only the public testID attribute contract, not guessed text/React layout.
     return set(re.findall(r'''testID\s*=\s*["']([^"']+)["']''', sources))
@@ -306,7 +335,7 @@ def check_sources():
     if not flows:
         raise ValueError("No Maestro flows")
     for path in flows:
-        ids, variables = flow_contract(path.read_text(encoding="utf-8"))
+        ids, variables = linked_flow_contract(path, ROOT / ".maestro")
         call = [line for line in commands if re.search(r"\bmaestro test\b", line) and ".maestro/" + path.name in line]
         if len(call) != 1:
             raise ValueError(f"Expected one explicit smoke invocation: {path.name}")
@@ -359,6 +388,21 @@ def self_test():
         assert task_id_supported("task-extractedTitle", task_editor_source(root))
         extracted.unlink()
         rejects(task_editor_source, root)
+    with TemporaryDirectory() as directory:
+        root = Path(directory) / ".maestro"
+        sub = root / "subflows"
+        sub.mkdir(parents=True)
+        first = root / "main.yaml"
+        helper = sub / "helper.yaml"
+        first.write_text('appId: com.hackathon2027.app\n---\n- runFlow: subflows/helper.yaml\n', encoding="utf-8")
+        helper.write_text('appId: com.hackathon2027.app\n---\n- tapOn:\n    id: routine-calendar-prev\n- assertVisible: "${FIXTURE_DAY}"\n', encoding="utf-8")
+        assert linked_flow_contract(first, root) == ({"routine-calendar-prev"}, {"FIXTURE_DAY"})
+        helper.write_text('appId: com.hackathon2027.app\n---\n- runFlow: ../main.yaml\n', encoding="utf-8")
+        rejects(lambda p: linked_flow_contract(p, root), first)
+        helper.write_text('appId: com.hackathon2027.app\n---\n- runFlow: ../../outside.yaml\n', encoding="utf-8")
+        rejects(lambda p: linked_flow_contract(p, root), first)
+        first.write_text('appId: com.hackathon2027.app\n---\n- runFlow: "${UNTRUSTED_FLOW}"\n', encoding="utf-8")
+        rejects(lambda p: linked_flow_contract(p, root), first)
     from copy import deepcopy
     foundation_jobs = documents((ROOT / ".github/workflows/foundation.yml").read_text())[0]["jobs"]
     check_foundation_dependencies(foundation_jobs)

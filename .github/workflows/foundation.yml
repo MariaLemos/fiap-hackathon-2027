@@ -84,6 +84,8 @@ jobs:
       # plus its negative fixtures and all other scripts/**/*.test.cjs suites.
       - name: Check actual architecture and run Jest unit and negative tests
         run: pnpm test:boundaries
+      - name: Exercise B05 Brevo REST adapter and Edge in a closed local harness
+        run: node --experimental-strip-types --test scripts/b05-delivery.test.mjs
       - name: Lint TypeScript and JavaScript (ESLint)
         run: pnpm exec eslint .
       - name: Check Expo SDK compatibility
@@ -234,6 +236,12 @@ jobs:
         run: |
           printf 'CRESCEDIA_INVITE_TRANSPORT=mailpit-local\n' > supabase/functions/.env
           supabase start -x studio,imgproxy,storage-api,realtime,logflare,vector,supavisor > /tmp/local-supabase-start.log
+      - name: Verify exact B09 catalog and hosted verifier on disposable prefix
+        run: |
+          supabase db reset --local --version 20261228200000
+          python3 supabase/check-demo-auth.py --stage catalog-b09-prefix
+      - name: Verify populated B10 upgrade on the disposable local stack
+        run: python3 supabase/check-task-completion-upgrade.py
       - name: Reset local stack twice and verify migrations, seeds and pgTAP
         run: |
           for attempt in 1 2; do
@@ -241,18 +249,20 @@ jobs:
             supabase db reset --local
             supabase test db --local
           done
-      - name: Exercise local Auth confirmation with Mailpit
-        run: python3 supabase/check-local.py
-      - name: Exercise real family access, isolation and concurrent pairing
+      - name: Exercise local Auth/Mailpit, real family access, isolation and concurrent pairing
         run: python3 supabase/check-family-access.py
-      - name: Exercise local restricted Auth hook and child admission
-        run: python3 supabase/check-demo-auth.py
+      - name: Exercise restricted Auth hook and child admission on full B05 demo lineage
+        run: python3 supabase/check-demo-auth.py --stage auth-b05-demo
+      - name: Real restricted demo invitation family, recipient and global last-slot races
+        run: python3 supabase/check-demo-invitation-limits.py
       - name: Real guardian invitation Edge, Mailpit and membership race
         run: python3 supabase/check-guardian-invites.py
       - name: Real guided task execution, ordering and revocation race
         run: python3 supabase/check-guided-task.py
       - name: Real task-group selection, order and overlap races
         run: python3 supabase/check-task-groups.py
+      - name: Real completion credits, wallet and revocation races
+        run: python3 supabase/check-task-completion.py
       - name: Stop disposable local stack
         if: always()
         run: |

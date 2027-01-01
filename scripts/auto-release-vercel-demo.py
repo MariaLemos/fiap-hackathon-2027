@@ -63,6 +63,18 @@ B09_SCHEMA=B04_SCHEMA | git_blob_manifest((
     ("6efde6b49ecd0a6a9b197570bd8d2c172d2f1741",
      "20261228200000_task_choices.sql"),
 ))
+B10_SCHEMA=B09_SCHEMA | git_blob_manifest((
+    ("d4e88abc7cb245a2fd46569f35e2b9df91711722",
+     "20261228210000_task_completion_points.sql"),
+    ("ae2f27f65544cc152e8c4a8375f8a5d1110704a5",
+     "20261228211000_confirmation_provenance.sql"),
+    ("75569e3a280dc45803f5cab0af579da0a4b50732",
+     "20261228212000_task_attempts_returns.sql"),
+))
+B05_DEMO_SCHEMA=B10_SCHEMA | git_blob_manifest((
+    ("6f4ced96f0100c6783709257fa146c4ebe604bee",
+     "20261228213000_demo_invitation_limits.sql"),
+))
 SHARED_VERIFIER=git_blob_manifest((
     ("a410c930c878be1bdbf0ac53f7ce89507bec6ddd",
      "scripts/preflight-supabase-demo.py"),
@@ -79,7 +91,16 @@ B09_VERIFIER=SHARED_VERIFIER | git_blob_manifest((
     ("e4310649e27254fef8027d4b043398d3043903cd",
      "scripts/apply-supabase-demo.py"),
 ))
-SCHEMA_CONTRACTS=((B04_SCHEMA,B04_VERIFIER),(B09_SCHEMA,B09_VERIFIER))
+B10_VERIFIER=SHARED_VERIFIER | git_blob_manifest((
+    ("4cd9cadc03502a3aca97d45a9e05d8c4a63a241a",
+     "scripts/apply-supabase-demo.py"),
+))
+B05_DEMO_VERIFIER=SHARED_VERIFIER | git_blob_manifest((
+    ("3ecff735d4e3287ecc63dad3f00b7c2960ae650e",
+     "scripts/apply-supabase-demo.py"),
+))
+SCHEMA_CONTRACTS=((B04_SCHEMA,B04_VERIFIER),(B09_SCHEMA,B09_VERIFIER),(B10_SCHEMA,B10_VERIFIER),
+                  (B05_DEMO_SCHEMA,B05_DEMO_VERIFIER))
 
 def identity(run):
     require(type(run.get("id")) is int and type(run.get("run_attempt")) is int
@@ -454,6 +475,48 @@ def self_test():
     reject(lambda:gate(env,event,stale_backend))
     reject(lambda:gate(env,event,lambda p:{**b,"head_sha":"9"*40} if p=="/actions/runs/81/attempts/1" else fetch(p)))
     reject(lambda:gate(env,event,lambda p:{"type":"file","sha":B04_VERIFIER["scripts/apply-supabase-demo.py"]} if p.startswith("/contents/scripts/apply-supabase-demo.py?") and p.endswith(older) else fetch(p)))
+    # B10 extends B09 with three exact migrations and its reviewed hosted verifier.
+    # A partial suffix, altered object, future migration or older verifier must fail.
+    schema,verifier=B10_SCHEMA,B10_VERIFIER
+    assert (len(B04_SCHEMA),len(B09_SCHEMA),len(B10_SCHEMA))==(11,12,15)
+    assert gate(env,event,fetch)==sha
+    assert gate(env,{"action":"completed","workflow_run":b},fetch)==sha
+    reject(lambda:gate(env,event,stale_backend))
+    for old in (B04_VERIFIER,B09_VERIFIER):
+        verifier=old
+        reject(lambda:gate(env,event,fetch))
+    verifier=B10_VERIFIER
+    for ref in (sha,older):
+        reject(lambda:gate(env,event,lambda p:{"type":"file","sha":B09_VERIFIER["scripts/apply-supabase-demo.py"]}
+                if p.startswith("/contents/scripts/apply-supabase-demo.py?") and p.endswith(ref) else fetch(p)))
+    for name in set(B10_SCHEMA)-set(B09_SCHEMA):
+        schema={k:v for k,v in B10_SCHEMA.items() if k!=name}
+        reject(lambda:gate(env,event,fetch))
+        schema={**B10_SCHEMA,name:"1"*40}
+        reject(lambda:gate(env,event,fetch))
+    schema={**B10_SCHEMA,"20261228213000_guardian_invite_delivery.sql":"1"*40}
+    reject(lambda:gate(env,event,fetch))
+    # Restricted B05 demo is exactly the verified 16-migration lineage.
+    # Existing B10 remains publishable only with its original reviewed verifier;
+    # a B05 checkout cannot publish on an applied B10-only schema.
+    schema,verifier=B05_DEMO_SCHEMA,B05_DEMO_VERIFIER
+    assert len(schema)==16 and set(schema)-set(B10_SCHEMA)=={"20261228213000_demo_invitation_limits.sql"}
+    assert gate(env,event,fetch)==sha
+    assert gate(env,{"action":"completed","workflow_run":b},fetch)==sha
+    reject(lambda:gate(env,event,stale_backend))
+    for old in (B04_VERIFIER,B09_VERIFIER,B10_VERIFIER):
+        verifier=old
+        reject(lambda:gate(env,event,fetch))
+    verifier=B05_DEMO_VERIFIER
+    for ref in (sha,older):
+        reject(lambda:gate(env,event,lambda p:{"type":"file","sha":B10_VERIFIER["scripts/apply-supabase-demo.py"]}
+                if p.startswith("/contents/scripts/apply-supabase-demo.py?") and p.endswith(ref) else fetch(p)))
+    schema=B10_SCHEMA
+    reject(lambda:gate(env,event,fetch))
+    schema={**B05_DEMO_SCHEMA,"20261228213000_demo_invitation_limits.sql":"1"*40}
+    reject(lambda:gate(env,event,fetch))
+    schema={**B05_DEMO_SCHEMA,"20261228214000_task_materialization_cron.sql":"1"*40}
+    reject(lambda:gate(env,event,fetch))
     # A known prefix, extra future suffix or same-count changed blob is not a supported schema.
     schema=BASE_SCHEMA
     reject(lambda:gate(env,event,fetch))

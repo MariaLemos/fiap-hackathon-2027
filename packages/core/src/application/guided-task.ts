@@ -1,8 +1,8 @@
 import type { Result } from './family-access';
 import { taskCategories,taskIcons,type TaskCategory,type TaskIcon } from './task-definition';
-import { occurrenceStatuses,type OccurrenceStatus } from './routine-read';
+import { occurrenceStatuses,validOptionalConfirmation,validOptionalAttempt,type AttemptMetadata,type OccurrenceStatus,type ConfirmationProvenance } from './routine-read';
 export type GuidedStep={id:string;instruction:string;position:number;durationMinutes:number|null;done:boolean};
-export type GuidedTask={id:string;title:string;description:string|null;category:TaskCategory;iconKey:TaskIcon;status:OccurrenceStatus;durationMinutes:number|null;steps:GuidedStep[]};
+export type GuidedTask=AttemptMetadata&{id:string;title:string;description:string|null;category:TaskCategory;iconKey:TaskIcon;status:OccurrenceStatus;durationMinutes:number|null;steps:GuidedStep[];confirmation?:ConfirmationProvenance|null};
 export interface GuidedTaskPort{
  getMyTask(input:{occurrenceId:string}):Promise<Result<GuidedTask>>;
  startMyTask(input:{occurrenceId:string}):Promise<Result<GuidedTask>>;
@@ -20,7 +20,7 @@ function validStep(o:unknown):o is GuidedStep{
 export function validGuidedTask(o:unknown):o is GuidedTask{
  if(!object(o)||!validOccurrenceId(o.id)||!text(o.title,120)||!(o.description===null||typeof o.description==='string'&&[...o.description].length<=1000)||
   !oneOf(o.category,taskCategories)||!oneOf(o.iconKey,taskIcons)||!oneOf(o.status,occurrenceStatuses)||!duration(o.durationMinutes)||
-  !Array.isArray(o.steps)||o.steps.length>50||!o.steps.every(validStep))return false;
+  !validOptionalConfirmation(o.confirmation,o.status)||!validOptionalAttempt(o)||!Array.isArray(o.steps)||o.steps.length>50||!o.steps.every(validStep))return false;
  const steps=o.steps as GuidedStep[];
  return new Set(steps.map(s=>s.id.toLowerCase())).size===steps.length&&steps.every((s,i)=>s.position===i+1&&(!s.done||i===0||steps[i-1].done));
 }

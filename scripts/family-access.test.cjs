@@ -24,6 +24,8 @@ const guidedCore=load('packages/core/src/application/guided-task.ts',{'./task-de
 const guidedRpc=load('packages/infrastructure/src/guided-task-adapter.ts',{'@hackathon/core':guidedCore});
 const groupCore=load('packages/core/src/application/task-group.ts',{'./task-definition':taskCore});
 const groupRpc=load('packages/infrastructure/src/task-group-adapter.ts',{'@hackathon/core':groupCore});
+const completionCore=load('packages/core/src/application/task-completion.ts',{'./guided-task':guidedCore});
+const completionRpc=load('packages/infrastructure/src/task-completion-adapter.ts',{'@hackathon/core':{...guidedCore,...completionCore}});
 const childId='00000000-0000-4000-8000-000000000001';
 const familyId='00000000-0000-4000-8000-000000000002';
 function adapter({session=null,reply={ok:true,data:{kind:'unpaired-child'}},storage,signoutError=null}={}) {
@@ -42,7 +44,7 @@ function adapter({session=null,reply={ok:true,data:{kind:'unpaired-child'}},stor
   const functions={invoke:jest.fn(async()=>({data:{ok:false,error:'unavailable'},error:null}))};
   const createClient=jest.fn(()=>({auth,rpc,functions}));
   const {createFamilyAccessPort}=load('packages/infrastructure/src/family-access-adapter.ts',{
-    '@hackathon/core':accessCore,'@supabase/supabase-js':{createClient},'./supabase-config':config,'./task-definition-adapter':taskRpc,'./routine-read-adapter':routineRpc,'./guided-task-adapter':guidedRpc,'./task-group-adapter':groupRpc
+    '@hackathon/core':accessCore,'@supabase/supabase-js':{createClient},'./supabase-config':config,'./task-definition-adapter':taskRpc,'./routine-read-adapter':routineRpc,'./guided-task-adapter':guidedRpc,'./task-group-adapter':groupRpc,'./task-completion-adapter':completionRpc
   });
   return {port:createFamilyAccessPort('http://127.0.0.1:54321','sb_publishable_synthetic',storage),createFamilyAccessPort, createClient,auth,calls,rpc,functions,emitAuth:(event,next)=>{current=next;authCallback(event,next);}};
 }
@@ -356,4 +358,14 @@ test('choose-one decoder accepts historical selected cancellation, not hidden or
  expect(await port.getMyChoices()).toEqual({ok:false,error:'unavailable'});
  current={...group,items:[items[0],{...item(2),occurrenceId:fixtureId(22),status:'pending'},item(3)]};
  expect(await port.getMyChoices()).toEqual({ok:false,error:'unavailable'});
+});
+
+test('completion wallet is bound to requested child and fail-closed after revocation',async()=>{
+ const a=adapter({session:{user:{is_anonymous:true}},reply:(name)=>name==='get_points_wallet'
+   ?{ok:true,data:{childId,balance:'7'}}:{ok:true,data:{kind:'revoked'}}});
+ expect(await a.port.getPointsWallet({childId})).toEqual({ok:true,data:{childId,balance:'7'}});
+ expect(a.calls.at(-1)).toEqual(['get_points_wallet',{p_child_id:childId}]);
+ expect(await a.port.getContext()).toEqual({ok:true,data:{kind:'revoked'}});
+ expect(await a.port.getPointsWallet({childId})).toEqual({ok:false,error:'unauthorized'});
+ expect(await a.createFamilyAccessPort(undefined,undefined).getPointsWallet({childId})).toEqual({ok:false,error:'unavailable'});
 });

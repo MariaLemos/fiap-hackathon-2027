@@ -1,0 +1,57 @@
+appId: com.hackathon2027.app
+---
+# The actual local fixture creates once-tasks on its server-reported date.
+# The default current-day/week viewport may change while this flow runs.
+- scrollUntilVisible:
+    element:
+      id: routine-week-prev
+    direction: UP
+    centerElement: true
+    timeout: 20000
+- extendedWaitUntil:
+    visible:
+      id: routine-week-prev
+      enabled: true
+    timeout: 20000
+# A midnight at Sunday→Monday changes the current week. If the fixture's
+# exact week is no longer selected, navigate one week back.
+- runFlow:
+    when:
+      notVisible: "${B10_WEEK_LABEL}"
+    commands:
+      - tapOn:
+          id: routine-week-prev
+      - extendedWaitUntil:
+          visible: "${B10_WEEK_LABEL}"
+          timeout: 20000
+- assertVisible: "${B10_WEEK_LABEL}"
+- assertVisible: "${B10_WEEK_YEAR}"
+- scrollUntilVisible:
+    element:
+      id: routine-calendar-prev
+    direction: DOWN
+    centerElement: true
+    timeout: 20000
+# Current-week alignment is today, prior-week alignment is Monday.
+# Search a bounded six cards in either direction, only using enabled arrows.
+- repeat:
+    times: 6
+    while:
+      notVisible: "${B10_DAY_LABEL}"
+      visible:
+        id: routine-calendar-prev
+        enabled: true
+    commands:
+      - tapOn:
+          id: routine-calendar-prev
+- repeat:
+    times: 6
+    while:
+      notVisible: "${B10_DAY_LABEL}"
+      visible:
+        id: routine-calendar-next
+        enabled: true
+    commands:
+      - tapOn:
+          id: routine-calendar-next
+- assertVisible: "${B10_DAY_LABEL}"

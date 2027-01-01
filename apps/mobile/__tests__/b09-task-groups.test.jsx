@@ -172,10 +172,13 @@ test('group and model drafts are hidden during unavailable access and restored o
  await fireEvent.press(screen.getByRole('button',{name:'Cancelar'}));
  await fireEvent.press(await screen.findByRole('button',{name:'Novo modelo de atividade'}));
  await fireEvent.changeText(screen.getByLabelText('Título'),'Modelo privado');
+ expect(screen.getByTestId('task-difficulty-selector').props.accessibilityLabel).toBe('Dificuldade: Simples 2 pontos');
+ await fireEvent.press(screen.getByRole('button',{name:'Personalizar tarefa'}));
  await fireEvent.press(screen.getByRole('button',{name:'Adicionar etapa'}));
  await fireEvent.changeText(screen.getByLabelText('Instrução da etapa 1'),'Etapa privada');
  await hide();await revalidate({ok:true,data:guardian});
  expect((await screen.findByLabelText('Título')).props.value).toBe('Modelo privado');
+ await fireEvent.press(screen.getByRole('button',{name:'Personalizar tarefa'}));
  expect(screen.getByLabelText('Instrução da etapa 1').props.value).toBe('Etapa privada');
  await revalidate({ok:true,data:{kind:'revoked'}});
  expect(screen.queryByTestId('group-template-editor')).toBeNull();

@@ -1,4 +1,5 @@
 'use client';
+import type { NavigationLinkTone } from '@hackathon/ui';
 import { createContext, useContext, type ComponentType, type PropsWithChildren, type ReactNode } from 'react';
 
 export type AppRoute = '/adulto/grupos' | '/adulto/semana' | '/adulto/tarefas' | '/convite' | '/adulto/responsaveis' | '/entrar' | '/cadastro' | '/adulto/familia' | '/parear' | `/adulto/pareamento/${string}` | '/' | '/adulto' | '/crianca' | '/crianca/agenda' | '/crianca/recompensas' | '/adulto/configuracoes' | `/crianca/tarefas/${string}`;
@@ -18,14 +19,20 @@ export const routes = {
     return `/crianca/tarefas/${encodeURIComponent(id)}`;
   },
 };
-export type RouteLinkProps = PropsWithChildren<{ to: AppRoute; label: string; tone?: 'agenda' | 'rewards' | 'home' | 'section-action' }>;
+export type RouteLinkProps = PropsWithChildren<{ to: AppRoute; label: string; tone?: NavigationLinkTone }>;
 export interface AppNavigation {
   push: (route: AppRoute) => void;
   replace: (route: AppRoute) => void;
   back: () => void;
+  /** Pop only a verified quick-editor origin; generic/deep-link entries use the known route. */
+  returnToWeek?: (fromWeekly?:boolean) => void;
   Link: ComponentType<RouteLinkProps>;
   logo: ReactNode;
   compactLogo?:ReactNode;
+}
+export function returnToWeeklyPanel(navigation:AppNavigation,fromWeekly=false):void {
+ if(navigation.returnToWeek)navigation.returnToWeek(fromWeekly);
+ else navigation.replace(routes.week);
 }
 const NavigationContext = createContext<AppNavigation | null>(null);
 export function NavigationProvider({ children, navigation }: PropsWithChildren<{ navigation: AppNavigation }>) {

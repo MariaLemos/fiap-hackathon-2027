@@ -156,6 +156,100 @@ B09_INDEXES = (
 
 
 
+# B10 is an exact complete three-migration suffix. Partial and future tiers fail closed.
+B10_SUFFIX = ("20261228210000", "20261228211000", "20261228212000")
+B10_VERSIONS = B09_VERSIONS + B10_SUFFIX
+B05_DEMO_VERSION = "20261228213000"
+B05_DEMO_VERSIONS = B10_VERSIONS + (B05_DEMO_VERSION,)
+# SHA256 of the exact reviewed PL/pgSQL source in the demo-only migration.
+B05_DEMO_ISSUE_SOURCE_SHA256 = (
+    "52fa0bee7c029c3ff50afed1a7d00031"
+    "c9a11b8f73064f14a07b270a6bcd22ca"
+)
+B10_TABLES = ("public.points_wallets", "public.points_history_entries",
+              "public.task_approvals", "public.task_attempt_submissions")
+B10_AUTH_FUNCTIONS = (
+    ("submit_my_task(uuid)", "v"),
+    ("approve_task(uuid)", "v"),
+    ("complete_for_child(uuid)", "v"),
+    ("get_points_wallet(uuid)", "s"),
+    ("get_points_history(uuid,integer,timestamptz,uuid)", "s"),
+    ("submit_my_task_attempt(uuid,uuid)", "v"),
+    ("approve_task_attempt(uuid,uuid)", "v"),
+    ("complete_for_child_attempt(uuid,uuid)", "v"),
+    ("return_task_attempt(uuid,uuid,text)", "v"),
+    ("resume_my_task_attempt(uuid,uuid)", "v"),
+    ("get_my_day()", "s"),
+    ("create_family(text,text,text)", "v"),
+    ("create_child(uuid,text)", "v"),
+    ("create_child(uuid,text,text)", "v"),
+    ("accept_guardian_invitation(text,text)", "v"),
+)
+B10_PRIVATE_FUNCTIONS = (
+    ("initialize_child_wallet()", "v", "pg_catalog.trigger",True),
+    ("lock_guardian_occurrence(uuid)", "v", "pg_catalog.bool",True),
+    ("credit_completed_occurrence(uuid)", "v", "pg_catalog.void",True),
+    ("confirmation_summary(uuid)", "s", "pg_catalog.jsonb",True),
+    ("record_attempt_submission()", "v", "pg_catalog.trigger",True),
+    ("latest_return_summary(uuid)", "s", "pg_catalog.jsonb",True),
+    ("calendar_occurrences(uuid,date,date)", "s", "pg_catalog.jsonb",True),
+    ("guided_task_snapshot(uuid)", "s", "pg_catalog.jsonb",True),
+    ("past_retry_occurrences(uuid,date)", "s", "pg_catalog.jsonb",True),
+    ("profile_name_trim(text)", "i", "pg_catalog.text",False),
+    ("profile_name_for_display(text,text)", "i", "pg_catalog.text",False),
+    ("require_profile_name()", "v", "pg_catalog.trigger",True),
+)
+B10_COLUMNS = (
+    ("public.points_wallets", "child_profile_id", "pg_catalog.uuid", True, None),
+    ("public.points_wallets", "balance", "pg_catalog.int8", True, "0"),
+    ("public.points_wallets", "updated_at", "pg_catalog.timestamptz", True, "now()"),
+    ("public.points_history_entries", "id", "pg_catalog.uuid", True, "gen_random_uuid()"),
+    ("public.points_history_entries", "child_profile_id", "pg_catalog.uuid", True, None),
+    ("public.points_history_entries", "amount", "pg_catalog.int8", True, None),
+    ("public.points_history_entries", "task_occurrence_id", "pg_catalog.uuid", True, None),
+    ("public.points_history_entries", "actor_profile_id", "pg_catalog.uuid", True, None),
+    ("public.points_history_entries", "created_at", "pg_catalog.timestamptz", True, "now()"),
+    ("public.task_approvals", "id", "pg_catalog.uuid", True, "gen_random_uuid()"),
+    ("public.task_approvals", "occurrence_id", "pg_catalog.uuid", True, None),
+    ("public.task_approvals", "guardian_profile_id", "pg_catalog.uuid", True, None),
+    ("public.task_approvals", "decision", "pg_catalog.text", True, None),
+    ("public.task_approvals", "feedback", "pg_catalog.text", False, None),
+    ("public.task_approvals", "created_at", "pg_catalog.timestamptz", True, "now()"),
+    ("public.task_approvals", "attempt_id", "pg_catalog.uuid", True, None),
+    ("public.task_occurrences", "attempt_id", "pg_catalog.uuid", True, "gen_random_uuid()"),
+    ("public.task_occurrences", "attempt_number", "pg_catalog.int4", True, "1"),
+    ("public.task_attempt_submissions", "id", "pg_catalog.uuid", True, None),
+    ("public.task_attempt_submissions", "occurrence_id", "pg_catalog.uuid", True, None),
+    ("public.task_attempt_submissions", "attempt_number", "pg_catalog.int4", True, None),
+    ("public.task_attempt_submissions", "submitted_at", "pg_catalog.timestamptz", True, None),
+    ("public.task_attempt_submissions", "submitted_by", "pg_catalog.uuid", True, None),
+)
+B10_KEYS = (
+    ("public.points_wallets","p",("child_profile_id",),"",()),
+    ("public.points_history_entries","p",("id",),"",()),
+    ("public.task_approvals","p",("id",),"",()),
+    ("public.task_attempt_submissions","p",("id",),"",()),
+    ("public.points_history_entries","u",("task_occurrence_id",),"",()),
+    ("public.task_attempt_submissions","u",("occurrence_id","attempt_number"),"",()),
+    ("public.task_attempt_submissions","u",("occurrence_id","id"),"",()),
+    ("public.points_wallets","f",("child_profile_id",),"public.profiles",("id",)),
+    ("public.points_history_entries","f",("child_profile_id",),"public.points_wallets",("child_profile_id",)),
+    ("public.points_history_entries","f",("task_occurrence_id",),"public.task_occurrences",("id",)),
+    ("public.points_history_entries","f",("actor_profile_id",),"public.profiles",("id",)),
+    ("public.task_approvals","f",("occurrence_id",),"public.task_occurrences",("id",)),
+    ("public.task_approvals","f",("guardian_profile_id",),"public.profiles",("id",)),
+    ("public.task_approvals","f",("occurrence_id","attempt_id"),"public.task_attempt_submissions",("occurrence_id","id")),
+    ("public.task_attempt_submissions","f",("occurrence_id",),"public.task_occurrences",("id",)),
+    ("public.task_attempt_submissions","f",("submitted_by",),"public.profiles",("id",)),
+)
+B10_INDEXES = (
+    ("public.points_history_entries","points_history_child_date",False,("child_profile_id","created_at","id"),""),
+    ("public.task_approvals","task_approval_once",True,("occurrence_id",),"decision='approve'"),
+    ("public.task_approvals","task_approval_occurrence_date",False,("occurrence_id","created_at","id"),""),
+    ("public.task_approvals","task_return_once_per_attempt",True,("attempt_id",),"decision='return'"),
+)
+
+
 def expected_suffix(value, versions):
     if value == "none":
         return []
@@ -220,9 +314,9 @@ def values(items):
 
 
 def schema_tier(versions):
-    require(isinstance(versions,(list,tuple)) and tuple(versions) in (B04_VERSIONS,B09_VERSIONS),
+    require(isinstance(versions,(list,tuple)) and tuple(versions) in (B04_VERSIONS,B09_VERSIONS,B10_VERSIONS,B05_DEMO_VERSIONS),
             "Unknown or incomplete migration lineage; update reviewed schema verifier before remote apply.")
-    return "B09" if tuple(versions)==B09_VERSIONS else "B04"
+    return {B04_VERSIONS:"B04",B09_VERSIONS:"B09",B10_VERSIONS:"B10",B05_DEMO_VERSIONS:"B05_DEMO"}[tuple(versions)]
 
 
 def sql_scalar(value):
@@ -339,6 +433,192 @@ def b09_schema_query():
       ) as b09_indexes_present"""
 
 
+def b10_schema_query():
+    columns=sql_rows(B10_COLUMNS)
+    keys=sql_rows(B10_KEYS)
+    indexes=sql_rows(B10_INDEXES)
+    callbacks=sql_rows(B10_AUTH_FUNCTIONS)
+    internal=sql_rows(B10_PRIVATE_FUNCTIONS)
+    return f""",
+      not exists (
+        select 1 from (values {values(B10_TABLES)}) expected(name)
+        left join pg_catalog.pg_class c on c.oid=pg_catalog.to_regclass(expected.name)
+        where c.oid is null or not c.relrowsecurity or c.relkind<>'r'
+          or pg_catalog.has_table_privilege('anon',c.oid,'SELECT,INSERT,UPDATE,DELETE,TRUNCATE,REFERENCES,TRIGGER')
+          or not pg_catalog.has_table_privilege('authenticated',c.oid,'SELECT')
+          or pg_catalog.has_table_privilege('authenticated',c.oid,'INSERT,UPDATE,DELETE,TRUNCATE,REFERENCES,TRIGGER')
+          or pg_catalog.has_table_privilege('supabase_auth_admin',c.oid,'SELECT,INSERT,UPDATE,DELETE,TRUNCATE,REFERENCES,TRIGGER')
+          or exists(select 1 from pg_catalog.aclexplode(coalesce(c.relacl,pg_catalog.acldefault('r',c.relowner))) acl where acl.grantee=0)
+      ) as b10_tables_protected,
+      not exists (
+        select 1 from (values
+          ('public.points_wallets','points_wallet_scope','private.can_access_childchild_profile_id'),
+          ('public.points_history_entries','points_history_scope','private.can_access_childchild_profile_id'),
+          ('public.task_approvals','task_approval_scope','existsselect1fromtask_occurrencesowhereo.id=task_approvals.occurrence_idandprivate.can_access_childo.child_profile_id'),
+          ('public.task_attempt_submissions','task_attempt_submission_scope','existsselect1fromtask_occurrencesowhereo.id=task_attempt_submissions.occurrence_idandprivate.can_access_childo.child_profile_id')
+        ) expected(rel,name,predicate)
+        where (select count(*) from pg_catalog.pg_policy p where p.polrelid=pg_catalog.to_regclass(expected.rel))<>1
+          or not exists(select 1 from pg_catalog.pg_policy p
+            where p.polrelid=pg_catalog.to_regclass(expected.rel) and p.polname=expected.name
+              and p.polcmd='r' and p.polpermissive and p.polroles=array['authenticated'::regrole::oid]
+              and p.polwithcheck is null
+              and lower(regexp_replace(replace(pg_catalog.pg_get_expr(p.polqual,p.polrelid,true),'public.task_occurrences','task_occurrences'),'[[:space:]()"]','','g'))=expected.predicate)
+      ) as b10_policies_scoped,
+      not exists (
+        select 1 from (values {callbacks}) expected(signature,volatility)
+        left join pg_catalog.pg_proc p on p.oid=pg_catalog.to_regprocedure('public.'||expected.signature)
+        where p.oid is null or not p.prosecdef or p.provolatile::text is distinct from expected.volatility
+          or pg_catalog.pg_get_userbyid(p.proowner) is distinct from 'postgres'
+          or p.prorettype is distinct from 'pg_catalog.jsonb'::regtype
+          or ('search_path=""'=any(p.proconfig)) is not true
+          or not pg_catalog.has_function_privilege('authenticated',p.oid,'EXECUTE')
+          or pg_catalog.has_function_privilege('anon',p.oid,'EXECUTE')
+          or pg_catalog.has_function_privilege('supabase_auth_admin',p.oid,'EXECUTE')
+          or exists(select 1 from pg_catalog.aclexplode(coalesce(p.proacl,pg_catalog.acldefault('f',p.proowner))) acl
+                    where acl.grantee=0 and acl.privilege_type='EXECUTE')
+      ) as b10_authenticated_rpcs_restricted,
+      not exists (
+        select 1 from (values {internal}) expected(signature,volatility,return_type,definer)
+        left join pg_catalog.pg_proc p on p.oid=pg_catalog.to_regprocedure('private.'||expected.signature)
+        where p.oid is null or p.prosecdef is distinct from expected.definer or p.provolatile::text is distinct from expected.volatility
+          or pg_catalog.pg_get_userbyid(p.proowner) is distinct from 'postgres'
+          or p.prorettype is distinct from pg_catalog.to_regtype(expected.return_type)
+          or ('search_path=""'=any(p.proconfig)) is not true
+          or pg_catalog.has_function_privilege('authenticated',p.oid,'EXECUTE')
+          or pg_catalog.has_function_privilege('anon',p.oid,'EXECUTE')
+          or pg_catalog.has_function_privilege('supabase_auth_admin',p.oid,'EXECUTE')
+          or exists(select 1 from pg_catalog.aclexplode(coalesce(p.proacl,pg_catalog.acldefault('f',p.proowner))) acl
+                    where acl.grantee=0 and acl.privilege_type='EXECUTE')
+      ) as b10_private_rpcs_restricted,
+      not exists (
+        select 1 from (values {columns}) expected(rel,column_name,type_name,not_null,default_expr)
+        left join pg_catalog.pg_attribute a on a.attrelid=pg_catalog.to_regclass(expected.rel)
+          and a.attname=expected.column_name and a.attnum>0 and not a.attisdropped
+        left join pg_catalog.pg_attrdef d on d.adrelid=a.attrelid and d.adnum=a.attnum
+        where a.attnum is null or a.atttypid is distinct from pg_catalog.to_regtype(expected.type_name)
+          or a.attnotnull is distinct from expected.not_null
+          or (expected.default_expr is not null and pg_catalog.pg_get_expr(d.adbin,d.adrelid,true) is distinct from expected.default_expr)
+      ) as b10_columns_present,
+      not exists (
+        select 1 from (values {keys}) expected(rel,kind,cols,ref,refcols)
+        where not exists (
+          select 1 from pg_catalog.pg_constraint c
+          where c.conrelid=pg_catalog.to_regclass(expected.rel) and c.contype::text=expected.kind and c.convalidated
+            and array(select a.attname::text from unnest(c.conkey) with ordinality k(n,ord)
+                      join pg_catalog.pg_attribute a on a.attrelid=c.conrelid and a.attnum=k.n order by k.ord)=expected.cols
+            and (expected.kind<>'f' or (
+              c.confrelid=pg_catalog.to_regclass(nullif(expected.ref,''))
+              and array(select a.attname::text from unnest(c.confkey) with ordinality k(n,ord)
+                        join pg_catalog.pg_attribute a on a.attrelid=c.confrelid and a.attnum=k.n order by k.ord)=expected.refcols))
+        )
+      ) as b10_keys_present,
+      not exists (
+        select 1 from (values
+          ('public.points_wallets','balance>=0'),
+          ('public.points_history_entries','amount>0'),
+          ('public.task_approvals','decision=anyarray[''approve'',''return'']'),
+          ('public.task_approvals','decision<>''return''orfeedbackisnotnullandfeedback=private.task_trimfeedbackandchar_lengthfeedback>=1andchar_lengthfeedback<=500'),
+          ('public.task_occurrences','attempt_number>=1'),
+          ('public.task_attempt_submissions','attempt_number>=1')
+        ) expected(rel,predicate)
+        where not exists (
+          select 1 from pg_catalog.pg_constraint c where c.conrelid=pg_catalog.to_regclass(expected.rel)
+            and c.contype='c' and c.convalidated
+            and lower(regexp_replace(replace(replace(pg_catalog.pg_get_expr(c.conbin,c.conrelid,true),'::text[]',''),'::text',''),'[[:space:]()"]','','g'))=expected.predicate
+        )
+      ) as b10_constraints_present,
+      not exists (
+        select 1 from (values {indexes}) expected(rel,index_name,is_unique,cols,predicate)
+        where not exists (
+          select 1 from pg_catalog.pg_index i join pg_catalog.pg_class c on c.oid=i.indexrelid
+            join pg_catalog.pg_am am on am.oid=c.relam
+          where i.indrelid=pg_catalog.to_regclass(expected.rel) and c.relname=expected.index_name
+            and i.indisvalid and i.indisready and i.indisunique=expected.is_unique and am.amname='btree'
+            and i.indnkeyatts=cardinality(expected.cols) and i.indnatts=cardinality(expected.cols)
+            and i.indoption::text=case expected.index_name when 'points_history_child_date' then '0 3 0'
+              when 'task_approval_occurrence_date' then '0 0 0' else '0' end
+            and array(select replace(pg_catalog.pg_get_indexdef(i.indexrelid,n,true),'"','')
+                      from generate_series(1,i.indnkeyatts::int) as seq(n))=expected.cols
+            and lower(regexp_replace(replace(coalesce(pg_catalog.pg_get_expr(i.indpred,i.indrelid,true),''),'::text',''),'[[:space:]()"]','','g'))=expected.predicate
+        )
+      ) as b10_indexes_present,
+      not exists (
+        select 1 from (values
+          ('public.profiles','initialize_child_wallet','private.initialize_child_wallet()',5,array[]::text[]),
+          ('public.task_occurrences','record_attempt_submission','private.record_attempt_submission()',17,array[]::text[]),
+          ('public.profiles','profiles_visible_display_name','private.require_profile_name()',23,array['display_name']::text[])
+        ) expected(rel,name,signature,kind,cols)
+        where not exists(select 1 from pg_catalog.pg_trigger t
+          where t.tgrelid=pg_catalog.to_regclass(expected.rel) and t.tgname=expected.name
+            and t.tgfoid=pg_catalog.to_regprocedure(expected.signature)
+            and t.tgtype=expected.kind and t.tgenabled='O' and not t.tgisinternal
+            and t.tgqual is null and t.tgnargs=0
+            and array(select a.attname::text from unnest(t.tgattr::smallint[]) with ordinality k(n,ord)
+              join pg_catalog.pg_attribute a on a.attrelid=t.tgrelid and a.attnum=k.n order by k.ord)=expected.cols)
+      ) as b10_triggers_present"""
+
+
+def b05_demo_schema_query():
+    # The issue RPC body is reviewed exactly because a same-signature function
+    # could silently remove the approved caps or permit arbitrary recipients.
+    return f""",
+      exists (
+        select 1 from pg_catalog.pg_class c where c.oid=pg_catalog.to_regclass('private.demo_invitation_accounts')
+          and c.relkind='r' and c.relrowsecurity and pg_catalog.pg_get_userbyid(c.relowner)='postgres'
+          and not pg_catalog.has_table_privilege('anon',c.oid,'SELECT,INSERT,UPDATE,DELETE,TRUNCATE,REFERENCES,TRIGGER')
+          and not pg_catalog.has_table_privilege('authenticated',c.oid,'SELECT,INSERT,UPDATE,DELETE,TRUNCATE,REFERENCES,TRIGGER')
+          and not pg_catalog.has_table_privilege('service_role',c.oid,'SELECT,INSERT,UPDATE,DELETE,TRUNCATE,REFERENCES,TRIGGER')
+          and not pg_catalog.has_table_privilege('supabase_auth_admin',c.oid,'SELECT,INSERT,UPDATE,DELETE,TRUNCATE,REFERENCES,TRIGGER')
+          and not exists(select 1 from pg_catalog.aclexplode(coalesce(c.relacl,pg_catalog.acldefault('r',c.relowner))) acl where acl.grantee=0)
+          and not exists(select 1 from pg_catalog.pg_policy p where p.polrelid=c.oid)
+          and (select count(*) from pg_catalog.pg_attribute a where a.attrelid=c.oid and a.attnum>0 and not a.attisdropped)=2
+          and exists(select 1 from pg_catalog.pg_attribute a where a.attrelid=c.oid and a.attname='auth_user_id'
+            and a.attnum>0 and not a.attisdropped and a.atttypid='pg_catalog.uuid'::regtype and a.attnotnull)
+          and exists(select 1 from pg_catalog.pg_attribute a join pg_catalog.pg_attrdef d on d.adrelid=a.attrelid and d.adnum=a.attnum
+            where a.attrelid=c.oid and a.attname='enrolled_at' and a.attnum>0 and not a.attisdropped
+            and a.atttypid='pg_catalog.timestamptz'::regtype and a.attnotnull
+            and pg_catalog.pg_get_expr(d.adbin,d.adrelid,true)='clock_timestamp()')
+          and exists(select 1 from pg_catalog.pg_constraint k where k.conrelid=c.oid and k.contype='p' and k.convalidated
+            and k.conkey=array[(select a.attnum from pg_catalog.pg_attribute a where a.attrelid=c.oid and a.attname='auth_user_id')])
+          and exists(select 1 from pg_catalog.pg_constraint k where k.conrelid=c.oid and k.contype='f' and k.convalidated
+            and k.confrelid='auth.users'::regclass and k.confdeltype='c'
+            and k.conkey=array[(select a.attnum from pg_catalog.pg_attribute a where a.attrelid=c.oid and a.attname='auth_user_id')]
+            and k.confkey=array[(select a.attnum from pg_catalog.pg_attribute a where a.attrelid='auth.users'::regclass and a.attname='id')])
+      ) as b05_demo_invite_accounts_protected,
+      not exists (
+        select 1 from private.demo_invitation_accounts a
+        left join auth.users u on u.id=a.auth_user_id
+        left join private.demo_auth_origins o on o.auth_user_id=a.auth_user_id
+        where u.id is null or u.deleted_at is not null or u.is_anonymous or u.email is null
+          or u.email_confirmed_at is null or o.origin is distinct from 'guardian'
+      ) as b05_demo_invite_enrollments_valid,
+      exists (
+        select 1 from pg_catalog.pg_proc p
+        where p.oid=pg_catalog.to_regprocedure('public.issue_guardian_invitation(uuid,uuid,text,uuid)')
+          and p.prosecdef and p.provolatile='v' and p.prorettype='pg_catalog.jsonb'::regtype
+          and p.pronargdefaults=1 and p.proconfig=array['search_path=""']
+          and pg_catalog.pg_get_userbyid(p.proowner)='postgres'
+          and pg_catalog.has_function_privilege('service_role',p.oid,'EXECUTE')
+          and not pg_catalog.has_function_privilege('anon',p.oid,'EXECUTE')
+          and not pg_catalog.has_function_privilege('authenticated',p.oid,'EXECUTE')
+          and not pg_catalog.has_function_privilege('supabase_auth_admin',p.oid,'EXECUTE')
+          and not exists(select 1 from pg_catalog.aclexplode(coalesce(p.proacl,pg_catalog.acldefault('f',p.proowner))) acl
+            where acl.grantee=0 and acl.privilege_type='EXECUTE')
+          and pg_catalog.encode(pg_catalog.sha256(pg_catalog.convert_to(p.prosrc,'UTF8')),'hex')='{B05_DEMO_ISSUE_SOURCE_SHA256}'
+      ) as b05_demo_invite_issue_contract,
+      exists (
+        select 1 from pg_catalog.pg_index i join pg_catalog.pg_class c on c.oid=i.indexrelid
+          join pg_catalog.pg_am am on am.oid=c.relam
+        where i.indrelid='private.family_invitation_audit'::regclass and c.relname='family_invitation_audit_demo_window_idx'
+          and i.indisvalid and i.indisready and not i.indisunique and am.amname='btree'
+          and i.indnkeyatts=2 and i.indnatts=2 and i.indoption::text='0 0'
+          and pg_catalog.pg_get_indexdef(i.indexrelid,1,true)='created_at'
+          and pg_catalog.pg_get_indexdef(i.indexrelid,2,true)='invitation_id'
+          and lower(regexp_replace(replace(pg_catalog.pg_get_expr(i.indpred,i.indrelid,true),'::text',''),'[[:space:]()"]','','g'))
+            ='action=anyarray[''issued'',''resent'']'
+      ) as b05_demo_invite_audit_index"""
+
+
 def schema_query(versions):
     tier=schema_tier(versions)
     base = f"""select
@@ -411,7 +691,9 @@ def schema_query(versions):
         select 1 from auth.users u left join private.demo_auth_origins o on o.auth_user_id=u.id
         where u.deleted_at is null and u.is_anonymous is true and o.origin is distinct from 'anonymous'
       ) as demo_existing_anonymous_marked"""
-    return base + (b09_schema_query() if tier=="B09" else "")
+    return (base + (b09_schema_query() if tier in ("B09","B10","B05_DEMO") else "")
+            + (b10_schema_query() if tier in ("B10","B05_DEMO") else "")
+            + (b05_demo_schema_query() if tier=="B05_DEMO" else ""))
 
 
 SCHEMA_OK = {"public_tables_protected": True, "private_tables_protected": True,
@@ -429,8 +711,31 @@ B09_SCHEMA_OK = {name: True for name in (
     "b09_indexes_present",
 )}
 
+B10_SCHEMA_OK = {name: True for name in (
+    "b10_tables_protected",
+    "b10_policies_scoped",
+    "b10_authenticated_rpcs_restricted",
+    "b10_private_rpcs_restricted",
+    "b10_columns_present",
+    "b10_keys_present",
+    "b10_constraints_present",
+    "b10_indexes_present",
+    "b10_triggers_present",
+)}
+
+B05_DEMO_SCHEMA_OK = {name: True for name in (
+    "b05_demo_invite_accounts_protected",
+    "b05_demo_invite_enrollments_valid",
+    "b05_demo_invite_issue_contract",
+    "b05_demo_invite_audit_index",
+)}
+
+
 def expected_schema(versions):
-    return {**SCHEMA_OK, **(B09_SCHEMA_OK if schema_tier(versions)=="B09" else {})}
+    tier=schema_tier(versions)
+    return {**SCHEMA_OK, **(B09_SCHEMA_OK if tier in ("B09","B10","B05_DEMO") else {}),
+            **(B10_SCHEMA_OK if tier in ("B10","B05_DEMO") else {}),
+            **(B05_DEMO_SCHEMA_OK if tier=="B05_DEMO" else {})}
 
 
 
@@ -441,8 +746,12 @@ def verify_schema(token, versions):
             and set(payload[0]) == set(expected) and all(v is True for v in payload[0].values()),
             "Read-only remote schema/privilege validation failed; do not deploy.")
     print("Expected B04-B08 tables, RLS, grants, restricted RPCs, readiness signature and restricted demo Auth hook verified.")
-    if schema_tier(versions)=="B09":
+    if schema_tier(versions) in ("B09","B10","B05_DEMO"):
         print("B09 RPC-only tables, private overlap tables, scoped RPCs, columns, keys, constraints and indexes verified.")
+    if schema_tier(versions) in ("B10","B05_DEMO"):
+        print("B10 wallet, immutable credit and attempt provenance tables, scoped policies, RPCs, physical constraints, indexes and triggers verified.")
+    if schema_tier(versions)=="B05_DEMO":
+        print("B05 restricted demo invitation enrollment, exact issue contract and attempt-window index verified.")
     # Aggregate-only inventory. No email, auth UID, metadata, or pairing code is
     # returned. Unenrolled adults remain blocked; enrollment is a separate
     # operator decision. This is not a readback of hosted Auth settings.
@@ -550,7 +859,12 @@ def self_test():
     for name in SCHEMA_OK:
         with patch(__name__+".management",return_value=[{**SCHEMA_OK,name:False}]):
             rejects(verify_schema,"fixture",versions)
-    assert schema_tier(versions)=="B04" and schema_tier(list(B09_VERSIONS))=="B09"
+    assert schema_tier(versions)=="B04" and schema_tier(list(B09_VERSIONS))=="B09" and schema_tier(B10_VERSIONS)=="B10"
+    assert schema_tier(B05_DEMO_VERSIONS)=="B05_DEMO"
+    assert not any(name in schema_query(B10_VERSIONS) for name in B05_DEMO_SCHEMA_OK)
+    assert all(name in schema_query(B05_DEMO_VERSIONS) for name in (*B09_SCHEMA_OK,*B10_SCHEMA_OK,*B05_DEMO_SCHEMA_OK))
+    assert not any(name in schema_query(B09_VERSIONS) for name in B10_SCHEMA_OK)
+    assert all(name in schema_query(B10_VERSIONS) for name in (*B09_SCHEMA_OK,*B10_SCHEMA_OK))
     assert not any(name in schema_query(versions) for name in B09_SCHEMA_OK)
     assert all(name in schema_query(B09_VERSIONS) for name in B09_SCHEMA_OK)
     # Foundation runs this self-test with its pinned pglast; the separate
@@ -560,9 +874,9 @@ def self_test():
     except ModuleNotFoundError:
         pass
     else:
-        assert len(parse_sql(schema_query(versions)))==1 and len(parse_sql(schema_query(B09_VERSIONS)))==1
-        print("Both exact generated schema verifier queries parsed.")
-    for bad in ([], versions[:-1], list(reversed(versions)), versions+["20261228210000"], list(B09_VERSIONS)+["20261228210000"]):
+        assert all(len(parse_sql(schema_query(v)))==1 for v in (B04_VERSIONS,B09_VERSIONS,B10_VERSIONS,B05_DEMO_VERSIONS))
+        print("All four exact generated schema verifier queries parsed.")
+    for bad in ([], versions[:-1], list(reversed(versions)), versions+["20261228210000"], list(B09_VERSIONS)+["20261228210000"], list(B10_VERSIONS[:-1]), list(B10_VERSIONS)+["20261228214000"], list(B05_DEMO_VERSIONS)+["20261228215000"]):
         rejects(schema_tier,bad)
         with patch(__name__+".management") as api:
             rejects(verify_schema,"fixture",bad)
@@ -583,6 +897,34 @@ def self_test():
         rejects(verify_schema,"fixture",versions)
     with patch(__name__+".management",return_value=[SCHEMA_OK]):
         rejects(verify_schema,"fixture",B09_VERSIONS)
+    b10_expected=expected_schema(B10_VERSIONS)
+    with patch(__name__+".management",side_effect=[[b10_expected],[inventory]]) as api:
+        verify_schema("fixture",B10_VERSIONS)
+        assert api.call_count==2 and all(c.args[3]["read_only"] is True for c in api.call_args_list)
+    for name in B10_SCHEMA_OK:
+        with patch(__name__+".management",return_value=[{**b10_expected,name:False}]):
+            rejects(verify_schema,"fixture",B10_VERSIONS)
+        with patch(__name__+".management",return_value=[{k:v for k,v in b10_expected.items() if k!=name}]):
+            rejects(verify_schema,"fixture",B10_VERSIONS)
+    with patch(__name__+".management",return_value=[b10_expected]):
+        rejects(verify_schema,"fixture",B09_VERSIONS)
+    with patch(__name__+".management",return_value=[b09_expected]):
+        rejects(verify_schema,"fixture",B10_VERSIONS)
+    b05_demo_expected=expected_schema(B05_DEMO_VERSIONS)
+    with patch(__name__+".management",side_effect=[[b05_demo_expected],[inventory]]) as api:
+        verify_schema("fixture",B05_DEMO_VERSIONS)
+        assert api.call_count==2 and all(c.args[3]["read_only"] is True for c in api.call_args_list)
+    for name in B05_DEMO_SCHEMA_OK:
+        with patch(__name__+".management",return_value=[{**b05_demo_expected,name:False}]):
+            rejects(verify_schema,"fixture",B05_DEMO_VERSIONS)
+        with patch(__name__+".management",return_value=[{k:v for k,v in b05_demo_expected.items() if k!=name}]):
+            rejects(verify_schema,"fixture",B05_DEMO_VERSIONS)
+    with patch(__name__+".management",return_value=[b10_expected]):
+        rejects(verify_schema,"fixture",B05_DEMO_VERSIONS)
+    with patch(__name__+".management",return_value=[b05_demo_expected]):
+        rejects(verify_schema,"fixture",B10_VERSIONS)
+    assert expected_suffix(B05_DEMO_VERSION,list(B05_DEMO_VERSIONS))==[B05_DEMO_VERSION]
+    assert expected_suffix(",".join(B10_SUFFIX),list(B10_VERSIONS))==list(B10_SUFFIX)
     # Exercise the actual shared dry-run routine and callback ordering offline,
     # including malformed plan refusal before any apply callback can execute.
     with TemporaryDirectory() as source_dir:

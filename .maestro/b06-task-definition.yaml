@@ -38,6 +38,7 @@ appId: com.hackathon2027.app
 - extendedWaitUntil:
     visible: "Bem-vindo de volta"
     timeout: 20000
+- takeScreenshot: "b03-login-android"
 - scrollUntilVisible:
     element:
       id: guardian-email
@@ -70,32 +71,62 @@ appId: com.hackathon2027.app
     timeout: 25000
 - scrollUntilVisible:
     element:
-      id: family-settings
+      text: "Painel semanal"
+    direction: DOWN
+    timeout: 15000
+    visibilityPercentage: 85
+- tapOn: "Painel semanal"
+- extendedWaitUntil:
+    visible: "Painel semanal"
+    timeout: 20000
+- scrollUntilVisible:
+    element:
+      id: routine-week-new-task
     direction: DOWN
     timeout: 15000
     visibilityPercentage: 85
 - tapOn:
-    id: family-settings
+    id: routine-week-new-task
 - extendedWaitUntil:
-    visible: "Gerenciar tarefas"
-    timeout: 15000
+    visible:
+      id: task-title
+    timeout: 20000
+# Back from an unsaved quick editor must reach the original weekly screen, not retain its draft.
+- tapOn:
+    id: task-title
+- inputText: "Rascunho descartado"
+- hideKeyboard
+- pressKey: back
+- extendedWaitUntil:
+    visible:
+      id: routine-week-new-task
+    timeout: 20000
 - scrollUntilVisible:
     element:
-      text: "Gerenciar tarefas"
+      id: routine-week-manage-tasks
     direction: DOWN
     timeout: 15000
     visibilityPercentage: 85
-- tapOn: "Gerenciar tarefas"
+- tapOn:
+    id: routine-week-manage-tasks
 - extendedWaitUntil:
-    visible: "Tarefas de Família Android"
-    timeout: 25000
-- scrollUntilVisible:
-    element:
-      text: "Nova tarefa"
-    direction: DOWN
-    timeout: 15000
-    visibilityPercentage: 85
-- tapOn: "Nova tarefa"
+    visible: "Escolhas e grupos"
+    timeout: 20000
+- assertNotVisible:
+    id: task-title
+- pressKey: back
+- extendedWaitUntil:
+    visible:
+      id: routine-week-new-task
+    timeout: 20000
+- tapOn:
+    id: routine-week-new-task
+- extendedWaitUntil:
+    visible:
+      id: task-title
+    timeout: 20000
+- assertNotVisible: "Rascunho descartado"
+- takeScreenshot: "b06-quick-form-android"
 - scrollUntilVisible:
     element:
       id: task-title
@@ -108,25 +139,12 @@ appId: com.hackathon2027.app
 - hideKeyboard
 - scrollUntilVisible:
     element:
-      id: task-durationMinutes
+      id: task-category-selector
     direction: DOWN
     timeout: 15000
     visibilityPercentage: 85
 - tapOn:
-    id: task-durationMinutes
-- inputText: "10"
-- hideKeyboard
-- scrollUntilVisible:
-    element:
-      id: task-points
-    direction: DOWN
-    timeout: 15000
-    visibilityPercentage: 85
-- tapOn:
-    id: task-points
-- eraseText: 1
-- inputText: "4"
-- hideKeyboard
+    id: task-category-selector
 - scrollUntilVisible:
     element:
       text: "Escola"
@@ -136,11 +154,19 @@ appId: com.hackathon2027.app
 - tapOn: "Escola"
 - scrollUntilVisible:
     element:
-      text: "📚 Livros"
+      id: task-difficulty-selector
+    direction: UP
+    timeout: 15000
+    visibilityPercentage: 85
+- tapOn:
+    id: task-difficulty-selector
+- scrollUntilVisible:
+    element:
+      text: "Intermediária · 5"
     direction: DOWN
     timeout: 15000
     visibilityPercentage: 85
-- tapOn: "📚 Livros"
+- tapOn: "Intermediária · 5"
 - scrollUntilVisible:
     element:
       text: "Criança Android A"
@@ -155,6 +181,32 @@ appId: com.hackathon2027.app
     timeout: 15000
     visibilityPercentage: 85
 - tapOn: "Criança Android B"
+- scrollUntilVisible:
+    element:
+      id: task-time-toggle
+    direction: DOWN
+    timeout: 15000
+    visibilityPercentage: 85
+- tapOn:
+    id: task-time-toggle
+- scrollUntilVisible:
+    element:
+      id: task-scheduledTime
+    direction: DOWN
+    timeout: 15000
+    visibilityPercentage: 85
+- tapOn:
+    id: task-scheduledTime
+- inputText: "07:30"
+- hideKeyboard
+- scrollUntilVisible:
+    element:
+      id: task-repeat-toggle
+    direction: UP
+    timeout: 15000
+    visibilityPercentage: 85
+- tapOn:
+    id: task-repeat-toggle
 - scrollUntilVisible:
     element:
       text: "Dias da semana"
@@ -178,20 +230,21 @@ appId: com.hackathon2027.app
 - tapOn: "Qua"
 - scrollUntilVisible:
     element:
-      text: "Horário específico"
-    direction: DOWN
-    timeout: 15000
-    visibilityPercentage: 85
-- tapOn: "Horário específico"
-- scrollUntilVisible:
-    element:
-      id: task-scheduledTime
+      id: task-customize
     direction: DOWN
     timeout: 15000
     visibilityPercentage: 85
 - tapOn:
-    id: task-scheduledTime
-- inputText: "07:30"
+    id: task-customize
+- scrollUntilVisible:
+    element:
+      id: task-durationMinutes
+    direction: DOWN
+    timeout: 15000
+    visibilityPercentage: 85
+- tapOn:
+    id: task-durationMinutes
+- inputText: "10"
 - hideKeyboard
 - scrollUntilVisible:
     element:
@@ -234,14 +287,44 @@ appId: com.hackathon2027.app
     timeout: 15000
     visibilityPercentage: 85
 - tapOn: "Salvar tarefa"
+- extendedWaitUntil:
+    visible: "Painel semanal"
+    timeout: 25000
+# Hardware Back must reach the family, not a duplicated weekly panel.
+# The family scroll offset is retained, so the banner heading can be off-screen.
+- pressKey: back
+- extendedWaitUntil:
+    visible:
+      id: family-profile-access-0
+    timeout: 20000
 - scrollUntilVisible:
     element:
-      text: "Editar Rotina Android"
+      text: "Painel semanal"
+    direction: DOWN
+    timeout: 15000
+    visibilityPercentage: 85
+- tapOn: "Painel semanal"
+- extendedWaitUntil:
+    visible: "Painel semanal"
+    timeout: 20000
+- scrollUntilVisible:
+    element:
+      id: routine-week-manage-tasks
+    direction: DOWN
+    timeout: 15000
+    visibilityPercentage: 85
+- tapOn:
+    id: routine-week-manage-tasks
+- scrollUntilVisible:
+    element:
+      id: task-definition-edit
     direction: DOWN
     timeout: 25000
-- assertVisible: "Editar Rotina Android"
+- assertVisible:
+    id: task-definition-edit
 - takeScreenshot: "b06-tarefa-android"
-- tapOn: "Editar Rotina Android"
+- tapOn:
+    id: task-definition-edit
 - scrollUntilVisible:
     element:
       id: task-title
@@ -260,44 +343,42 @@ appId: com.hackathon2027.app
     text: "^Rotina revisada$"
 - scrollUntilVisible:
     element:
-      id: task-points
+      id: task-difficulty-selector
     direction: DOWN
     timeout: 15000
     visibilityPercentage: 85
 - tapOn:
-    id: task-points
-    point: "95%,50%"
-- eraseText: 1
-- inputText: "9"
-- hideKeyboard
-- assertVisible:
-    id: task-points
-    text: "^9$"
-# Edit shortcut is distinct from the bottom submit, so users need not
-# scroll the entire form just to save changed title/points.
+    id: task-difficulty-selector
 - scrollUntilVisible:
     element:
-      id: task-save-edit-shortcut
-    direction: UP
+      text: "Complexa · 10"
+    direction: DOWN
     timeout: 15000
     visibilityPercentage: 85
-- assertVisible:
-    id: task-save-edit-shortcut
-- tapOn:
-    id: task-save-edit-shortcut
+- tapOn: "Complexa · 10"
 - scrollUntilVisible:
     element:
-      text: "Editar Rotina revisada"
+      id: task-save-submit
+    direction: DOWN
+    timeout: 15000
+    visibilityPercentage: 85
+- tapOn:
+    id: task-save-submit
+- scrollUntilVisible:
+    element:
+      id: task-definition-edit
     direction: DOWN
     timeout: 25000
-- assertVisible: "Editar Rotina revisada"
+- assertVisible:
+    id: task-definition-edit
 - scrollUntilVisible:
     element:
-      text: "Arquivar Rotina revisada"
+      id: task-definition-archive
     direction: DOWN
     timeout: 15000
     visibilityPercentage: 85
-- tapOn: "Arquivar Rotina revisada"
+- tapOn:
+    id: task-definition-archive
 - scrollUntilVisible:
     element:
       text: "Confirmar arquivamento"
@@ -308,5 +389,6 @@ appId: com.hackathon2027.app
 - extendedWaitUntil:
     visible: "Nada por aqui ainda"
     timeout: 20000
-- assertNotVisible: "Editar Rotina revisada"
+- assertNotVisible:
+    id: task-definition-edit
 - takeScreenshot: "b06-arquivado-android"
