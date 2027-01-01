@@ -1,6 +1,6 @@
 import React from 'react';
 import { render,screen,fireEvent } from '@testing-library/react-native';
-import { UIProvider,Button,SegmentOption,Card,Heading,FormField,AccessAction,AccessChoiceGrid,RoutineText,BrandText } from '@hackathon/ui';
+import { UIProvider,Button,SegmentOption,Card,Heading,FormField,AccessAction,AccessChoiceGrid,RoutineText,BrandText,ChoiceGroup,navigationLinkStyle,navigationLinkTextColor } from '@hackathon/ui';
 
 test('ações compartilhadas mantêm nome, estado e callback nativos',async()=>{
  const press=jest.fn(),disabled=jest.fn(),focus=jest.fn();
@@ -53,4 +53,29 @@ test('nível visual não altera o papel de cabeçalho no Android',async()=>{
   <BrandText title size={18} level={1}>Título do formulário</BrandText>
  </Card></UIProvider>);
  for(const name of ['Título compacto','Seção ampliada','Título do formulário'])expect(screen.getByRole('header',{name})).toBeTruthy();
+});
+
+test('grupo compartilhado preserva estados de escolha, rótulos e bloqueio',async()=>{
+ const select=jest.fn(),values=['a','b'],labels={a:'Primeira',b:'Segunda'};
+ const view=await render(<UIProvider><ChoiceGroup label="Tarefa" values={values} labels={labels} selected="a" onChange={select} pending={false}/></UIProvider>);
+ expect(screen.getByRole('button',{name:'Primeira',selected:true})).toBeTruthy();
+ await fireEvent.press(screen.getByRole('button',{name:'Segunda',selected:false}));
+ expect(select).toHaveBeenCalledWith('b');
+ await view.rerender(<UIProvider><ChoiceGroup label="Grupo" values={values} labels={labels} selected="b" onChange={select} appearance="segment" pending/></UIProvider>);
+ expect(screen.getByRole('button',{name:'Segunda',selected:true})).toBeDisabled();
+ await fireEvent.press(screen.getByRole('button',{name:'Primeira',selected:false}));
+ expect(select).toHaveBeenCalledTimes(1);
+});
+
+test.each([
+ [undefined,'#FFFFFF','#252343',16,10,16,2,16,10,16,2],
+ ['home','#5040B0','#FFFFFF',16,12,14,2,12,12,16,0],
+ ['agenda','#E8F6F0','#252343',12,12,16,0,12,12,16,0],
+ ['rewards','#FFF3D8','#252343',12,12,16,0,12,12,16,0],
+ ['section-action','#F4F0FF','#5040B0',16,10,14,1,12,12,16,1],
+])('receita de navegação %s preserva o contrato visual das duas plataformas',(tone,backgroundColor,textColor,wh,wv,wr,wb,nh,nv,nr,nb)=>{
+ const expected=(paddingHorizontal,paddingVertical,borderRadius,borderWidth)=>({minHeight:48,paddingHorizontal,paddingVertical,borderRadius,borderWidth,borderColor:'#5040B0',backgroundColor});
+ expect(navigationLinkStyle(tone,'web')).toEqual(expected(wh,wv,wr,wb));
+ expect(navigationLinkStyle(tone,'native')).toEqual(expected(nh,nv,nr,nb));
+ expect(navigationLinkTextColor(tone)).toBe(textColor);
 });

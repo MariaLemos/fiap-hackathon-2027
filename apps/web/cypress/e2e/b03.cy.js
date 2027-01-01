@@ -22,7 +22,13 @@ describe('B03 — identidade e navegação real, sem atalho de autenticação', 
     });
     cy.get('a.home-action').should('have.length',2).each(link=>{
       expect(link[0].getBoundingClientRect().height).to.be.at.least(48);
-      expect(getComputedStyle(link[0]).textDecorationLine).to.equal('none');
+      const style=getComputedStyle(link[0]);
+      expect(style.textDecorationLine).to.equal('none');
+      expect(style.backgroundColor).to.equal('rgb(80, 64, 176)');
+      expect(style.borderTopColor).to.equal('rgb(80, 64, 176)');
+      expect(style.borderTopWidth).to.equal('2px');
+      expect(style.borderTopLeftRadius).to.equal('14px');
+      expect(style.paddingTop).to.equal('12px');expect(style.paddingLeft).to.equal('16px');
     });
     cy.get('[data-testid="home-art-guardian"]').should('exist');cy.get('[data-testid="home-art-child"]').should('exist');
     cy.get('body').then($body => expect($body[0].scrollWidth).to.be.at.most(320));
