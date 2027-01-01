@@ -14,22 +14,17 @@ html, body { margin: 0; min-height: 100%; font-family: Manrope, sans-serif; }
 main { display: flex; min-height: 100dvh; }
 * { box-sizing: border-box; }
 .route-link {
-  display: inline-flex; align-items: center; min-height: 48px; max-width: 100%;
-  padding: 10px 16px; border: 2px solid #5040B0; border-radius: 16px;
-  text-decoration: underline; text-decoration-color: #252343; background: #FFFFFF;
-  color: #252343; font-weight: 700;
+  display: inline-flex; align-items: center; max-width: 100%;
+  text-decoration: underline; font-weight: 700;
 }
-.route-link:focus-visible, button:focus-visible { outline: 3px solid #5040B0; outline-offset: 3px; }
+.route-link:focus-visible, button:focus-visible { outline: 3px solid var(--route-focus-color, #5040B0); outline-offset: 3px; }
 
-.route-link.routine-shortcut { display:flex; width:100%; min-height:48px; padding:12px; border:0; text-decoration:none; border-radius:16px; }
-.route-link.routine-shortcut-agenda { background:#E8F6F0; }
-.route-link.routine-shortcut-rewards { background:#FFF3D8; }
+.route-link.routine-shortcut { display:flex; width:100%; text-decoration:none; }
 
 /* Home-only navigation choices. Semantics remain real links. */
 .route-link.home-action {
-  display:flex; width:100%; min-height:48px; justify-content:center;
-  align-items:center; border:2px solid #5040B0; border-radius:14px;
-  background:#5040B0; color:#FFFFFF; text-decoration:none; padding:12px 16px;
+  display:flex; width:100%; justify-content:center;
+  align-items:center; text-decoration:none;
   box-shadow:0 3px 8px rgba(37,35,67,.10);
   transition:transform 160ms ease, box-shadow 160ms ease;
 }
@@ -42,4 +37,4 @@ main { display: flex; min-height: 100dvh; }
   .route-link.home-action:hover { transform:none; }
 }
 
-.route-link.section-action { display:flex; width:100%; justify-content:center; align-items:center; min-height:48px; text-align:center; text-decoration:none; background:#F4F0FF; color:#5040B0; border:1px solid #5040B0; border-radius:14px; }
+.route-link.section-action { display:flex; width:100%; justify-content:center; align-items:center; text-align:center; text-decoration:none; }

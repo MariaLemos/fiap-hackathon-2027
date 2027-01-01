@@ -46,3 +46,18 @@ Lacunas que continuam explicitamente abertas conforme o estágio: Auth B04 na in
 | P2 | Manter probe fundacional RLS separado das métricas de teste de produto | Não confundir motor/infra com autorização real; sem remover testes críticos |
 
 Não usar percentuais arbitrários nem reduzir pgTAP/HTTP por volume; medir por risco, tempo real, e rastrear cenário positivo/negativo, concorrência, autoridade de backend, camada adequada, resultado e versão do código. Melhorias estimadas em 0,5–1,5h por grupo de correções isoladas, sem compra de serviço nem execução extra de CI sem necessidade.
+
+## Checkpoint de entrega B10 — main `f94e34d9a8f5d98f2792e666762169a5fbd44290`
+
+Evidência: [Foundation 53059103935](https://github.com/MariaLemos/fiap-hackathon-2027/actions/runs/53059103935), 7/7; 381 pgTAP em cada reset (381 distintos), 97 Jest core/fronteiras, 83 RNTL, 52 Cypress CT, 18 Cypress E2E e jornada Maestro B10 aprovada. O log real comprova upgrade com registros, compatibilidade legada, 12 denegações por drift de catálogo/rollback e concorrência HTTP (aprovação/devolução, crédito único, revogação, fronteira entre irmãos, lote independente e retomada de dias anteriores). Não equivale a homologação de dispositivo físico nem à verificação de uma release posterior.
+
+| Requisitos/etapa | Aceite técnico observado | Pendência de operação/escopo |
+|---|---|---|
+| B05 / PA-06 | Testes SQL e HTTP Edge/Mailpit; convite, aceite, revogação, ator | API REST do Brevo/Edge no ambiente remoto, envio real autorizado |
+| B06 / PA-04 | Cadastro/edição/arquivamento, categoria/ícone, dificuldade e valor legado, recorrência e snapshots; UI Web/Android testada | Agendador remoto de geração/recuperação (Cron), homologação física |
+| B07 / CR-02, PA-02 | Meu dia, períodos/destaque, calendário, contagens e escopo do filho/família | Homologação operacional da release |
+| B08 / CR-03 e parte de CR-05 | Etapas, relógio local (TIMER-01), pausa/retomada/recarga, foco e orientação de ajuda | Pedido de ajuda persistido, alertas e supressão integral dependem de B16 |
+| B09 / CR-04 | Uma de três, ordem flexível, preferências, persistência e testes concorrentes | Homologação da release |
+| B10 / PA-03, parte de PA-06 e D1 | Aprovação individual/em lote com falhas independentes, autoria, devolução/retomada, carteira e histórico de créditos | Migrations remotas 15/15 verificadas no checkpoint; publicação do SHA final e validação em dispositivo físico ainda independentes. Débito e resgates B11, habilidades/conquistas CR-06/B12 permanecem futuros. |
+
+Mantenha os 29 requisitos do índice (8 CR, 9 PA, 6 AC, 4 TC, 2 ET), mais D1–D4 complementares. AC-01–06 exigem B17/B19 e avaliação manual, não apenas axe; ET-01/02 são gates reais da entrega. B11 deve validar custo/resgate e débito atômico pelo ADR-014 sem alterar o crédito já homologado em B10. A auditoria de componentes encontrou duplicação de receitas de Card, Choice e aparência de links; a correção incremental deve manter as quatro variantes de Button, seleção e divulgação como controles próprios, navegação semântica e a geometria aprovada, com testes Web/Android no SHA candidato.
