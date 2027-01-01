@@ -63,12 +63,16 @@ describe('B05 — fragmento de convite e histórico do navegador (tokens sintét
     phase('synthetic-fallback-done');
   });
 
-  const preventScrub=(win,state,withoutNavigation=false)=>{
-    if(withoutNavigation)Object.defineProperty(win,'navigation',{value:undefined,configurable:true});
+  const preventScrub=(win,state,ineffective=false)=>{
     const original=win.history.replaceState;
     win.history.replaceState=function(historyState,title,url){
-      if(state.block&&win.location.pathname==='/convite'&&(win.location.hash||win.location.search)&&url==='/convite')
+      if(state.block&&win.location.pathname==='/convite'&&(win.location.hash||win.location.search)&&url==='/convite'){
+        // The same-document fallback also runs Next's history maintenance.
+        // Model an ineffective scrub there rather than throwing outside the
+        // parser's try/catch. The initial case still covers a throwing failure.
+        if(ineffective)return;
         throw new win.DOMException('synthetic history failure','SecurityError');
+      }
       return original.call(this,historyState,title,url);
     };
   };
@@ -103,14 +107,18 @@ describe('B05 — fragmento de convite e histórico do navegador (tokens sintét
     const state={block:false};
     cy.viewport(320,640);
     phase('synthetic-blocked-fallback-visit');
-    cy.visit('/convite',{timeout:30000,onBeforeLoad(win){preventScrub(win,state,true);}});
+    cy.visit('/convite',{timeout:30000,onBeforeLoad(win){Object.defineProperty(win,'navigation',{value:undefined,configurable:true});}});
     phase('synthetic-blocked-fallback-loaded');
+    cy.window({log:false}).should(win=>expect(win.navigation===undefined,'fallback ativo').to.eq(true));
     expectCode('');openFragment(tokenA);
-    cy.then(()=>{state.block=true;});
-    cy.window({log:false}).then(win=>{win.location.hash='invite='+tokenB;});
+    phase('synthetic-blocked-fallback-token-a');
+    // Install after the real form and first capture prove hydration completed.
+    cy.window({log:false}).then(win=>{preventScrub(win,state,true);state.block=true;win.location.hash='invite='+tokenB;});
     expectBlocked(tokenB);
+    phase('synthetic-blocked-fallback-token-b');
     cy.window({log:false}).then(win=>{win.location.hash='invite='+tokenC;});
     expectBlocked(tokenC,false);
+    phase('synthetic-blocked-fallback-token-c');
     phase('synthetic-blocked-fallback-retry');
     cy.then(()=>{state.block=false;});
     cy.get('[data-testid="invite-capture-retry"]').click();
@@ -153,14 +161,22 @@ describe('B05 — convite real local e responsáveis equivalentes',()=>{
     phase('real-wrong-account');
     cy.task('b05InviteFixture',{action:'capture',email:guest},{log:false,timeout:60000}).then(result=>{
       // The issuer is still signed in and must not consume the recipient's invite.
-      const openRealInvite=()=>{
-        cy.visit('/convite',{timeout:30000});
-        input('Código do convite').should('be.visible');
-        cy.window({log:false}).then(win=>{win.location.hash='invite='+result.token;});
+      const openRealInvite=(initial=false)=>{
+        if(initial){
+          // The real local issuer has a persisted session. Seed the invitation
+          // before hydration/foreground verification, never in the visit URL.
+          cy.visit('/convite',{log:false,timeout:30000,onBeforeLoad(win){
+            win.history.replaceState(win.history.state,'','/convite#invite='+result.token);
+          }});
+        }else{
+          cy.visit('/convite',{timeout:30000});
+          input('Código do convite').should('be.visible');
+          cy.window({log:false}).then(win=>{win.location.hash='invite='+result.token;});
+        }
         cy.location('hash',{timeout:10000,log:false}).should(hash=>expect(hash==='','fragmento removido').to.eq(true));
-        input('Código do convite').should(field=>expect(field.val()===result.token,'código capturado sem expor valor').to.eq(true));
+        cy.get('input[aria-label="Código do convite"]',{timeout:15000,log:false}).should(field=>expect(field.val()===result.token,'código capturado sem expor valor').to.eq(true));
       };
-      openRealInvite();
+      openRealInvite(true);
       cy.get('meta[name=referrer]').should('have.attr','content','no-referrer');
       cy.contains('Conta conectada: Responsável principal',{timeout:20000}).should('be.visible');
       input('E-mail do convite').should('not.exist');
