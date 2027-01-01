@@ -11,7 +11,41 @@ module.exports = defineConfig({
     screenshotsFolder: 'cypress/screenshots/e2e',
     baseUrl: 'http://127.0.0.1:3000',
     setupNodeEvents(on) {
+      const b05Phases=new Set([
+        'synthetic-initial-visit',
+        'synthetic-initial-loaded',
+        'synthetic-initial-clean',
+        'synthetic-history-visit',
+        'synthetic-history-loaded',
+        'synthetic-history-fragments',
+        'synthetic-history-back',
+        'synthetic-history-done',
+        'synthetic-fallback-visit',
+        'synthetic-fallback-loaded',
+        'synthetic-fallback-back',
+        'synthetic-fallback-done',
+        'synthetic-blocked-visit',
+        'synthetic-blocked-loaded',
+        'synthetic-blocked-retry',
+        'synthetic-blocked-done',
+        'synthetic-blocked-fallback-visit',
+        'synthetic-blocked-fallback-loaded',
+        'synthetic-blocked-fallback-retry',
+        'synthetic-blocked-fallback-done',
+        'real-accounts',
+        'real-invite',
+        'real-wrong-account',
+        'real-invalid-form',
+        'real-accept',
+        'real-permissions',
+        'real-done',
+      ]);
       on('task', {
+        b05Phase(name) {
+          if(!b05Phases.has(name)) throw new Error('Unknown B05 phase');
+          console.log('[B05 phase] '+name);
+          return null;
+        },
         b10CompletionFixture(input) {
           const result=spawnSync('python3',['supabase/b10-ui-fixtures.py'],{
             cwd:path.resolve(__dirname,'../..'),input:JSON.stringify(input),encoding:'utf8',timeout:45000,maxBuffer:65536,

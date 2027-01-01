@@ -197,6 +197,7 @@ export function createFamilyAccessPort(url: string | undefined, publicKey: strin
       return failure();
     } finally { clearing=false; }
   }
+  let accountVerifierCount=0;
   async function getContext(): Promise<Result<AccessContext>> {
     if (retainedRevoked) return success<AccessContext>({kind:'revoked'});
     if (blocked) return failure('unauthorized');
@@ -223,7 +224,34 @@ export function createFamilyAccessPort(url: string | undefined, publicKey: strin
       lastGuardianScope=scope;
       if(changed && !transitioning) { ++generation; identityChanged(); }
     }
-    return result;
+    // The domain RPC establishes a live unbound guardian. Only then ask Auth
+    // for its current own email, never trust the cached session user email.
+    // The scratch client must not remove or replace the primary session.
+    if(result.ok&&result.data.kind==='unbound-guardian'&&text(data.session.access_token)&&id(data.session.user.id)){
+      const accessToken=data.session.access_token,userId=data.session.user.id;
+      const controller=new AbortController();
+      let timer:ReturnType<typeof setTimeout>;
+      const timeout=new Promise<null>(resolve=>{timer=setTimeout(()=>{controller.abort();resolve(null);},3000);});
+      let verifier:ReturnType<typeof createClient>|undefined;
+      try{
+        verifier=createClient(config.config.url,config.config.publishableKey,{
+        auth:{storageKey:storageKey+'.invite-account.'+(++accountVerifierCount),persistSession:false,autoRefreshToken:false,detectSessionInUrl:false},
+        global:{fetch:(input,init)=>fetch(input,{...init,signal:controller.signal})}
+        });
+        const checked=await Promise.race([verifier.auth.getUser(accessToken),timeout]);
+        if(snapshot!==generation||blocked||storageFailed||retainedRevoked)return failure('invalid_state');
+        const user=checked?.data.user;
+        if(checked&&!checked.error&&user?.id===userId&&user.is_anonymous===false&&text(user.email_confirmed_at)&&Number.isFinite(Date.parse(user.email_confirmed_at))&&
+          text(user.email)&&user.email.length<=254&&/^[^\s@]+@[^\s@]+$/.test(user.email)){
+          const latest=await Promise.race([client.auth.getSession(),timeout]);
+          if(snapshot!==generation||blocked||storageFailed||retainedRevoked)return failure('invalid_state');
+          if(latest&&!latest.error&&latest.data.session?.user.id===userId&&latest.data.session.access_token===accessToken)
+            return success<AccessContext>({kind:'unbound-guardian',accountEmail:user.email});
+        }
+      }catch{if(snapshot!==generation||blocked||storageFailed||retainedRevoked)return failure('invalid_state');/* optional label fails closed */}
+      finally{clearTimeout(timer!);controller.abort();try{if(verifier)void Promise.resolve(verifier.auth.dispose()).catch(()=>{});}catch{/* isolated verifier only */}}
+    }
+    return result.ok&&result.data.kind==='unbound-guardian'?success<AccessContext>({kind:'unbound-guardian'}):result;
   }
   async function requireSignedOut(): Promise<boolean> {
     const {data,error}=await client.auth.getSession();

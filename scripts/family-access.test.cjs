@@ -28,7 +28,7 @@ const completionCore=load('packages/core/src/application/task-completion.ts',{'.
 const completionRpc=load('packages/infrastructure/src/task-completion-adapter.ts',{'@hackathon/core':{...guidedCore,...completionCore}});
 const childId='00000000-0000-4000-8000-000000000001';
 const familyId='00000000-0000-4000-8000-000000000002';
-function adapter({session=null,reply={ok:true,data:{kind:'unpaired-child'}},storage,signoutError=null}={}) {
+function adapter({session=null,reply={ok:true,data:{kind:'unpaired-child'}},storage,signoutError=null,accountVerifier}={}) {
   let current=session;
   let authCallback=()=>{};
   const calls=[];
@@ -42,7 +42,7 @@ function adapter({session=null,reply={ok:true,data:{kind:'unpaired-child'}},stor
   };
   const rpc=jest.fn((name,args)=>{calls.push([name,args]);return {abortSignal:jest.fn(async()=>({data:typeof reply==='function'?await reply(name,args):reply,error:null,status:200}))};});
   const functions={invoke:jest.fn(async()=>({data:{ok:false,error:'unavailable'},error:null}))};
-  const createClient=jest.fn(()=>({auth,rpc,functions}));
+  const createClient=jest.fn((_url,_key,opts)=>opts.auth.storageKey.includes('.invite-account.')?{auth:accountVerifier}:{auth,rpc,functions});
   const {createFamilyAccessPort}=load('packages/infrastructure/src/family-access-adapter.ts',{
     '@hackathon/core':accessCore,'@supabase/supabase-js':{createClient},'./supabase-config':config,'./task-definition-adapter':taskRpc,'./routine-read-adapter':routineRpc,'./guided-task-adapter':guidedRpc,'./task-group-adapter':groupRpc,'./task-completion-adapter':completionRpc
   });
@@ -391,4 +391,49 @@ test('completion wallet is bound to requested child and fail-closed after revoca
  expect(await a.port.getContext()).toEqual({ok:true,data:{kind:'revoked'}});
  expect(await a.port.getPointsWallet({childId})).toEqual({ok:false,error:'unauthorized'});
  expect(await a.createFamilyAccessPort(undefined,undefined).getPointsWallet({childId})).toEqual({ok:false,error:'unavailable'});
+});
+
+test('B05 unbound account label comes from verified own Auth user, never cached email',async()=>{
+ const session={access_token:'fixture-current',user:{id:childId,is_anonymous:false,email:'cached-wrong@example.com'}};
+ const accountVerifier={getUser:jest.fn(async()=>({data:{user:{id:childId,email:'verified@example.com',is_anonymous:false,email_confirmed_at:'2027-01-01T00:00:00Z'}},error:null})),dispose:jest.fn()};
+ const a=adapter({session,accountVerifier,reply:{ok:true,data:{kind:'unbound-guardian'}}});
+ expect(await a.port.getContext()).toEqual({ok:true,data:{kind:'unbound-guardian',accountEmail:'verified@example.com'}});
+ expect(accountVerifier.getUser).toHaveBeenCalledWith('fixture-current');expect(accountVerifier.dispose).toHaveBeenCalledTimes(1);
+ expect(a.createClient.mock.calls[1][2].auth).toMatchObject({persistSession:false,autoRefreshToken:false,detectSessionInUrl:false});
+ expect(a.auth.signOut).not.toHaveBeenCalled();expect(a.auth.signInWithPassword).not.toHaveBeenCalled();
+});
+test('B05 optional account label fails closed without changing current authorized context',async()=>{
+ const session={access_token:'fixture-current',user:{id:childId,is_anonymous:false,email:'cached-wrong@example.com'}};
+ for(const result of [
+  {data:{user:{id:familyId,email:'other@example.com',is_anonymous:false,email_confirmed_at:'2027-01-01T00:00:00Z'}},error:null},
+  {data:{user:{id:childId,email:'unverified@example.com',is_anonymous:false,email_confirmed_at:null}},error:null},
+  {data:{user:null},error:{status:503}}
+ ]){
+  const accountVerifier={getUser:jest.fn(async()=>result),dispose:jest.fn()};
+  const a=adapter({session,accountVerifier,reply:{ok:true,data:{kind:'unbound-guardian',accountEmail:'unverified-envelope@example.com'}}});
+  expect(await a.port.getContext()).toEqual({ok:true,data:{kind:'unbound-guardian'}});
+  expect(a.auth.signOut).not.toHaveBeenCalled();expect(a.auth.signInWithPassword).not.toHaveBeenCalled();
+ }
+});
+test('B05 stale unbound email verification cannot publish across an identity transition',async()=>{
+ const session={access_token:'fixture-current',user:{id:childId,is_anonymous:false}};
+ let resolve,started;
+ const entered=new Promise(ok=>{started=ok;});
+ const accountVerifier={getUser:jest.fn(()=>{started();return new Promise(ok=>{resolve=ok;});}),dispose:jest.fn()};
+ const a=adapter({session,accountVerifier,reply:{ok:true,data:{kind:'unbound-guardian'}}});
+ const pending=a.port.getContext();await entered;
+ a.emitAuth('SIGNED_IN',{access_token:'fixture-other',user:{id:familyId,is_anonymous:false}});
+ resolve({data:{user:{id:childId,email:'old@example.com',is_anonymous:false,email_confirmed_at:'2027-01-01T00:00:00Z'}},error:null});
+ expect(await pending).toEqual({ok:false,error:'invalid_state'});expect(a.auth.signOut).not.toHaveBeenCalled();
+});
+test('B05 optional account label times out without primary signout',async()=>{
+ jest.useFakeTimers();
+ try{
+  const session={access_token:'fixture-current',user:{id:childId,is_anonymous:false}};
+  const accountVerifier={getUser:jest.fn(()=>new Promise(()=>{})),dispose:jest.fn()};
+  const a=adapter({session,accountVerifier,reply:{ok:true,data:{kind:'unbound-guardian'}}});
+  const pending=a.port.getContext();await jest.advanceTimersByTimeAsync(3000);
+  expect(await pending).toEqual({ok:true,data:{kind:'unbound-guardian'}});
+  expect(accountVerifier.dispose).toHaveBeenCalledTimes(1);expect(a.auth.signOut).not.toHaveBeenCalled();
+ }finally{jest.useRealTimers();}
 });

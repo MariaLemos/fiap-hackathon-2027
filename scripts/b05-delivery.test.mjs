@@ -233,6 +233,29 @@ test('B05 link is token-free by default; only exact enabled configuration permit
 
 test('B05 takes only exact invite fragment, never query or auth tokens, and removes it before use',()=>{
   const cases=[['#invite='+inviteCode,'','/convite',inviteCode,true],['#invite='+inviteCode.toUpperCase(),'','/convite',inviteCode,true],['#invite='+inviteCode+'&invite='+inviteCode,'','/convite','',true],['#invite='+inviteCode,'?invite=x','/convite','',true],['#access_token=fixture','','/convite','',true],['#invite=short','','/convite','',true],['#invite='+('z'.repeat(64)),'','/convite','',true],['#invite=%61'+inviteCode.slice(1),'','/convite','',true],['','','/convite','',false],['#invite='+inviteCode,'','/adulto/familia','',false],['','?invite='+inviteCode,'/convite','',true]];
-  for(const [hash,search,pathname,wanted,scrubbed] of cases){const calls=[];const state={fixture:true};const history={state,replaceState:(...args)=>calls.push(args)};assert.equal(takeInviteCode({hash,search,pathname},history),wanted);assert.deepEqual(calls,scrubbed?[[state,'',pathname]]:[]);}
-  assert.equal(takeInviteCode({hash:'#invite='+inviteCode,search:'',pathname:'/convite'},{state:null,replaceState:()=>{throw Error('synthetic');}}),'');
+  for(const [hash,search,pathname,wanted,scrubbed] of cases){
+    const calls=[],state={fixture:true},location={hash,search,pathname};
+    const history={state,replaceState:(...args)=>{calls.push(args);location.hash='';location.search='';}};
+    assert.deepEqual(takeInviteCode(location,history),{ok:true,code:wanted});
+    assert.deepEqual(calls,scrubbed?[[state,'',pathname]]:[]);
+    if(scrubbed){assert.equal(location.hash,'');assert.equal(location.search,'');}
+  }
+});
+
+test('B05 a blocked or ineffective URL scrub never releases an invitation; explicit retry sees the current URL',t=>{
+  const logs=captureConsole(t);
+  for(const variant of [{hash:'#invite='+inviteCode,search:''},{hash:'',search:'?invite='+inviteCode}]){
+    const location={...variant,pathname:'/convite'};
+    const state={fixture:true};
+    assert.deepEqual(takeInviteCode(location,{state,replaceState:()=>{throw Error('synthetic-response-detail');}}),{ok:false});
+    assert.deepEqual(takeInviteCode(location,{state,replaceState:()=>{}}),{ok:false});
+    assert.deepEqual(location,{...variant,pathname:'/convite'});
+    const retry=takeInviteCode(location,{state,replaceState:()=>{location.hash='';location.search='';}});
+    assert.deepEqual(retry,{ok:true,code:variant.hash?inviteCode:''});
+  }
+  // A replace that throws after clearing the URL must not release the captured code.
+  const location={hash:'#invite='+inviteCode,search:'',pathname:'/convite'};
+  assert.deepEqual(takeInviteCode(location,{state:null,replaceState:()=>{location.hash='';throw Error('synthetic-response-detail');}}),{ok:false});
+  assert.deepEqual(takeInviteCode(location,{state:null,replaceState:()=>assert.fail('Clean retry must not replace history')}),{ok:true,code:''});
+  assertPrivateLogs(logs);
 });

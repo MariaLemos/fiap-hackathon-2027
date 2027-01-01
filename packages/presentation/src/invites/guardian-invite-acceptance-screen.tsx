@@ -19,14 +19,15 @@ export function GuardianInviteAcceptanceScreen({initialToken=''}:{initialToken?:
   const form=useForm<AcceptInput>({resolver:zodResolver(acceptSchema),defaultValues:{token:initialToken,displayName:'',email:'',password:''},mode:'onTouched'});
   const code=useInviteField(form.control,'token'),name=useInviteField(form.control,'displayName'),email=useInviteField(form.control,'email'),password=useInviteField(form.control,'password');
   useEffect(()=>{
-    if(action.error==='invalid_code'&&!action.pending){
+    if(busy)return;
+    if(action.error==='invalid_code'){
       form.setError('token',{type:'server',message:"Não foi possível aceitar este convite. Confira o código, o e-mail confirmado e se o convite ainda está válido."});
       form.setFocus('token');
-    } else if(action.error==='invalid_credentials'&&!action.pending){
+    } else if(action.error==='invalid_credentials'&&needsLogin){
       form.setError('password',{type:'server',message:'E-mail ou senha incorretos. Use a conta que recebeu o convite.'});
       form.setFocus('password');
     }
-  },[action.error,action.pending,form.setError,form.setFocus]);
+  },[action.error,busy,needsLogin,form.setError,form.setFocus]);
   const switchAccount=async()=>{
     if(busy)return; setSwitching(true); action.setError(undefined);
     form.setValue('email',''); form.setValue('password','');
@@ -46,7 +47,7 @@ export function GuardianInviteAcceptanceScreen({initialToken=''}:{initialToken?:
   return <ScreenFrame logo={nav.logo}><AccessPanel><BrandText title>Aceitar convite</BrandText>
     <BrandText>Use o código recebido por e-mail. Apenas o destinatário com e-mail confirmado pode aceitar.</BrandText>
     <Surface>
-      {!needsLogin&&<><BrandText>{context?.kind==='guardian'?'Conta conectada: '+context.profile.displayName:'Conta de responsável conectada'}</BrandText><BrandText>Confirme que esta é a conta que recebeu o convite.</BrandText><AccessAction secondary disabled={busy} onPress={()=>{void switchAccount();}}>Usar outra conta</AccessAction></>}
+      {!needsLogin&&<><BrandText>{context?.kind==='guardian'?'Conta conectada: '+context.profile.displayName:context?.kind==='unbound-guardian'&&context.accountEmail?'Conta conectada: '+context.accountEmail:'Conta de responsável conectada (e-mail não verificado nesta tela)'}</BrandText><BrandText>{context?.kind==='unbound-guardian'&&!context.accountEmail?'Se não puder identificar esta conta, use outra conta e entre com o e-mail do convite.':'Confirme que esta é a conta que recebeu o convite.'}</BrandText><AccessAction secondary disabled={busy} onPress={()=>{void switchAccount();}}>Usar outra conta</AccessAction></>}
       {needsLogin&&<><AccessField label="E-mail do convite" testID="accept-email" kind="email" field={email} required disabled={busy}/><AccessField label="Senha" testID="accept-password" kind="password" field={password} required disabled={busy}/></>}
       <AccessField label="Seu nome" testID="accept-name" field={name} required disabled={busy}/>
       <AccessField label="Código do convite" testID="accept-code" kind="invitation-code" field={code} required hint="Se não estiver preenchido, copie o código completo recebido no e-mail." disabled={busy} onSubmit={submit}/>
