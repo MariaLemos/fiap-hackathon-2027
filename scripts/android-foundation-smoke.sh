@@ -64,6 +64,19 @@ run_maestro_private() {
   return "$rc"
 }
 
+# Date labels match the shared routine formatter; no runner-clock assumptions.
+b10_calendar_labels() {
+  python3 -c 'import json,sys; from datetime import date,timedelta
+r=json.load(sys.stdin); assert r["ok"] is True
+day=date.fromisoformat(r["scheduledDate"]); start=date.fromisoformat(r["scheduledWeekStart"])
+assert day.isoformat()==r["scheduledDate"] and start.isoformat()==r["scheduledWeekStart"] and start==day-timedelta(days=day.weekday())
+end=start+timedelta(days=6)
+months=("jan","fev","mar","abr","mai","jun","jul","ago","set","out","nov","dez")
+def short(d): return str(d.day)+" "+months[d.month-1]
+year=str(start.year) if start.year==end.year else str(start.year)+" – "+str(end.year)
+print(short(day)+" "+str(day.year)+"|"+short(start)+" – "+short(end)+"|"+year)'
+}
+
 # Deterministic guard tests exercise the same wrapper without emulator/credentials.
 if [[ "${1:-}" == "--self-test" ]]; then
   tmp="$(mktemp -d)"
@@ -150,6 +163,14 @@ if [[ "${1:-}" == "--self-test" ]]; then
     [[ "$summary" == "Unexpected Maestro flow; refused." ]]
     [[ ! -e "$selftest_dir" ]]
   done
+  # Cross-year Thursday, Sunday→Monday boundary, and mismatched fixture week.
+  [[ "$(printf '%s' '{"ok":true,"scheduledDate":"2026-12-31","scheduledWeekStart":"2026-12-28"}' | b10_calendar_labels)" == '31 dez 2026|28 dez – 3 jan|2026 – 2027' ]]
+  [[ "$(printf '%s' '{"ok":true,"scheduledDate":"2027-01-03","scheduledWeekStart":"2026-12-28"}' | b10_calendar_labels)" == '3 jan 2027|28 dez – 3 jan|2026 – 2027' ]]
+  [[ "$(printf '%s' '{"ok":true,"scheduledDate":"2027-01-04","scheduledWeekStart":"2027-01-04"}' | b10_calendar_labels)" == '4 jan 2027|4 jan – 10 jan|2027' ]]
+  if printf '%s' '{"ok":true,"scheduledDate":"2027-01-03","scheduledWeekStart":"2027-01-04"}' | b10_calendar_labels >/dev/null 2>&1; then
+    echo "Invalid B10 fixture week accepted." >&2; exit 1
+  fi
+  echo "B10 exact scheduled-day/week label self-tests passed."
   echo "Maestro private-console success/failure self-tests passed."
   echo "Maestro private-console refusal self-tests passed."
   exit 0
@@ -312,10 +333,16 @@ b10_guardian_id="$(printf '%s' "$b10_fixture" | python3 -c 'import json,sys,uuid
 b10_batch_id="$(printf '%s' "$b10_fixture" | python3 -c 'import json,sys,uuid; r=json.load(sys.stdin); assert r["ok"] is True; print(uuid.UUID(r["batchId"]))')"
 b10_batch_zero_id="$(printf '%s' "$b10_fixture" | python3 -c 'import json,sys,uuid; r=json.load(sys.stdin); assert r["ok"] is True; print(uuid.UUID(r["batchZeroId"]))')"
 b10_other_id="$(printf '%s' "$b10_fixture" | python3 -c 'import json,sys,uuid; r=json.load(sys.stdin); assert r["ok"] is True; print(uuid.UUID(r["otherId"]))')"
+# The guardian can open the weekly view after the family midnight or after
+# Monday starts. Use the exact once-task date returned by the local fixture,
+# rather than the runner clock or the implicit current-day viewport.
+b10_calendar="$(printf '%s' "$b10_fixture" | b10_calendar_labels)"
+IFS='|' read -r b10_day_label b10_week_label b10_week_year <<< "$b10_calendar"
+[[ -n "$b10_day_label" && -n "$b10_week_label" && -n "$b10_week_year" ]]
 b10_code="$(fixture_email="$b10_email" fixture_request issue | python3 -c 'import json,sys; r=json.load(sys.stdin); assert r["ok"] is True; print(r["code"])')"
 clear_result="$(timeout 30 adb shell pm clear "$app_id" | tr -d '\r')"
 [[ "$clear_result" == "Success" ]]
 mkdir -p "$results/b10"
 wait_for_android
 run_maestro_private "$results/b10" maestro test --format junit --output "$results/b10/report.xml" --test-output-dir "$results/b10" --debug-output "$results/b10" \
-  -e "B04_EMAIL=$b10_email" -e "B04_PASSWORD=$fixture_password" -e "B10_CODE=$b10_code" -e "B10_SELF_ID=$b10_self_id" -e "B10_GUARDIAN_ID=$b10_guardian_id" -e "B10_OTHER_ID=$b10_other_id" -e "B10_BATCH_ID=$b10_batch_id" -e "B10_BATCH_ZERO_ID=$b10_batch_zero_id" .maestro/b10-completion.yaml
+  -e "B04_EMAIL=$b10_email" -e "B04_PASSWORD=$fixture_password" -e "B10_CODE=$b10_code" -e "B10_SELF_ID=$b10_self_id" -e "B10_GUARDIAN_ID=$b10_guardian_id" -e "B10_OTHER_ID=$b10_other_id" -e "B10_BATCH_ID=$b10_batch_id" -e "B10_BATCH_ZERO_ID=$b10_batch_zero_id" -e "B10_DAY_LABEL=$b10_day_label" -e "B10_WEEK_LABEL=$b10_week_label" -e "B10_WEEK_YEAR=$b10_week_year" .maestro/b10-completion.yaml

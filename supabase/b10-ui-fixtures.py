@@ -42,8 +42,12 @@ def main():
         fixture.require(len(matches)==1,"fixture child selection failed")
         return matches[0]
     a,b=child(payload["childA"]),child(payload["childB"])
-    today=fixture.ok(token,"get_child_week",{"p_family_id":family["id"],"p_child_id":a})["localDate"]
+    initial_week=fixture.ok(token,"get_child_week",{"p_family_id":family["id"],"p_child_id":a})
+    today=initial_week["localDate"]
     fixture.require(isinstance(today,str) and re.fullmatch(r"\d{4}-\d{2}-\d{2}",today),"server local date")
+    scheduled_day=date.fromisoformat(today)
+    scheduled_week=(scheduled_day-timedelta(days=scheduled_day.weekday())).isoformat()
+    fixture.require(initial_week["weekStart"]==scheduled_week,"server fixture week mismatch")
     definitions=fixture.ok(token,"list_task_definitions",{"p_family_id":family["id"]})
     wanted=[("Leitura autônoma",a,"morning","self",3,[{"instruction":"Ler uma página","durationMinutes":1}]),
         ("Organizar materiais",a,"afternoon","guardian",5,[{"instruction":"Conferir os materiais","durationMinutes":1}]),
@@ -59,7 +63,7 @@ def main():
         result=fixture.ok(token,"save_task_definition",{"p_family_id":family["id"],"p_task_id":None,"p_input":draft})
         fixture.require(result["title"]==title and result["steps"]==task_steps and result["points"]==points and result["confirmationMode"]==mode,"actual saved fixture required")
     def occurrence(child_id,title):
-        week=fixture.ok(token,"get_child_week",{"p_family_id":family["id"],"p_child_id":child_id})
+        week=fixture.ok(token,"get_child_week",{"p_family_id":family["id"],"p_child_id":child_id,"p_week_start":scheduled_week})
         matches=[o for o in week["occurrences"] if o["scheduledDate"]==today and o["title"]==title and o["status"]=="pending"]
         fixture.require(len(matches)==1,"actual snapshot fixture required")
         return str(uuid.UUID(matches[0]["id"]))
@@ -93,12 +97,12 @@ def main():
         expected_a.remove("Organizar materiais")
         extras={"priorDate":prior,"priorWeekStart":prior_week,"currentWeekStart":current_week}
     for child_id,expected in ((a,expected_a),(b,{"Rotina do irmão"})):
-        week=fixture.ok(token,"get_child_week",{"p_family_id":family["id"],"p_child_id":child_id})
+        week=fixture.ok(token,"get_child_week",{"p_family_id":family["id"],"p_child_id":child_id,"p_week_start":scheduled_week})
         fixture.require({o["title"] for o in week["occurrences"] if o["scheduledDate"]==today}==expected,"fixture isolation required")
         wallet=fixture.ok(token,"get_points_wallet",{"p_child_id":child_id})
         fixture.require(wallet=={"childId":child_id,"balance":"0"},"initial wallet not empty")
     fixture.expect_error(token,"get_my_task",{"p_occurrence_id":first},"forbidden")
-    return {"ok":True,"selfId":first,"guardianId":approval,"directId":direct,"otherId":other,"batchId":batch,"batchZeroId":batch_zero,**extras}
+    return {"ok":True,"selfId":first,"guardianId":approval,"directId":direct,"otherId":other,"batchId":batch,"batchZeroId":batch_zero,"scheduledDate":today,"scheduledWeekStart":scheduled_week,**extras}
 if __name__=="__main__":
     try: print(json.dumps(main()))
     except Exception:

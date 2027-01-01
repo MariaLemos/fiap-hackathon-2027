@@ -229,6 +229,7 @@ appId: com.hackathon2027.app
       text: "3 pontos"
     direction: DOWN
 - assertVisible: "3 pontos"
+- runFlow: subflows/b10-select-fixture-day.yaml
 - scrollUntilVisible:
     element:
       text: "Aprovar Organizar materiais de Criança Android A"
@@ -251,6 +252,7 @@ appId: com.hackathon2027.app
     direction: UP
     timeout: 20000
 - assertVisible: "8 pontos"
+- runFlow: subflows/b10-select-fixture-day.yaml
 - scrollUntilVisible:
     element:
       text: "Concluir pela criança Guardar mochila de Criança Android A"
@@ -326,6 +328,7 @@ appId: com.hackathon2027.app
       text: "0 pontos"
     direction: DOWN
 - assertVisible: "0 pontos"
+- runFlow: subflows/b10-select-fixture-day.yaml
 - scrollUntilVisible:
     element:
       text: "Rotina do irmão"
