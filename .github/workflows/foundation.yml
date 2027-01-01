@@ -84,6 +84,8 @@ jobs:
       # plus its negative fixtures and all other scripts/**/*.test.cjs suites.
       - name: Check actual architecture and run Jest unit and negative tests
         run: pnpm test:boundaries
+      - name: Exercise B05 Brevo REST adapter and Edge in a closed local harness
+        run: node --experimental-strip-types --test scripts/b05-delivery.test.mjs
       - name: Lint TypeScript and JavaScript (ESLint)
         run: pnpm exec eslint .
       - name: Check Expo SDK compatibility
@@ -249,8 +251,10 @@ jobs:
           done
       - name: Exercise local Auth/Mailpit, real family access, isolation and concurrent pairing
         run: python3 supabase/check-family-access.py
-      - name: Exercise restricted Auth hook and child admission on full B10
-        run: python3 supabase/check-demo-auth.py --stage auth-b10
+      - name: Exercise restricted Auth hook and child admission on full B05 demo lineage
+        run: python3 supabase/check-demo-auth.py --stage auth-b05-demo
+      - name: Real restricted demo invitation family, recipient and global last-slot races
+        run: python3 supabase/check-demo-invitation-limits.py
       - name: Real guardian invitation Edge, Mailpit and membership race
         run: python3 supabase/check-guardian-invites.py
       - name: Real guided task execution, ordering and revocation race
