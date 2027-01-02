@@ -10,7 +10,7 @@ export type FieldControl = {
   inputRef?: (instance: unknown) => void;
   error?: string;
 };
-type FieldKind = 'text' | 'email' | 'password' | 'new-password' | 'code' | 'numeric';
+type FieldKind = 'text' | 'email' | 'password' | 'new-password' | 'code' | 'invitation-code' | 'numeric';
 export function FormField({ label, hint, placeholder, field, kind = 'text', disabled = false, onSubmit, testID, required = false, autoFocus = false }: {
   label: string; hint?: string; placeholder?:string; field: FieldControl; kind?: FieldKind; disabled?: boolean; onSubmit?: () => void; testID?: string; required?: boolean; autoFocus?: boolean;
 }) {

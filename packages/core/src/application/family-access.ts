@@ -1,5 +1,5 @@
 export type AccessError = 'unauthorized' | 'forbidden' | 'validation_error' | 'conflict' | 'invalid_state'
-  | 'invalid_code' | 'rate_limited' | 'unavailable' | 'email_confirmation_required';
+  | 'invalid_code' | 'invalid_credentials' | 'rate_limited' | 'unavailable' | 'email_confirmation_required';
 export type AccessResult<T> = { ok: true; data: T } | { ok: false; error: AccessError };
 export type Result<T> = AccessResult<T>;
 
@@ -15,7 +15,8 @@ export type GuardianSummary = Readonly<{ id: string; displayName: string }>;
 export type DeviceSummary = Readonly<{ id: string; label: string | null; createdAt: string; revokedAt: string | null }>;
 export type PairingCode = Readonly<{ id: string; code: string; expiresAt: string }>;
 export type AccessContext =
-  | { kind: 'signed-out' | 'unbound-guardian' | 'unpaired-child' | 'revoked' }
+  | { kind: 'signed-out' | 'unpaired-child' | 'revoked' }
+  | { kind: 'unbound-guardian'; accountEmail?: string }
   | { kind: 'guardian'; profile: GuardianSummary; families: FamilySummary[] }
   | { kind: 'child'; profile: ChildSummary; family: { id: string; name: string } };
 

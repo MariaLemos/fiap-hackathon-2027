@@ -37,9 +37,12 @@ export async function deliverInvite(mail: Mail, env: Env, request: typeof fetch 
   if (mode === 'brevo' && env('CRESCEDIA_BREVO_DELIVERY_ENABLED') === 'true') {
     const apiKey=env('BREVO_API_KEY'), sender=env('BREVO_SENDER_EMAIL');
     if (!apiKey || !sender) return false;
+    // Default to a token-free URL until end-to-end no-rewrite/no-tracking delivery is verified.
+    const acceptUrl='https://crescedia-demo.vercel.app/convite'+(env('CRESCEDIA_INVITE_FRAGMENT_EMAIL_ENABLED')==='true'?'#invite='+mail.token:'');
+    const brevoBody=body+'\nAbra seu convite: '+acceptUrl+'\nSe o código não for preenchido, copie o código completo acima.';
     const result = await request('https://api.brevo.com/v3/smtp/email',{
       method:'POST',headers:{'content-type':'application/json','api-key':apiKey},
-      body:JSON.stringify({sender:{name:'CresceDia',email:sender},to:[{email:mail.to}],subject,textContent:body}),
+      body:JSON.stringify({sender:{name:'CresceDia',email:sender},to:[{email:mail.to}],subject,textContent:brevoBody}),
       signal:AbortSignal.timeout(10000),
     });
     return result.ok;

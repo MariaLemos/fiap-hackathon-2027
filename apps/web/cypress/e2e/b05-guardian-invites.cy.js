@@ -1,15 +1,149 @@
+const phase=name=>cy.task('b05Phase',name,{log:false,timeout:10000});
+
+describe('B05 — fragmento de convite e histórico do navegador (tokens sintéticos, sem envio)',()=>{
+  const tokenA='a'.repeat(64),tokenB='b'.repeat(64),tokenC='c'.repeat(64);
+  const code=()=>cy.get('input[aria-label="Código do convite"]',{timeout:15000,log:false});
+  const expectCode=value=>code().should(field=>expect(field.val()===value,'rascunho corresponde ao estado esperado').to.eq(true));
+  const clean=()=>{
+    cy.location('pathname',{timeout:10000}).should('eq','/convite');
+    cy.location('hash',{timeout:10000,log:false}).should('eq','');
+  };
+  const openFragment=value=>{
+    cy.window({log:false}).then(win=>{win.location.hash='invite='+value;});
+    clean();expectCode(value);
+  };
+  // Simulate a real initial URL before the application bundle/hydration starts,
+  // without asking Cypress's cy.visit load tracker to follow a URL fragment
+  // that the application removes immediately with replaceState.
+  const seedInitialFragment=(win,value)=>{
+    win.history.replaceState(win.history.state,'','/convite#invite='+value);
+  };
+  it('captura fragmento presente antes da hidratação e limpa endereço',{pageLoadTimeout:30000},()=>{
+    cy.viewport(320,640);
+    phase('synthetic-initial-visit');
+    cy.visit('/convite',{log:false,timeout:30000,onBeforeLoad(win){seedInitialFragment(win,tokenA);}});
+    phase('synthetic-initial-loaded');
+    cy.get('meta[name=referrer]').should('have.attr','content','no-referrer');
+    clean();expectCode(tokenA);
+    phase('synthetic-initial-clean');
+  });
+  it('substitui fragmentos na mesma página e descarta ao voltar pelo histórico real',{pageLoadTimeout:30000},()=>{
+    cy.viewport(320,640);
+    phase('synthetic-history-visit');
+    cy.visit('/convite',{timeout:30000});
+    phase('synthetic-history-loaded');
+    clean();expectCode('');
+    let documentBefore;
+    cy.window({log:false}).then(win=>{documentBefore=win.document;});
+    openFragment(tokenA);openFragment(tokenB);openFragment(tokenC);
+    phase('synthetic-history-fragments');
+    // Same-document History API traversal does not emit a new document load.
+    cy.window({log:false}).then(win=>{win.history.back();});
+    clean();expectCode('');
+    phase('synthetic-history-back');
+    cy.window({log:false}).should(win=>expect(win.document===documentBefore,'mesmo documento após retorno').to.eq(true));
+    openFragment(tokenA);
+    phase('synthetic-history-done');
+  });
+  it('fallback sem Navigation API descarta rascunho ao voltar e aceita novo fragmento',{pageLoadTimeout:30000},()=>{
+    cy.viewport(320,640);
+    phase('synthetic-fallback-visit');
+    cy.visit('/convite',{timeout:30000,onBeforeLoad(win){Object.defineProperty(win,'navigation',{value:undefined,configurable:true});}});
+    phase('synthetic-fallback-loaded');
+    cy.window({log:false}).should(win=>expect(win.navigation===undefined,'fallback ativo').to.eq(true));
+    expectCode('');let documentBefore;
+    cy.window({log:false}).then(win=>{documentBefore=win.document;});
+    openFragment(tokenC);
+
+    cy.window({log:false}).then(win=>{win.history.back();});
+    clean();expectCode('');
+    phase('synthetic-fallback-back');
+    cy.window({log:false}).should(win=>expect(win.document===documentBefore,'mesmo documento no fallback').to.eq(true));
+    openFragment(tokenA);
+    phase('synthetic-fallback-done');
+  });
+
+  const preventScrub=(win,state,ineffective=false)=>{
+    const original=win.history.replaceState;
+    win.history.replaceState=function(historyState,title,url){
+      if(state.block&&win.location.pathname==='/convite'&&(win.location.hash||win.location.search)&&url==='/convite'){
+        // The same-document fallback also runs Next's history maintenance.
+        // Model an ineffective scrub there rather than throwing outside the
+        // parser's try/catch. The initial case still covers a throwing failure.
+        if(ineffective)return;
+        throw new win.DOMException('synthetic history failure','SecurityError');
+      }
+      return original.call(this,historyState,title,url);
+    };
+  };
+  const expectBlocked=(value,checkFocus=true)=>{
+    cy.contains('Não foi possível abrir o convite com segurança.',{timeout:15000}).should('be.visible');
+    cy.get('[role="alert"]').should('contain.text','Não conseguimos remover o código do endereço.');
+    cy.get('input[aria-label="Código do convite"]').should('not.exist');
+    cy.get('[data-testid="invite-accept-submit"]').should('not.exist');
+    cy.location('hash',{log:false}).should(hash=>expect(hash==='#invite='+value,'fragmento sintético ainda não removido').to.eq(true));
+    cy.get('[data-testid="invite-capture-retry"]').should('be.visible');
+    if(checkFocus)cy.get('[data-testid="invite-capture-retry"]').should('be.focused');
+  };
+  it('falha ao remover fragmento inicial bloqueia aceite; nova tentativa só libera após limpar URL',{pageLoadTimeout:30000},()=>{
+    const state={block:true};
+    cy.viewport(320,640);
+    phase('synthetic-blocked-visit');
+    cy.visit('/convite',{log:false,timeout:30000,onBeforeLoad(win){seedInitialFragment(win,tokenA);preventScrub(win,state);}});
+    phase('synthetic-blocked-loaded');
+    expectBlocked(tokenA);
+    cy.injectAxe();cy.checkA11y('main');
+    cy.press(Cypress.Keyboard.Keys.ENTER);
+    expectBlocked(tokenA);
+    phase('synthetic-blocked-retry');
+    cy.then(()=>{state.block=false;});
+    cy.press(Cypress.Keyboard.Keys.ENTER);
+    clean();expectCode(tokenA);
+    cy.get('[data-testid="invite-capture-retry"]').should('not.exist');
+    cy.get('input[aria-label="E-mail do convite"]').should('be.visible');
+    phase('synthetic-blocked-done');
+  });
+  it('falha no fallback retira rascunho já aberto e retry captura somente o fragmento atual',{pageLoadTimeout:30000},()=>{
+    const state={block:false};
+    cy.viewport(320,640);
+    phase('synthetic-blocked-fallback-visit');
+    cy.visit('/convite',{timeout:30000,onBeforeLoad(win){Object.defineProperty(win,'navigation',{value:undefined,configurable:true});}});
+    phase('synthetic-blocked-fallback-loaded');
+    cy.window({log:false}).should(win=>expect(win.navigation===undefined,'fallback ativo').to.eq(true));
+    expectCode('');openFragment(tokenA);
+    phase('synthetic-blocked-fallback-token-a');
+    // Install after the real form and first capture prove hydration completed.
+    cy.window({log:false}).then(win=>{preventScrub(win,state,true);state.block=true;win.location.hash='invite='+tokenB;});
+    expectBlocked(tokenB);
+    phase('synthetic-blocked-fallback-token-b');
+    cy.window({log:false}).then(win=>{win.location.hash='invite='+tokenC;});
+    expectBlocked(tokenC,false);
+    phase('synthetic-blocked-fallback-token-c');
+    phase('synthetic-blocked-fallback-retry');
+    cy.then(()=>{state.block=false;});
+    cy.get('[data-testid="invite-capture-retry"]').click();
+    clean();expectCode(tokenC);
+    cy.get('[data-testid="invite-capture-retry"]').should('not.exist');
+    cy.get('input[aria-label="E-mail do convite"]').should('be.visible');
+    phase('synthetic-blocked-fallback-done');
+  });
+});
+
 describe('B05 — convite real local e responsáveis equivalentes',()=>{
   const run=Date.now(), owner='b04-ui-b05-owner-'+run+'@example.com',guest='b04-ui-b05-guest-'+run+'@example.com';
   const password='Synthetic-B05-password-1!';
   const button=text=>text.startsWith('Acesso de ')?cy.get('button[aria-label="'+text+'"]'):cy.contains('button, [role="button"]',text);
   const input=label=>cy.get('input[aria-label="'+label+'"]');
   const signup=email=>{
-    cy.visit('/cadastro');input('E-mail').type(email);input('Senha').type(password,{log:false});
+    cy.visit('/cadastro',{timeout:30000});input('E-mail').type(email);input('Senha').type(password,{log:false});
     button('Criar conta').click();cy.contains('Confirme seu e-mail',{timeout:20000}).should('be.visible');
     cy.task('b04Fixture',{action:'confirm',email},{log:false,timeout:60000});
   };
-  it('cria convite, confirma destinatário, aceita e compartilha família real',()=>{
+  // Failure screenshots of this journey could expose an invitation. Keep only
+  // the explicit safe snapshots below; the token never enters a Cypress visit URL.
+  it('cria convite, confirma destinatário, aceita e compartilha família real',{screenshotOnRunFailure:false,pageLoadTimeout:30000},()=>{
     cy.viewport(1280,900);
+    phase('real-accounts');
     signup(guest);
     signup(owner);
     button('Voltar para entrar').click();input('E-mail').type(owner);input('Senha').type(password,{log:false});button('Entrar').click();
@@ -17,17 +151,45 @@ describe('B05 — convite real local e responsáveis equivalentes',()=>{
     input('Nome da família').type('Família B05');input('Seu nome').type('Responsável principal');button('Criar família').click();
     cy.contains('Perfis das crianças',{timeout:20000}).should('be.visible');
     button('Adicionar criança').click();input('Nome da criança').type('Criança B05');button('Cadastrar criança').click();button('Acesso de Criança B05').should('be.visible');
+    phase('real-invite');
     cy.get('[data-testid="family-settings"]').click();cy.get('a[aria-label="Gerenciar responsáveis"]').click();
     cy.contains('Responsáveis de Família B05',{timeout:20000}).should('be.visible');
     input('E-mail do novo responsável').type(guest);button('Enviar convite').click();
     cy.contains('Convite enviado.',{timeout:20000}).should('be.visible');
     cy.contains(guest).should('be.visible');cy.contains('Aguardando aceite').should('be.visible');
-    cy.injectAxe();cy.checkA11y('main');cy.screenshot('b05-coordenacao-1280');
+    cy.injectAxe();cy.checkA11y('main');cy.screenshot('b05-coordenacao-1280',{capture:'fullPage'});
+    phase('real-wrong-account');
     cy.task('b05InviteFixture',{action:'capture',email:guest},{log:false,timeout:60000}).then(result=>{
-      button('Voltar para configurações').click();cy.get('a[aria-label="Voltar à área principal"]').click();
-      cy.get('[data-testid="family-signout"]').click();cy.location('pathname',{timeout:20000}).should('eq','/entrar');
-      button('Recebi um convite').click();cy.viewport(320,640);
+      // The issuer is still signed in and must not consume the recipient's invite.
+      const openRealInvite=(initial=false)=>{
+        if(initial){
+          // The real local issuer has a persisted session. Seed the invitation
+          // before hydration/foreground verification, never in the visit URL.
+          cy.visit('/convite',{log:false,timeout:30000,onBeforeLoad(win){
+            win.history.replaceState(win.history.state,'','/convite#invite='+result.token);
+          }});
+        }else{
+          cy.visit('/convite',{timeout:30000});
+          input('Código do convite').should('be.visible');
+          cy.window({log:false}).then(win=>{win.location.hash='invite='+result.token;});
+        }
+        cy.location('hash',{timeout:10000,log:false}).should(hash=>expect(hash==='','fragmento removido').to.eq(true));
+        cy.get('input[aria-label="Código do convite"]',{timeout:15000,log:false}).should(field=>expect(field.val()===result.token,'código capturado sem expor valor').to.eq(true));
+      };
+      openRealInvite(true);
+      cy.get('meta[name=referrer]').should('have.attr','content','no-referrer');
+      cy.contains('Conta conectada: Responsável principal',{timeout:20000}).should('be.visible');
+      input('E-mail do convite').should('not.exist');
+      input('Seu nome').type('Responsável convidado');button('Confirmar aceite').click();
+      cy.contains('Não foi possível aceitar este convite.',{timeout:20000}).should('be.visible');
+      cy.contains('Conta conectada: Responsável principal').should('be.visible');
+      button('Usar outra conta').click();
+      input('E-mail do convite').should('be.visible');
+      input('Código do convite').should(field=>expect(field.val()===result.token).to.eq(true));
+      phase('real-invalid-form');
+      cy.visit('/convite',{timeout:30000});cy.viewport(320,640);
       cy.contains('Aceitar convite').should('be.visible');
+      input('Código do convite').should('have.value','');
       button('Confirmar aceite').click();
       input('Código do convite').should('have.attr','aria-invalid','true');
       cy.contains('Informe o código completo do convite.').should('be.visible');
@@ -36,7 +198,10 @@ describe('B05 — convite real local e responsáveis equivalentes',()=>{
       button('Confirmar aceite').click();
       input('E-mail do convite').should('have.attr','aria-invalid','true').should('be.focused');
       input('Senha').should('have.attr','aria-invalid','true');
-      input('E-mail do convite').type(guest);input('Senha').type(password,{log:false});
+      input('E-mail do convite').type(guest);input('Senha').type('synthetic-wrong-password',{log:false});
+      button('Confirmar aceite').click();
+      cy.contains('E-mail ou senha incorretos.',{timeout:20000}).should('be.visible');
+      input('Senha').should('have.attr','aria-invalid','true').should('be.focused').clear().type(password,{log:false});
       button('Confirmar aceite').click();
       cy.contains('Não foi possível aceitar este convite.',{timeout:20000}).should('be.visible');
       input('Código do convite').should('have.attr','aria-invalid','true').should('be.focused').then(field=>{
@@ -45,10 +210,14 @@ describe('B05 — convite real local e responsáveis equivalentes',()=>{
       cy.location('pathname').should('not.eq','/adulto/familia');
       cy.get('body').then(body=>expect(body[0].scrollWidth).to.be.at.most(320));
       cy.injectAxe();cy.checkA11y('main');
-      cy.screenshot('b05-aceite-erro-320');
-      input('Código do convite').clear().type(result.token,{log:false}).focus();
-      cy.press(Cypress.Keyboard.Keys.ENTER);
+      cy.screenshot('b05-aceite-erro-320',{capture:'fullPage'});
+      phase('real-accept');
+      openRealInvite();
+      cy.location('pathname').should('eq','/convite');
+      input('E-mail do convite').type(guest);input('Senha').type(password,{log:false});input('Seu nome').type('Responsável convidado');
+      input('Código do convite').focus();cy.press(Cypress.Keyboard.Keys.ENTER);
     });
+    phase('real-permissions');
     cy.location('pathname',{timeout:20000}).should('eq','/adulto/familia');
     cy.contains('Responsável convidado').should('be.visible');button('Acesso de Criança B05').should('be.visible');
     button('Adicionar criança').click();input('Nome da criança').type('Irmão B05');button('Cadastrar criança').click();button('Acesso de Irmão B05').should('be.visible');
@@ -59,5 +228,6 @@ describe('B05 — convite real local e responsáveis equivalentes',()=>{
     cy.contains('Responsável convidado (você)').scrollIntoView();
     cy.contains('Responsável convidado (você)').should('be.visible');
     cy.get('main').should('be.visible');cy.injectAxe();cy.checkA11y('main');
+    phase('real-done');
   });
 });

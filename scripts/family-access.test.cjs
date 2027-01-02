@@ -10,7 +10,7 @@ function load(relative, imports={}) {
   vm.runInNewContext(compiled.outputText,{exports:exported,require:n=>{
     if(!(n in imports)) throw Error('Unexpected import '+n);
     return imports[n];
-  },URL,AbortController,setTimeout,clearTimeout,Set});
+  },URL,AbortController,setTimeout,clearTimeout,Set,Date});
   return exported;
 }
 const config=load('packages/infrastructure/src/supabase-config.ts');
@@ -28,7 +28,7 @@ const completionCore=load('packages/core/src/application/task-completion.ts',{'.
 const completionRpc=load('packages/infrastructure/src/task-completion-adapter.ts',{'@hackathon/core':{...guidedCore,...completionCore}});
 const childId='00000000-0000-4000-8000-000000000001';
 const familyId='00000000-0000-4000-8000-000000000002';
-function adapter({session=null,reply={ok:true,data:{kind:'unpaired-child'}},storage,signoutError=null}={}) {
+function adapter({session=null,reply={ok:true,data:{kind:'unpaired-child'}},storage,signoutError=null,accountVerifier}={}) {
   let current=session;
   let authCallback=()=>{};
   const calls=[];
@@ -42,7 +42,7 @@ function adapter({session=null,reply={ok:true,data:{kind:'unpaired-child'}},stor
   };
   const rpc=jest.fn((name,args)=>{calls.push([name,args]);return {abortSignal:jest.fn(async()=>({data:typeof reply==='function'?await reply(name,args):reply,error:null,status:200}))};});
   const functions={invoke:jest.fn(async()=>({data:{ok:false,error:'unavailable'},error:null}))};
-  const createClient=jest.fn(()=>({auth,rpc,functions}));
+  const createClient=jest.fn((_url,_key,opts)=>opts.auth.storageKey.includes('.invite-account.')?{auth:accountVerifier}:{auth,rpc,functions});
   const {createFamilyAccessPort}=load('packages/infrastructure/src/family-access-adapter.ts',{
     '@hackathon/core':accessCore,'@supabase/supabase-js':{createClient},'./supabase-config':config,'./task-definition-adapter':taskRpc,'./routine-read-adapter':routineRpc,'./guided-task-adapter':guidedRpc,'./task-group-adapter':groupRpc,'./task-completion-adapter':completionRpc
   });
@@ -182,6 +182,29 @@ test('B05 failed invitation after explicit login clears temporary adult credenti
   expect(a.auth.signInWithPassword).toHaveBeenCalledTimes(1);
   expect(a.auth.signOut).toHaveBeenCalledWith({scope:'local'});
   expect(await a.port.getContext()).toEqual({ok:true,data:{kind:'signed-out'}});
+});
+test('B05 differentiates authentication failure before any acceptance RPC',async()=>{
+  for(const [error,expected] of [[{code:'invalid_credentials'},'invalid_credentials'],[{code:'email_not_confirmed'},'email_confirmation_required'],[{status:429},'rate_limited'],[{status:0},'unavailable'],[{status:503},'unavailable']]){
+    const a=adapter();a.auth.signInWithPassword.mockResolvedValueOnce({error});
+    expect(await a.port.acceptGuardianInvite({token:'a'.repeat(64),displayName:'Fixture',credentials:{email:'fixture@example.com',password:'synthetic'}})).toEqual({ok:false,error:expected});
+    expect(a.rpc).not.toHaveBeenCalled();expect(a.auth.signOut).not.toHaveBeenCalled();
+  }
+});
+test('B05 does not switch an authenticated session even when stale form supplies credentials',async()=>{
+  const a=adapter({session:{user:{is_anonymous:false}}});
+  expect(await a.port.acceptGuardianInvite({token:'a'.repeat(64),displayName:'Fixture',credentials:{email:'fixture@example.com',password:'synthetic'}})).toEqual({ok:false,error:'invalid_state'});
+  expect(a.auth.signInWithPassword).not.toHaveBeenCalled();expect(a.rpc).not.toHaveBeenCalled();expect(a.auth.signOut).not.toHaveBeenCalled();
+});
+test('B05 a failed explicit account switch stays blocked and never accepts an invite',async()=>{
+  const a=adapter({session:{user:{is_anonymous:false}},signoutError:{message:'fixture only'}});
+  expect(await a.port.signOut()).toEqual({ok:false,error:'unavailable'});
+  expect(await a.port.acceptGuardianInvite({token:'a'.repeat(64),displayName:'Fixture',credentials:{email:'fixture@example.com',password:'synthetic'}})).toEqual({ok:false,error:'unauthorized'});
+  expect(a.auth.signInWithPassword).not.toHaveBeenCalled();expect(a.rpc).not.toHaveBeenCalled();
+});
+test('B05 manual uppercase hex is normalized without changing an existing identity',async()=>{
+  const a=adapter({session:{user:{is_anonymous:false}},reply:{ok:false,error:'invalid_code'}});
+  expect(await a.port.acceptGuardianInvite({token:'AB'.repeat(32),displayName:'Fixture'})).toEqual({ok:false,error:'invalid_code'});
+  expect(a.calls).toEqual([['accept_guardian_invitation',{p_token:'ab'.repeat(32),p_display_name:'Fixture'}]]);expect(a.auth.signOut).not.toHaveBeenCalled();
 });
 test('B05 active guardian family membership change retires scope on revalidation',async()=>{
   const ctx={kind:'guardian',profile:{id:childId,displayName:'Fixture'},families:[{id:familyId,name:'Family',timezone:'UTC',children:[]}]};
@@ -368,4 +391,95 @@ test('completion wallet is bound to requested child and fail-closed after revoca
  expect(await a.port.getContext()).toEqual({ok:true,data:{kind:'revoked'}});
  expect(await a.port.getPointsWallet({childId})).toEqual({ok:false,error:'unauthorized'});
  expect(await a.createFamilyAccessPort(undefined,undefined).getPointsWallet({childId})).toEqual({ok:false,error:'unavailable'});
+});
+
+test('B05 unbound account label comes from verified own Auth user, never cached email',async()=>{
+ const session={access_token:'fixture-current',user:{id:childId,is_anonymous:false,email:'cached-wrong@example.com'}};
+ const accountVerifier={getUser:jest.fn(async()=>({data:{user:{id:childId,email:'verified@example.com',is_anonymous:false,email_confirmed_at:'2027-01-01T00:00:00Z'}},error:null})),dispose:jest.fn()};
+ const a=adapter({session,accountVerifier,reply:{ok:true,data:{kind:'unbound-guardian'}}});
+ expect(await a.port.getContext()).toEqual({ok:true,data:{kind:'unbound-guardian',accountEmail:'verified@example.com'}});
+ expect(accountVerifier.getUser).toHaveBeenCalledWith('fixture-current');expect(accountVerifier.dispose).toHaveBeenCalledTimes(1);
+ expect(a.createClient.mock.calls[1][2].auth).toMatchObject({persistSession:false,autoRefreshToken:false,detectSessionInUrl:false});
+ expect(a.auth.signOut).not.toHaveBeenCalled();expect(a.auth.signInWithPassword).not.toHaveBeenCalled();
+});
+test('B05 optional account label fails closed without changing current authorized context',async()=>{
+ const session={access_token:'fixture-current',user:{id:childId,is_anonymous:false,email:'cached-wrong@example.com'}};
+ for(const result of [
+  {data:{user:{id:familyId,email:'other@example.com',is_anonymous:false,email_confirmed_at:'2027-01-01T00:00:00Z'}},error:null},
+  {data:{user:{id:childId,email:'unverified@example.com',is_anonymous:false,email_confirmed_at:null}},error:null},
+  {data:{user:null},error:{status:503}}
+ ]){
+  const accountVerifier={getUser:jest.fn(async()=>result),dispose:jest.fn()};
+  const a=adapter({session,accountVerifier,reply:{ok:true,data:{kind:'unbound-guardian',accountEmail:'unverified-envelope@example.com'}}});
+  expect(await a.port.getContext()).toEqual({ok:true,data:{kind:'unbound-guardian'}});
+  expect(a.auth.signOut).not.toHaveBeenCalled();expect(a.auth.signInWithPassword).not.toHaveBeenCalled();
+ }
+});
+test.each([
+ ['verified fresh label',{data:{user:{id:familyId,email:'new@example.com',is_anonymous:false,email_confirmed_at:'2027-01-01T00:00:00Z'}},error:null},{kind:'unbound-guardian',accountEmail:'new@example.com'}],
+ ['unavailable fresh label',{data:{user:null},error:{status:503}},{kind:'unbound-guardian'}]
+])('B05 stale unbound verification is discarded and retries current identity: %s',async(_name,freshReply,expected)=>{
+ const session={access_token:'fixture-current',user:{id:childId,is_anonymous:false}};
+ let resolve,started;
+ const entered=new Promise(ok=>{started=ok;});
+ const accountVerifier={getUser:jest.fn()
+  .mockImplementationOnce(()=>{started();return new Promise(ok=>{resolve=ok;});})
+  .mockResolvedValueOnce(freshReply),dispose:jest.fn()};
+ const a=adapter({session,accountVerifier,reply:{ok:true,data:{kind:'unbound-guardian'}}});
+ const pending=a.port.getContext();await entered;
+ a.emitAuth('SIGNED_IN',{access_token:'fixture-other',user:{id:familyId,is_anonymous:false}});
+ resolve({data:{user:{id:childId,email:'old@example.com',is_anonymous:false,email_confirmed_at:'2027-01-01T00:00:00Z'}},error:null});
+ // The public reader discards the retired generation and retries the actual current session.
+ expect(await pending).toEqual({ok:true,data:expected});
+ expect(a.calls).toEqual([['access_context',{}],['access_context',{}]]);
+ expect(accountVerifier.getUser.mock.calls).toEqual([['fixture-current'],['fixture-other']]);
+ expect(accountVerifier.dispose).toHaveBeenCalledTimes(2);
+ expect(a.auth.signOut).not.toHaveBeenCalled();expect(a.auth.signInWithPassword).not.toHaveBeenCalled();
+});
+test('B05 optional account label times out without primary signout',async()=>{
+ jest.useFakeTimers();
+ try{
+  const session={access_token:'fixture-current',user:{id:childId,is_anonymous:false}};
+  const accountVerifier={getUser:jest.fn(()=>new Promise(()=>{})),dispose:jest.fn()};
+  const a=adapter({session,accountVerifier,reply:{ok:true,data:{kind:'unbound-guardian'}}});
+  const pending=a.port.getContext();await jest.advanceTimersByTimeAsync(3000);
+  expect(await pending).toEqual({ok:true,data:{kind:'unbound-guardian'}});
+  expect(accountVerifier.dispose).toHaveBeenCalledTimes(1);expect(a.auth.signOut).not.toHaveBeenCalled();
+ }finally{jest.useRealTimers();}
+});
+
+test.each([[2100,4000],[3900,4000],[4100,4100]])('B05 optional account verification uses only the remaining authorization budget: domain %ims',async(domainMs,totalMs)=>{
+ jest.useFakeTimers();
+ try{
+  const startedAt=Date.now();
+  const session={access_token:'fixture-current',user:{id:childId,is_anonymous:false}};
+  const accountVerifier={getUser:jest.fn(()=>new Promise(()=>{})),dispose:jest.fn()};
+  const a=adapter({session,accountVerifier,reply:()=>new Promise(resolve=>setTimeout(()=>resolve({ok:true,data:{kind:'unbound-guardian'}}),domainMs))});
+  let completedAt;const pending=a.port.getContext().then(result=>{completedAt=Date.now();return result;});await jest.advanceTimersByTimeAsync(totalMs);
+  expect(completedAt-startedAt).toBe(totalMs);
+  expect(await pending).toEqual({ok:true,data:{kind:'unbound-guardian'}});
+  expect(accountVerifier.getUser).toHaveBeenCalledTimes(domainMs<4000?1:0);
+  expect(accountVerifier.dispose).toHaveBeenCalledTimes(domainMs<4000?1:0);
+  expect(a.auth.signOut).not.toHaveBeenCalled();
+ }finally{jest.useRealTimers();}
+});
+test('B05 generation retry shares the original optional account verification deadline',async()=>{
+ jest.useFakeTimers();
+ try{
+  const startedAt=Date.now();
+  const session={access_token:'fixture-current',user:{id:childId,is_anonymous:false}};
+  const oldUser={id:childId,email:'old@example.com',is_anonymous:false,email_confirmed_at:'2027-01-01T00:00:00Z'};
+  const accountVerifier={getUser:jest.fn().mockImplementationOnce(()=>new Promise(resolve=>setTimeout(()=>resolve({data:{user:oldUser},error:null}),2200))).mockImplementationOnce(()=>new Promise(()=>{})),dispose:jest.fn()};
+  let domains=0;
+  const a=adapter({session,accountVerifier,reply:()=>new Promise(resolve=>setTimeout(()=>resolve({ok:true,data:{kind:'unbound-guardian'}}),++domains===1?1000:500))});
+  let completedAt;const pending=a.port.getContext().then(result=>{completedAt=Date.now();return result;});await jest.advanceTimersByTimeAsync(1000);
+  expect(accountVerifier.getUser).toHaveBeenCalledWith('fixture-current');
+  a.emitAuth('SIGNED_IN',{access_token:'fixture-other',user:{id:familyId,is_anonymous:false}});
+  await jest.advanceTimersByTimeAsync(3000);
+  expect(completedAt-startedAt).toBe(4000);
+  expect(await pending).toEqual({ok:true,data:{kind:'unbound-guardian'}});
+  expect(accountVerifier.getUser.mock.calls).toEqual([['fixture-current'],['fixture-other']]);
+  expect(accountVerifier.dispose).toHaveBeenCalledTimes(2);
+  expect(a.auth.signOut).not.toHaveBeenCalled();
+ }finally{jest.useRealTimers();}
 });
