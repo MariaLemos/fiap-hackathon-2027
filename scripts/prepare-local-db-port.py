@@ -33,15 +33,33 @@ def parse(text):
     return doc
 
 def available(port):
-    # Probe the exact IPv4 wildcard used by Docker. Never stop or alter an
-    # unrelated process. A subsequent bind race is still possible; fail safe.
-    with socket.socket(socket.AF_INET, socket.SOCK_STREAM) as probe:
+    # Docker publishes a host port on both wildcard families by default.
+    # Hold the IPv4 socket while probing IPv6-only to avoid a self-conflict.
+    # Never stop or alter an unrelated process; a later bind race still fails.
+    with socket.socket(socket.AF_INET, socket.SOCK_STREAM) as ipv4:
         try:
-            probe.bind(("0.0.0.0", port))
+            ipv4.bind(("0.0.0.0", port))
         except OSError as exc:
             if exc.errno == errno.EADDRINUSE:
                 return False
             raise
+        try:
+            ipv6 = socket.socket(socket.AF_INET6, socket.SOCK_STREAM)
+        except OSError as exc:
+            if exc.errno in (errno.EAFNOSUPPORT, errno.EPROTONOSUPPORT):
+                return True
+            raise
+        with ipv6:
+            ipv6.setsockopt(socket.IPPROTO_IPV6, socket.IPV6_V6ONLY, 1)
+            try:
+                ipv6.bind(("::", port))
+            except OSError as exc:
+                if exc.errno == errno.EADDRINUSE:
+                    return False
+                # The wildcard address itself is unavailable on this host.
+                if exc.errno == errno.EADDRNOTAVAIL:
+                    return True
+                raise
     return True
 
 def choose(probe=available):
@@ -73,7 +91,43 @@ def verify(text, status):
     require(api in ("http://127.0.0.1:54321", "http://localhost:54321"))
     return port
 
+def probe_self_test():
+    from unittest.mock import MagicMock, patch
+    def mock_socket(bind_error=None):
+        probe = MagicMock()
+        probe.__enter__.return_value = probe
+        if bind_error is not None:
+            probe.bind.side_effect = OSError(bind_error, "synthetic")
+        return probe
+    for fourth, sixth, expected in ((errno.EADDRINUSE, None, False),
+                                    (None, errno.EADDRINUSE, False),
+                                    (None, None, True),
+                                    (None, errno.EADDRNOTAVAIL, True)):
+        v4, v6 = mock_socket(fourth), mock_socket(sixth)
+        with patch.object(socket, "socket", side_effect=[v4, v6]):
+            assert available(PORTS[0]) is expected
+        if fourth is None:
+            v6.setsockopt.assert_called_once_with(socket.IPPROTO_IPV6, socket.IPV6_V6ONLY, 1)
+            v6.bind.assert_called_once_with(("::", PORTS[0]))
+    for unavailable in (errno.EAFNOSUPPORT, errno.EPROTONOSUPPORT):
+        with patch.object(socket, "socket", side_effect=[mock_socket(), OSError(unavailable, "synthetic")]):
+            assert available(PORTS[0]) is True
+    for error in (errno.EACCES, errno.EMFILE, errno.EINVAL):
+        for side in ("ipv4-bind", "ipv6-create", "ipv6-bind", "ipv6-option"):
+            v4, v6 = mock_socket(error if side == "ipv4-bind" else None), mock_socket(error if side == "ipv6-bind" else None)
+            if side == "ipv6-option":
+                v6.setsockopt.side_effect = OSError(error, "synthetic")
+            second = OSError(error, "synthetic") if side == "ipv6-create" else v6
+            with patch.object(socket, "socket", side_effect=[v4, second]):
+                try:
+                    available(PORTS[0])
+                except OSError as exc:
+                    assert exc.errno == error
+                else:
+                    raise AssertionError("Unknown socket error accepted")
+
 def self_test():
+    probe_self_test()
     fixture = 'project_id = "crescedia-local"\n[api]\nport = 54321\n[db]\nport = 54322\nshadow_port = 54320\n[local_smtp]\nport = 54324\n[studio]\nport = 54323\n'
     def rejects(call):
         try:
