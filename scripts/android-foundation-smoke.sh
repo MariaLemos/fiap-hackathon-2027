@@ -199,6 +199,11 @@ wait_for_android() {
   return 1
 }
 
+shard="${1:-all}"
+case "$shard" in
+  all|a|b) [[ $# -le 1 ]] || exit 2 ;;
+  *) echo "Unexpected Android shard; refused." >&2; exit 2 ;;
+esac
 app_id=com.hackathon2027.app
 apk=apps/mobile/android/app/build/outputs/apk/release/app-release.apk
 results="${RUNNER_TEMP:?RUNNER_TEMP is required}/maestro-results"
@@ -232,6 +237,7 @@ else:
     if action=="revoke": payload["deviceLabel"]="Android"
 print(json.dumps(payload))' "$1" "$fixture_email" "$fixture_password" "$fixture_child" | python3 supabase/b04-ui-fixtures.py
 }
+if [[ "$shard" == all || "$shard" == a ]]; then
 fixture_prepare="$(fixture_request prepare)"
 printf '%s' "$fixture_prepare" | python3 -c 'import json,sys; assert json.load(sys.stdin)["ok"] is True'
 fixture_code="$(fixture_request issue | python3 -c 'import json,sys; result=json.load(sys.stdin); assert result["ok"] is True; print(result["code"])')"
@@ -269,6 +275,9 @@ wait_for_android
 run_maestro_private "$results/b05-accept" maestro test --format junit --output "$results/b05-accept/report.xml" --test-output-dir "$results/b05-accept" --debug-output "$results/b05-accept" \
   -e "B05_EMAIL=$b05_email" -e "B04_PASSWORD=$fixture_password" -e "B05_TOKEN=$b05_token" .maestro/b05-accept.yaml
 
+fi
+
+if [[ "$shard" == all || "$shard" == b ]]; then
 # B07 is a separate real family, preserving B06's already-verified archived
 # task and the original B05 membership. Prepare through existing Auth/Mailpit
 # fixture and seed occurrences through the guardian-authorized task RPC only.
@@ -350,3 +359,5 @@ mkdir -p "$results/b10"
 wait_for_android
 run_maestro_private "$results/b10" maestro test --format junit --output "$results/b10/report.xml" --test-output-dir "$results/b10" --debug-output "$results/b10" \
   -e "B04_EMAIL=$b10_email" -e "B04_PASSWORD=$fixture_password" -e "B10_CODE=$b10_code" -e "B10_SELF_ID=$b10_self_id" -e "B10_GUARDIAN_ID=$b10_guardian_id" -e "B10_OTHER_ID=$b10_other_id" -e "B10_BATCH_ID=$b10_batch_id" -e "B10_BATCH_ZERO_ID=$b10_batch_zero_id" -e "B10_DAY_LABEL=$b10_day_label" -e "B10_WEEK_LABEL=$b10_week_label" -e "B10_WEEK_YEAR=$b10_week_year" .maestro/b10-completion.yaml
+
+fi

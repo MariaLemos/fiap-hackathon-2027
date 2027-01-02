@@ -1,0 +1,126 @@
+name: Android independent shard experiment
+
+on:
+  pull_request:
+    paths:
+      - '.github/workflows/android-shard-proof.yml'
+
+permissions:
+  contents: read
+
+env:
+  CI: '1'
+  EXPO_NO_TELEMETRY: '1'
+
+jobs:
+  android:
+    name: android-maestro-${{ matrix.shard }}
+    strategy:
+      fail-fast: false
+      matrix:
+        shard: [a, b]
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1
+        with:
+          node-version-file: .node-version
+      - uses: actions/setup-java@d1374f8ac74474200d16ef8ecee22c7ae7a51880 # v6.3.0
+        with:
+          distribution: temurin
+          java-version: '17'
+      - run: npm install --global pnpm@10.34.10
+      - run: pnpm install --frozen-lockfile
+      - uses: supabase/setup-cli@689adcfb80d947100a1eab127289b97d1fb07b13 # v3.2.0
+        with:
+          version: '3.8.0'
+      - name: Start disposable local backend for client smoke
+        run: |
+          test -z "${SUPABASE_ACCESS_TOKEN:-}"
+          test -z "${SUPABASE_DB_URL:-}"
+          test ! -e supabase/.temp/project-ref
+          test ! -e supabase/.temp/pooler-url
+          printf 'CRESCEDIA_INVITE_TRANSPORT=mailpit-local\n' > supabase/functions/.env
+          supabase start -x studio,imgproxy,storage-api,realtime,logflare,vector,supavisor > /tmp/client-supabase-start.log
+      - name: Export local public client configuration
+        run: python3 supabase/export-local-client-env.py --platform android
+      - name: Expo SDK compatibility and native prebuild
+        run: |
+          pnpm --filter @hackathon/mobile check:expo
+          pnpm --filter @hackathon/mobile exec expo prebuild --platform android --no-install
+          git diff --exit-code -- pnpm-lock.yaml
+      - name: Build Android binary with integrated JavaScript bundle
+        working-directory: apps/mobile/android
+        run: ./gradlew --no-daemon :app:assembleRelease -PreactNativeArchitectures=x86_64
+      - name: Confirm APK exists
+        run: test -f apps/mobile/android/app/build/outputs/apk/release/app-release.apk
+      - name: Verify original Manrope 400 and 700 embedded in APK
+        run: |
+          python3 - <<'PY'
+          from pathlib import Path
+          import hashlib
+          import zipfile
+          apk = Path('apps/mobile/android/app/build/outputs/apk/release/app-release.apk')
+          source = Path('packages/ui/assets/fonts')
+          with zipfile.ZipFile(apk) as bundle:
+              for font in ('Manrope_400Regular.ttf', 'Manrope_700Bold.ttf'):
+                  name = 'assets/fonts/' + font
+                  packaged = bundle.read(name)
+                  original = (source / font).read_bytes()
+                  if packaged != original:
+                      raise SystemExit('Manrope font differs from B00 source: ' + name)
+                  print(name, hashlib.sha256(packaged).hexdigest())
+          PY
+      - name: Install verified Maestro CLI 2.14.0
+        run: |
+          mkdir -p "$RUNNER_TEMP/maestro-tools"
+          curl --fail --silent --show-error --location https://github.com/mobile-dev-inc/Maestro/releases/download/cli-2.14.0/maestro.zip -o "$RUNNER_TEMP/maestro.zip"
+          printf '%s  %s\n' '8ec4d45b57d8fe1cabac5063fba93fe8badd1b0768a01918be2c192b28b96500' "$RUNNER_TEMP/maestro.zip" | sha256sum --check
+          unzip -q "$RUNNER_TEMP/maestro.zip" -d "$RUNNER_TEMP/maestro-tools"
+          maestro_bin="$(find "$RUNNER_TEMP/maestro-tools" -path '*/bin/maestro' -type f -print -quit)"
+          test -n "$maestro_bin"
+          chmod +x "$maestro_bin"
+          dirname "$maestro_bin" >> "$GITHUB_PATH"
+      - name: Enable hardware acceleration for ephemeral hosted runner
+        run: |
+          echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm4all.rules
+          sudo udevadm control --reload-rules
+          sudo udevadm trigger --name-match=kvm
+          test -e /dev/kvm
+      - name: Install and exercise actual Android app with Maestro
+        id: androidtest
+        uses: reactivecircus/android-emulator-runner@a421e43855164a8197daf9d8d40fe71c6996bb0d # v2.38.0
+        with:
+          api-level: 36
+          target: google_apis
+          arch: x86_64
+          emulator-options: -no-window -gpu swiftshader_indirect -no-snapshot -noaudio -no-boot-anim
+          disable-animations: true
+          script: bash scripts/android-foundation-smoke.sh ${{ matrix.shard }}
+      - name: Sanitize Maestro evidence before upload
+        id: maestro-artifacts
+        if: always() && steps.androidtest.outcome != 'skipped'
+        run: python3 scripts/check-artifacts.py --kind maestro "$RUNNER_TEMP/maestro-results" "$RUNNER_TEMP/maestro-safe-evidence"
+      - name: Verify exact successful shard reports
+        if: success()
+        env:
+          SHARD: ${{ matrix.shard }}
+        run: python3 scripts/verify-android-shard-reports.py "$SHARD" "$RUNNER_TEMP/maestro-safe-evidence"
+      - name: Preserve synthetic Maestro report and diagnostics (no APK)
+        if: always() && steps.maestro-artifacts.outcome == 'success'
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: android-shard-proof-${{ github.run_id }}-${{ github.run_attempt }}-${{ matrix.shard }}
+          path: ${{ runner.temp }}/maestro-safe-evidence/
+          retention-days: 7
+          if-no-files-found: error
+      - name: Stop disposable client backend
+        if: always()
+        run: |
+          if command -v supabase >/dev/null; then
+            supabase stop --no-backup
+          fi
+
