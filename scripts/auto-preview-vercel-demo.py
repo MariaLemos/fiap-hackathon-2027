@@ -64,6 +64,140 @@ def migration_tree(fetch, sha):
         tree=nodes[0]["sha"]
     return tree
 
+AUTO_APPLY='supabase-demo-auto-apply.yml'
+MANUAL_APPLY='supabase-demo-apply.yml'
+AUTO_VERIFIER_FILES = {
+    'scripts/verify-migration-authorization-manifest.py':'50e3fd850d3b3fe49a9e450a0ea405267405b0fb',
+    'scripts/auto-apply-supabase-demo.py':'9b4b8ff78dd49098dbb6c578760433703203b476',
+    'scripts/verify-supabase-auto-apply.py':'e5b6ed63c9e8413872ecdc857f955947866ffe6f',
+    '.github/workflows/supabase-demo-auto-apply.yml':'a56c121ed6eaf535a0abf0493eaaef45df5769af',
+    'scripts/verify-native-autonomy-rehearsal.py':'f5f7dddb8fbb54e736699e3e1a00d531dd1f8cdf',
+    'scripts/apply-supabase-demo.py':'84cc82958eec217b07e03fd2a444f1ecea45b718',
+    'scripts/preflight-supabase-demo.py':'a410c930c878be1bdbf0ac53f7ce89507bec6ddd',
+}
+
+def manifest_blob(fetch, commit):
+    require(preview.SHA.fullmatch(commit),'Malformed manifest commit.')
+    obj=fetch('/git/commits/'+commit)
+    require(obj['sha']==commit and preview.SHA.fullmatch(obj['tree']['sha']),'Malformed authorization tree.')
+    root=fetch('/git/trees/'+obj['tree']['sha'])
+    require(root['sha']==obj['tree']['sha'] and root['truncated'] is False,'Incomplete authorization tree.')
+    nodes=[n for n in root['tree'] if n['path']=='.github']
+    require(len(nodes)==1 and nodes[0]['type']=='tree' and nodes[0]['mode']=='040000','Missing authorization directory.')
+    folder=fetch('/git/trees/'+nodes[0]['sha'])
+    require(folder['sha']==nodes[0]['sha'] and folder['truncated'] is False,'Incomplete authorization directory.')
+    rows=[r for r in folder['tree'] if r['path']=='migration-authorization.json']
+    require(len(rows)<=1,'Duplicate authorization manifest.')
+    if not rows: return None,obj
+    row=rows[0]
+    require(row['type']=='blob' and row['mode']=='100644' and preview.SHA.fullmatch(row['sha']),'Invalid authorization manifest.')
+    return row['sha'],obj
+
+def active_manifest(fetch, sha):
+    blob,obj=manifest_blob(fetch,sha)
+    parents=obj['parents']
+    require(type(parents) is list and len(parents)==1,'Authorization activation must be a single-parent commit.')
+    old,_=manifest_blob(fetch,parents[0]['sha'])
+    return blob is not None and blob!=old
+
+def activation_commit(fetch,main):
+    q=urllib.parse.urlencode({'sha':main,'path':'.github/migration-authorization.json','per_page':1})
+    rows=fetch('/commits?'+q)
+    require(type(rows) is list and len(rows)<=1,'Invalid authorization history.')
+    if not rows: return None
+    sha=rows[0]['sha']
+    require(preview.SHA.fullmatch(sha),'Invalid authorization commit.')
+    blob,_=manifest_blob(fetch,main)
+    if blob is None: return None
+    activation,_=manifest_blob(fetch,sha)
+    require(blob==activation and active_manifest(fetch,sha),'Authorization manifest not tied to activation commit.')
+    if sha!=main:
+        c=fetch('/compare/'+sha+'...'+main+'?per_page=1')
+        require(c.get('status')=='ahead' and c.get('behind_by')==0 and c.get('merge_base_commit',{}).get('sha')==sha
+                and c.get('base_commit',{}).get('sha')==sha,'Authorization activation is not in current main lineage.')
+    return sha
+
+def latest_native_backend(fetch,main):
+    sha=activation_commit(fetch,main)
+    if sha is None: return None
+    meta=fetch('/actions/workflows/'+AUTO_APPLY)
+    require(meta['path']=='.github/workflows/'+AUTO_APPLY and meta['state']=='active','Native backend workflow identity mismatch.')
+    q=urllib.parse.urlencode({'head_sha':sha,'branch':'main','event':'workflow_run','per_page':100})
+    payload=fetch('/actions/workflows/'+AUTO_APPLY+'/runs?'+q)
+    rows=payload['workflow_runs']
+    require(type(rows) is list and payload['total_count']==len(rows)<=100,'Incomplete native backend history.')
+    for run in rows:
+        require(run['workflow_id']==meta['id'] and run['event']=='workflow_run' and run['head_branch']=='main'
+                and run['head_repository']['full_name']==REPO and run['head_sha']==sha
+                and type(run['id']) is int and run['id']>0 and type(run['run_attempt']) is int and run['run_attempt']>0,
+                'Native backend provenance mismatch.')
+    require(len({(r['id'],r['run_attempt']) for r in rows})==len(rows),'Duplicate native backend attempt.')
+    if not rows: return {'pending_activation':sha}
+    return max(rows,key=lambda r:(r['run_number'],r['run_attempt']))
+
+def choose_backend(manual,native,fetch):
+    require(manual is not None or native is not None,'Pending backend validation: no authorized main migration verification.')
+    if native is not None and 'pending_activation' in native:
+        activation=native['pending_activation']
+        require(manual is not None and manual['head_sha']==activation,
+                'Pending backend validation: active authorization has not executed.')
+        meta=fetch('/actions/workflows/'+MANUAL_APPLY)
+        require(meta['state']=='active' and meta['path']=='.github/workflows/'+MANUAL_APPLY
+                and meta['id']==manual['workflow_id'],'Manual recovery workflow identity mismatch.')
+        exact=fetch(f"/actions/runs/{manual['id']}/attempts/{manual['run_attempt']}")
+        require(all(exact[k]==manual[k] for k in ('id','run_attempt','workflow_id','head_sha','head_branch','event','run_number','status','conclusion'))
+                and exact['head_repository']['full_name']==REPO
+                and exact.get('path','').split('@')[0]=='.github/workflows/'+MANUAL_APPLY
+                and exact['status']=='completed' and exact['conclusion']=='success',
+                'Pending backend validation: manual recovery identity mismatch.')
+        payload=fetch(f"/actions/runs/{manual['id']}/attempts/{manual['run_attempt']}/jobs?per_page=100")
+        jobs=payload['jobs']
+        require(payload['total_count']==len(jobs)==2 and {j['name'] for j in jobs}=={'apply','require-preflight'}
+                and len({j['id'] for j in jobs})==2
+                and all(j['run_id']==manual['id'] and j['run_attempt']==manual['run_attempt']
+                        and j['head_sha']==activation and j['status']=='completed' and j['conclusion']=='success' for j in jobs),
+                'Manual recovery apply/readback gates missing.')
+        for path,digest in AUTO_VERIFIER_FILES.items():
+            if path in ('scripts/apply-supabase-demo.py','scripts/preflight-supabase-demo.py'):
+                item=fetch('/contents/'+path+'?'+urllib.parse.urlencode({'ref':activation}))
+                require(item['type']=='file' and item['sha']==digest,'Manual recovery shared verifier differs.')
+        return MANUAL_APPLY,manual
+    if manual is None: return AUTO_APPLY,native
+    if native is None: return MANUAL_APPLY,manual
+    def order(run):
+        require(type(run['id']) is int and type(run['run_attempt']) is int,'Missing backend attempt identity.')
+        exact=fetch(f"/actions/runs/{run['id']}/attempts/{run['run_attempt']}")
+        require(all(exact[k]==run[k] for k in ('id','run_attempt','workflow_id','head_sha','head_branch','event','run_number','status','conclusion'))
+                and exact['head_repository']['full_name']==REPO
+                and exact.get('path','').split('@')[0]=='.github/workflows/'+(AUTO_APPLY if run['event']=='workflow_run' else MANUAL_APPLY),
+                'Backend attempt identity changed.')
+        stamp=exact.get('run_started_at','')
+        require(re.fullmatch(r'\d{4}-\d\d-\d\dT\d\d:\d\d:\d\dZ',stamp) is not None
+                and stamp==run.get('run_started_at',''),'Missing or ambiguous backend attempt order.')
+        require(exact['status']=='completed','Pending backend verification attempt has not settled.')
+        return stamp
+    manual_start,native_start=order(manual),order(native)
+    require(manual_start!=native_start,'Backend attempts have ambiguous start order.')
+    return (AUTO_APPLY,native) if native_start>manual_start else (MANUAL_APPLY,manual)
+
+def verify_native_backend_jobs(fetch,run,main):
+    i,a=run['id'],run['run_attempt']; applied=run['head_sha']
+    exact=fetch(f'/actions/runs/{i}/attempts/{a}')
+    require(all(exact[k]==run[k] for k in ('id','run_attempt','workflow_id','head_sha','head_branch','event','run_number'))
+            and exact['head_repository']['full_name']==REPO and exact['path']=='.github/workflows/'+AUTO_APPLY
+            and exact['status']=='completed' and exact['conclusion']=='success','Native backend verification attempt mismatch.')
+    payload=fetch(f'/actions/runs/{i}/attempts/{a}/jobs?per_page=100');jobs=payload['jobs']
+    require(payload['total_count']==len(jobs)==3 and {j['name'] for j in jobs}=={'scope','apply','require-preflight'}
+            and len({j['id'] for j in jobs})==3 and all(j['run_id']==i and j['run_attempt']==a and j['head_sha']==applied
+                and j['status']=='completed' and j['conclusion']=='success' for j in jobs),
+            'Incomplete native backend apply/readback gates.')
+    require(bool(AUTO_VERIFIER_FILES),'Native backend verifier not explicitly pinned.')
+    for path,digest in AUTO_VERIFIER_FILES.items():
+        for ref in (applied,main):
+            item=fetch('/contents/'+path+'?'+urllib.parse.urlencode({'ref':ref}))
+            require(item['type']=='file' and item['sha']==digest,'Native backend verifier version differs.')
+    return exact
+
 def verify_backend(env,fetch):
     main,sha=env["GITHUB_SHA"],env["EXPECTED_SHA"]
     tree=migration_tree(fetch,main)
@@ -75,8 +209,8 @@ def verify_backend(env,fetch):
     runs=fetch("/actions/workflows/supabase-demo-apply.yml/runs?"+query)["workflow_runs"]
     trusted=[r for r in runs if r["head_branch"]=="main" and r["event"]=="workflow_dispatch"
              and r["head_repository"]["full_name"]==REPO]
-    require(bool(trusted),"Pending backend validation: no authorized main migration verification.")
-    run=max(trusted,key=lambda r:(r["run_number"],r["run_attempt"]))
+    manual=max(trusted,key=lambda r:(r["run_number"],r["run_attempt"])) if trusted else None
+    workflow,run=choose_backend(manual,latest_native_backend(fetch,main),fetch)
     require(run["status"]=="completed" and run["conclusion"]=="success",
             "Pending backend validation: latest main migration verification not successful.")
     applied=run["head_sha"]
@@ -87,6 +221,8 @@ def verify_backend(env,fetch):
                 and comparison.get("merge_base_commit",{}).get("sha")==applied
                 and comparison.get("base_commit",{}).get("sha")==applied,
                 "Pending backend validation: verified migration run is not in current main lineage.")
+    if workflow==AUTO_APPLY:
+        return verify_native_backend_jobs(fetch,run,main)
     jobs=fetch("/actions/runs/"+str(int(run["id"]))+"/attempts/"+str(int(run["run_attempt"]))+"/jobs?per_page=100")["jobs"]
     require(len(jobs)==2 and {j["name"] for j in jobs}=={"apply","require-preflight"}
             and all(j["status"]=="completed" and j["conclusion"]=="success" for j in jobs),
@@ -262,7 +398,75 @@ def main(mode):
     else:
         raise preview.release.ReleaseError("Automatic source publication removed; use protected prebuilt workflow.")
 
+def native_backend_self_test():
+    from copy import deepcopy
+    parent,active,main='a'*40,'b'*40,'c'*40
+    tree_ids={parent:'1'*40,active:'2'*40,main:'3'*40}
+    folder_ids={parent:'4'*40,active:'5'*40,main:'6'*40}
+    blob='7'*40
+    run={'id':60,'run_attempt':1,'run_number':2,'workflow_id':9,'event':'workflow_run',
+         'head_branch':'main','head_repository':{'full_name':REPO},'head_sha':active,
+         'run_started_at':'2027-01-02T20:00:00Z','status':'completed','conclusion':'success'}
+    exact={**run,'path':'.github/workflows/'+AUTO_APPLY}
+    old={**run,'id':59,'workflow_id':8,'event':'workflow_dispatch','run_started_at':'2027-01-02T19:59:00Z'}
+    jobs=[{'name':n,'id':i,'run_id':60,'run_attempt':1,'head_sha':active,'status':'completed','conclusion':'success'}
+          for i,n in enumerate(('scope','apply','require-preflight'),1)]
+    src={}
+    for sha in (parent,active,main):
+        src['/git/commits/'+sha]={'sha':sha,'tree':{'sha':tree_ids[sha]},'parents':[{'sha':parent if sha==active else active}]}
+        src['/git/trees/'+tree_ids[sha]]={'sha':tree_ids[sha],'truncated':False,'tree':[{'path':'.github','type':'tree','mode':'040000','sha':folder_ids[sha]}]}
+        src['/git/trees/'+folder_ids[sha]]={'sha':folder_ids[sha],'truncated':False,'tree':[] if sha==parent else [{'path':'migration-authorization.json','type':'blob','mode':'100644','sha':blob}]}
+    src['/compare/'+active+'...'+main+'?per_page=1']={'status':'ahead','behind_by':0,'merge_base_commit':{'sha':active},'base_commit':{'sha':active}}
+    src['/actions/workflows/'+AUTO_APPLY]={'path':'.github/workflows/'+AUTO_APPLY,'state':'active','id':9}
+    src['/actions/runs/60/attempts/1']=exact
+    src['/actions/runs/59/attempts/1']={**old,'path':'.github/workflows/'+MANUAL_APPLY}
+    src['/actions/workflows/'+MANUAL_APPLY]={'path':'.github/workflows/'+MANUAL_APPLY,'state':'active','id':8}
+    src['/actions/runs/59/attempts/1/jobs?per_page=100']={'total_count':2,'jobs':[
+        {**j,'run_id':59} for j in jobs if j['name']!='scope']}
+    src['/actions/runs/60/attempts/1/jobs?per_page=100']={'total_count':3,'jobs':jobs}
+    for path,digest in AUTO_VERIFIER_FILES.items():
+        for sha in (active,main):
+            src['/contents/'+path+'?'+urllib.parse.urlencode({'ref':sha})]={'type':'file','sha':digest}
+    def fetch(path):
+        if path.startswith('/commits?'): return [{'sha':active}]
+        if path.startswith('/actions/workflows/'+AUTO_APPLY+'/runs?'):
+            assert ('head_sha='+active) in path
+            return {'total_count':1,'workflow_runs':[deepcopy(run)]}
+        return deepcopy(src[path])
+    assert activation_commit(fetch,main)==active
+    assert latest_native_backend(fetch,main)==run
+    assert latest_native_backend(lambda p: [] if p.startswith('/commits?') else fetch(p),main) is None
+    assert choose_backend(old,None,fetch)==(MANUAL_APPLY,old)
+    assert choose_backend(old,run,fetch)==(AUTO_APPLY,run)
+    failed={**run,'conclusion':'failure'}
+    assert choose_backend(old,failed,lambda p:{**exact,"conclusion":"failure"} if p.endswith("/60/attempts/1") else fetch(p))==(AUTO_APPLY,failed)
+    assert verify_native_backend_jobs(fetch,run,main)==exact
+    def reject(operation):
+        try: operation()
+        except (preview.release.ReleaseError, ValueError, KeyError, TypeError): return
+        raise AssertionError('unsafe native backend proof accepted')
+    reject(lambda: choose_backend({**old,'run_started_at':''},run,fetch))
+    reject(lambda: latest_native_backend(lambda p:{'total_count':2,'workflow_runs':[run]} if '/runs?' in p else fetch(p),main))
+    reject(lambda: latest_native_backend(lambda p:{'total_count':1,'workflow_runs':[{**run,'head_sha':main}]} if '/runs?' in p else fetch(p),main))
+    reject(lambda: verify_native_backend_jobs(lambda p:{**exact,'path':'.github/workflows/other.yml'} if p.endswith('/attempts/1') else fetch(p),run,main))
+    reject(lambda: verify_native_backend_jobs(lambda p:{'total_count':3,'jobs':[{**jobs[0],'conclusion':'skipped'},*jobs[1:]]} if '/jobs?' in p else fetch(p),run,main))
+    reject(lambda: verify_native_backend_jobs(lambda p:{'total_count':3,'jobs':[{**jobs[0],'run_attempt':2},*jobs[1:]]} if '/jobs?' in p else fetch(p),run,main))
+    first=next(iter(AUTO_VERIFIER_FILES))
+    reject(lambda: verify_native_backend_jobs(lambda p:{'type':'file','sha':'f'*40} if p.startswith('/contents/'+first+'?') else fetch(p),run,main))
+    absent=latest_native_backend(lambda p:{'total_count':0,'workflow_runs':[]} if '/runs?' in p else fetch(p),main)
+    assert absent=={'pending_activation':active}
+    assert choose_backend(old,absent,fetch)==(MANUAL_APPLY,old)
+    reject(lambda: choose_backend(None,absent,fetch))
+    reject(lambda: choose_backend({**old,'head_sha':parent},absent,fetch))
+    reject(lambda: choose_backend(old,absent,lambda p:{**src[p],'conclusion':'failure'} if p.endswith('/59/attempts/1') else fetch(p)))
+    reject(lambda: choose_backend(old,absent,lambda p:{'total_count':1,'jobs':[]} if '/jobs?' in p else fetch(p)))
+    equal={**old,'run_started_at':run['run_started_at']}
+    reject(lambda: choose_backend(equal,run,lambda p:{**src[p],'run_started_at':equal['run_started_at']} if p.endswith('/59/attempts/1') else fetch(p)))
+    print('Native backend source fixture: exact activation, descendant, no-op exclusion, exact manual recovery and twelve denial cases.')
+
+
 def self_test():
+    native_backend_self_test()
     def reject(call):
         try: call()
         except (preview.release.ReleaseError,KeyError,ValueError): return
@@ -284,6 +488,7 @@ def self_test():
             return {"sha":path.rsplit("/",1)[1],"tree":{"sha":"d"*40}}
         if path=="/git/trees/"+"d"*40:return {"sha":"d"*40,"truncated":False,"tree":[{"path":"supabase","type":"tree","mode":"040000","sha":"e"*40}]}
         if path=="/git/trees/"+"e"*40:return {"sha":"e"*40,"truncated":False,"tree":[{"path":"migrations","type":"tree","mode":"040000","sha":tree}]}
+        if path.startswith('/commits?'): return []
         if path.startswith("/actions/workflows/supabase-demo-apply.yml/runs?"):
             return {"workflow_runs":[{"head_branch":"main","event":"workflow_dispatch","head_repository":{"full_name":REPO},
                 "run_number":1,"run_attempt":1,"status":"completed","conclusion":"success","head_sha":main,"id":2}]}

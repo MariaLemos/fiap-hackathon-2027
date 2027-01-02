@@ -22,6 +22,7 @@ require=preview.require
 REPO=auto.REPO
 FOUNDATION="foundation.yml"
 APPLY="supabase-demo-apply.yml"
+AUTO_APPLY=auto.AUTO_APPLY
 PRODUCTION_ENVIRONMENT="crescedia-vercel-production"
 # Exact reviewed migration lineages, not a version-count allowance.
 # Ten original migrations are retained as a base manifest, never publishable alone.
@@ -236,20 +237,25 @@ def gate(env,event,fetch,include_evidence=False):
     foundation_run=latest_foundation(sha,fetch)
     backend=auto.verify_backend(env,fetch)
     clean(backend)
-    require(workflow_path(backend)==".github/workflows/"+APPLY and backend["event"]=="workflow_dispatch",
-            "Wrong remote verification workflow.")
+    backend_path=workflow_path(backend)
+    allowed_backends={(".github/workflows/"+APPLY,"workflow_dispatch"),
+                      (".github/workflows/"+AUTO_APPLY,"workflow_run")}
+    require((backend_path,backend["event"]) in allowed_backends,"Wrong remote verification workflow.")
     bi,ba=identity(backend)
     verified_backend=fetch(f"/actions/runs/{bi}/attempts/{ba}");clean(verified_backend)
     require(identity(verified_backend)==(bi,ba)
             and all(verified_backend[k]==backend[k] for k in ("head_sha","head_branch","event","workflow_id","run_number"))
-            and workflow_path(verified_backend)==workflow_path(backend),"Backend verification attempt identity mismatch.")
-    jobs(verified_backend,{"apply","require-preflight"},fetch)
+            and workflow_path(verified_backend)==backend_path,"Backend verification attempt identity mismatch.")
+    expected_backend_jobs={"apply","require-preflight"}
+    if backend_path==".github/workflows/"+AUTO_APPLY:
+        expected_backend_jobs.add("scope")
+    jobs(verified_backend,expected_backend_jobs,fetch)
     supported_schema(sha,backend,fetch)
     if workflow_path(trigger)==".github/workflows/"+FOUNDATION:
         require(trigger["event"] in ("push","workflow_dispatch") and identity(foundation_run)==(i,a)
                 and trigger["head_sha"]==sha,"Stale Foundation trigger.")
-    elif workflow_path(trigger)==".github/workflows/"+APPLY:
-        require(trigger["event"]=="workflow_dispatch" and identity(backend)==(i,a),
+    elif (workflow_path(trigger),trigger["event"]) in allowed_backends:
+        require(identity(backend)==(i,a) and workflow_path(trigger)==backend_path,
                 "Stale approved remote verification trigger.")
     else:raise release.ReleaseError("Wrong automatic release trigger.")
     current_branch(sha,fetch)
@@ -408,13 +414,55 @@ def publish(env,event):
     print("Automatic production exact SHA and canonical alias verified:",sha,identifier)
 
 
+def inactive_native_trigger(env,event,fetch):
+    trigger=event["workflow_run"]
+    if workflow_path(trigger)!=".github/workflows/"+AUTO_APPLY:
+        return False
+    sha=env["EXPECTED_SHA"]
+    require(env.get("GITHUB_ACTIONS")=="true" and env["GITHUB_EVENT_NAME"]=="workflow_run"
+            and env["GITHUB_REPOSITORY"]==REPO and env["GITHUB_REF"]=="refs/heads/main"
+            and env["REF_PROTECTED"]=="true" and env["GITHUB_SHA"]==sha
+            and env["CREDENTIAL_SOURCE"]=="environment"
+            and event["action"]=="completed" and trigger["event"]=="workflow_run"
+            and trigger["head_sha"]==sha, "Wrong native release trigger.")
+    current_branch(sha,fetch)
+    clean(trigger);i,a=identity(trigger)
+    meta=fetch("/actions/workflows/"+AUTO_APPLY)
+    require(meta["path"]==".github/workflows/"+AUTO_APPLY and meta["state"]=="active"
+            and meta["id"]==trigger["workflow_id"],"Wrong native workflow identity.")
+    exact=fetch(f"/actions/runs/{i}/attempts/{a}");clean(exact)
+    require(identity(exact)==(i,a)
+            and all(exact[k]==trigger[k] for k in ("head_sha","head_branch","event","workflow_id","run_number"))
+            and workflow_path(exact)==workflow_path(trigger),"Wrong native attempt.")
+    if auto.activation_commit(fetch,sha)==sha: return False
+    payload=fetch(f"/actions/runs/{i}/attempts/{a}/jobs?per_page=100")
+    rows=payload["jobs"]
+    wanted={"scope":"success","apply":"skipped","require-preflight":"skipped"}
+    require(payload["total_count"]==len(rows)==3 and {j["name"]:j["conclusion"] for j in rows}==wanted
+            and len({j["id"] for j in rows})==3
+            and all(j["run_id"]==i and j["run_attempt"]==a and j["head_sha"]==sha and j["status"]=="completed" for j in rows),
+            "Unverified inactive native jobs.")
+    current_branch(sha,fetch)
+    return True
+
+
+def release_ready_output(ready):
+    with open(os.environ["GITHUB_OUTPUT"],"a",encoding="utf-8") as out:
+        out.write("release-ready="+("true" if ready else "false")+"\n")
+
+
 def run(mode):
     env=dict(os.environ)
     if mode=="proof":
         proof(env);return
     event=auto.event_data(env)
     if mode=="prepare":
+        if inactive_native_trigger(env,event,foundation.get):
+            release_ready_output(False)
+            print("No active native migration authorization; no release triggered.")
+            return
         gate(env,event,foundation.get)
+        release_ready_output(True)
         print("Exact protected-main Foundation and separately validated supported backend lineage approved.")
     elif mode=="build":build(env,event)
     elif mode=="verify-transfer":verify_transfer(env,event)
@@ -462,9 +510,37 @@ def self_test():
             {"path":name,"type":"blob","mode":"100644","sha":digest} for name,digest in schema.items()]}
         if path.startswith("/compare/"+older+"..."+sha):return {"status":"ahead","behind_by":0,
                                                                 "merge_base_commit":{"sha":older},"base_commit":{"sha":older}}
+        if path.startswith("/commits?"):return []
         if path.startswith("/contents/"):return {"type":"file","sha":verifier[path.removeprefix("/contents/").split("?",1)[0]]}
         raise AssertionError(path)
     assert gate(env,event,fetch)==sha
+    native_run={**common,'id':82,'run_attempt':1,'run_number':8,'event':'workflow_run','head_sha':sha,
+                'workflow_id':43,'path':'.github/workflows/'+AUTO_APPLY}
+    native_event={'action':'completed','workflow_run':native_run}
+    native_jobs=[{'name':n,'id':i,'run_id':82,'run_attempt':1,'head_sha':sha,'status':'completed','conclusion':'success'}
+                 for i,n in enumerate(('scope','apply','require-preflight'),1)]
+    inactive_jobs=[{**j,'conclusion':'success' if j['name']=='scope' else 'skipped'} for j in native_jobs]
+    def native_fetch(path,rows=native_jobs,record=native_run):
+        if path=='/actions/workflows/'+AUTO_APPLY:return {'path':'.github/workflows/'+AUTO_APPLY,'state':'active','id':43}
+        if path=='/actions/runs/82/attempts/1':return record
+        if path=='/actions/runs/82/attempts/1/jobs?per_page=100':return {'total_count':len(rows),'jobs':rows}
+        return fetch(path)
+    assert inactive_native_trigger(env,event,fetch) is False
+    with patch.object(auto,'activation_commit',return_value=sha),patch.object(auto,'verify_backend',return_value=native_run):
+        assert inactive_native_trigger(env,native_event,native_fetch) is False
+        assert gate(env,native_event,native_fetch)==sha
+        reject(lambda:gate(env,native_event,lambda p:native_fetch(p,rows=inactive_jobs)))
+    with patch.object(auto,'activation_commit',return_value=older):
+        assert inactive_native_trigger(env,native_event,lambda p:native_fetch(p,rows=inactive_jobs)) is True
+        reject(lambda:inactive_native_trigger(env,native_event,native_fetch))
+        stale={**native_event,'workflow_run':{**native_run,'head_sha':older}}
+        reject(lambda:inactive_native_trigger(env,stale,native_fetch))
+        reject(lambda:inactive_native_trigger(env,native_event,lambda p:native_fetch(p,rows=inactive_jobs,record={**native_run,'workflow_id':99})))
+        reject(lambda:inactive_native_trigger(env,native_event,lambda p:native_fetch(p,rows=[{**inactive_jobs[0],'run_attempt':2},*inactive_jobs[1:]])))
+        reject(lambda:inactive_native_trigger(env,native_event,lambda p:native_fetch(p,rows=inactive_jobs[:2])))
+    with patch.object(auto,'activation_commit',return_value=sha),patch.object(auto,'verify_backend',return_value=b):
+        reject(lambda:gate(env,native_event,native_fetch))
+
     assert gate(env,{"action":"completed","workflow_run":b},fetch)==sha
     assert production_environment(env,fetch)==(91,99)
     for invalid in ("", "0", "abc", "92", "091"):

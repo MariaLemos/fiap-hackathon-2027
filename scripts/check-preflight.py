@@ -313,12 +313,18 @@ def check_sources():
                    cwd=ROOT, check=True, env={}, timeout=20)
     subprocess.run([sys.executable, str(ROOT / "scripts/verify-supabase-demo-apply.py")],
                    cwd=ROOT, check=True, env={}, timeout=20)
+    subprocess.run([sys.executable, str(ROOT / "scripts/verify-supabase-auto-apply.py"), "--self-test"],
+                   cwd=ROOT, check=True, env={}, timeout=20)
+    subprocess.run([sys.executable, str(ROOT / "scripts/verify-migration-authorization-manifest.py"), "--self-test"],
+                   cwd=ROOT, check=True, env={}, timeout=20)
+    subprocess.run([sys.executable, str(ROOT / "scripts/auto-apply-supabase-demo.py"), "--self-test"],
+                   cwd=ROOT, check=True, env={}, timeout=20)
     subprocess.run([sys.executable, str(ROOT / "scripts/verify-native-autonomy-rehearsal.py"), "--self-test"],
                    cwd=ROOT, check=True, env={}, timeout=20)
     for workflow_name, workflow in workflow_docs.items():
         for name, allowed in (
             ("VERCEL_TOKEN", {"vercel-demo-preflight.yml", "vercel-demo-release.yml", "vercel-demo-preview.yml", "vercel-pr-preview.yml"}),
-            ("SUPABASE_ACCESS_TOKEN", {"supabase-demo-preflight.yml", "supabase-demo-apply.yml"}),
+            ("SUPABASE_ACCESS_TOKEN", {"supabase-demo-preflight.yml", "supabase-demo-apply.yml", "supabase-demo-auto-apply.yml"}),
             ("PRODUCTION_VERCEL_TOKEN", {"vercel-demo-auto-release.yml"}),
         ):
             if workflow_name not in allowed and (
