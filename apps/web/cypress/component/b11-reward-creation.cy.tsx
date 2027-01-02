@@ -3,8 +3,7 @@ import React from 'react';
 import {mount} from 'cypress/react';
 import 'cypress-axe';
 import {UIProvider,BrandText} from '@hackathon/ui';
-import {AccessRouteBoundary,FamilyAccessProvider,NavigationProvider,GuardianRewardsScreen} from '@hackathon/presentation';
-import type {useFamilyAccess} from '@hackathon/presentation';
+import {AccessRouteBoundary,FamilyAccessProvider,NavigationProvider,GuardianRewardsScreen,type useFamilyAccess} from '@hackathon/presentation';
 
 type RewardPort=NonNullable<ReturnType<typeof useFamilyAccess>['rewards']>;
 type SaveRewardInput=Parameters<RewardPort['saveReward']>[0];
