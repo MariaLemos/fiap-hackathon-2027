@@ -79,21 +79,28 @@ appId: com.hackathon2027.app
       id: child-name
     timeout: 10000
 - assertNotVisible: "Rascunho de teste"
-- hideKeyboard
+# Auto-focus may still be opening the IME. Do not send Back via hideKeyboard:
+# if the IME is absent it can dismiss this native Modal.
+- assertVisible:
+    id: child-name
 - scrollUntilVisible:
     element:
       id: family-child-submit
     direction: DOWN
+    timeout: 15000
+    visibilityPercentage: 90
 - tapOn:
     id: family-child-submit
 - extendedWaitUntil:
     visible: "Informe o nome da criança."
     timeout: 10000
-- hideKeyboard
+# The dialog ScrollView dismisses the IME on drag without a Back event.
 - scrollUntilVisible:
     element:
       id: family-child-cancel
     direction: DOWN
+    timeout: 15000
+    visibilityPercentage: 90
 - tapOn:
     id: family-child-cancel
 - assertNotVisible:

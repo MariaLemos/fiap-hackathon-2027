@@ -8,10 +8,10 @@ export function SectionScreen({ section }: { section: 'agenda' | 'rewards' | 'se
   const wide=useRoutineWide(),settings=section==='settings';
   return <Shell><AccessPanel wide={settings}><BrandText title>{titles[section]}</BrandText>{settings?<>
     <Surface><RoutineColumns wide={wide} testID="settings-actions">
-      <RoutineFlex><NavLink to={routes.guardianCoordination} label="Gerenciar responsáveis"/></RoutineFlex>
-      <RoutineFlex><NavLink to={routes.invite} label="Aceitar convite"/></RoutineFlex>
+      <RoutineFlex grow={wide?1:0} basis={wide?0:'auto'}><NavLink to={routes.guardianCoordination} label="Gerenciar responsáveis"/></RoutineFlex>
+      <RoutineFlex grow={wide?1:0} basis={wide?0:'auto'}><NavLink to={routes.invite} label="Aceitar convite"/></RoutineFlex>
     </RoutineColumns></Surface>
-    <RoutineColumns wide={wide} testID="settings-footer"><RoutineFlex><NavLink to={routes.family} label="Voltar à área principal"/></RoutineFlex>{wide&&<RoutineFlex/>}</RoutineColumns>
+    <RoutineColumns wide={wide} testID="settings-footer"><RoutineFlex grow={wide?1:0} basis={wide?0:'auto'}><NavLink to={routes.family} label="Voltar à área principal"/></RoutineFlex>{wide&&<RoutineFlex/>}</RoutineColumns>
   </>:<><Feedback state="empty"/><NavLink to={routes.child} label="Voltar à área principal"/></>}
   </AccessPanel></Shell>;
 }
