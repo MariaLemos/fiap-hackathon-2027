@@ -79,6 +79,10 @@ CRON_SCHEMA=B05_DEMO_SCHEMA | git_blob_manifest((
     ("3410aab7622055b972d90174c6885ec49630190f",
      "20261228214000_task_generation_cron.sql"),
 ))
+B11_SCHEMA=CRON_SCHEMA | git_blob_manifest((
+    ("901bb497bba6c08fb9d89842fce6560770c00493",
+     "20261228215000_rewards_redemptions.sql"),
+))
 SHARED_VERIFIER=git_blob_manifest((
     ("a410c930c878be1bdbf0ac53f7ce89507bec6ddd",
      "scripts/preflight-supabase-demo.py"),
@@ -107,8 +111,12 @@ CRON_VERIFIER=SHARED_VERIFIER | git_blob_manifest((
     ("6467e17fdae765b5882e2aa6ce3ce4902472bdd6",
      "scripts/apply-supabase-demo.py"),
 ))
+B11_VERIFIER=SHARED_VERIFIER | git_blob_manifest((
+    ("3c15fb02076ef081c310c4e0a818a29004413fbd",
+     "scripts/apply-supabase-demo.py"),
+))
 SCHEMA_CONTRACTS=((B04_SCHEMA,B04_VERIFIER),(B09_SCHEMA,B09_VERIFIER),(B10_SCHEMA,B10_VERIFIER),
-                  (B05_DEMO_SCHEMA,B05_DEMO_VERIFIER),(CRON_SCHEMA,CRON_VERIFIER))
+                  (B05_DEMO_SCHEMA,B05_DEMO_VERIFIER),(CRON_SCHEMA,CRON_VERIFIER),(B11_SCHEMA,B11_VERIFIER))
 
 def identity(run):
     require(type(run.get("id")) is int and type(run.get("run_attempt")) is int
@@ -547,6 +555,23 @@ def self_test():
     reject(lambda:gate(env,event,fetch))
     schema={**CRON_SCHEMA,"20261228215000_unreviewed.sql":"1"*40}
     reject(lambda:gate(env,event,fetch))
+    # Conditional B11 candidate (only after exact Cron integration).
+    schema,verifier=B11_SCHEMA,B11_VERIFIER
+    assert len(schema)==18 and set(schema)-set(CRON_SCHEMA)=={"20261228215000_rewards_redemptions.sql"}
+    assert gate(env,event,fetch)==sha
+    assert gate(env,{"action":"completed","workflow_run":b},fetch)==sha
+    reject(lambda:gate(env,event,stale_backend))
+    for old in (B04_VERIFIER,B09_VERIFIER,B10_VERIFIER,B05_DEMO_VERIFIER,CRON_VERIFIER):
+        verifier=old
+        reject(lambda:gate(env,event,fetch))
+    verifier=B11_VERIFIER
+    for ref in (sha,older):
+        reject(lambda:gate(env,event,lambda p:{"type":"file","sha":CRON_VERIFIER["scripts/apply-supabase-demo.py"]}
+                if p.startswith("/contents/scripts/apply-supabase-demo.py?") and p.endswith(ref) else fetch(p)))
+    for invalid in (CRON_SCHEMA,{**B05_DEMO_SCHEMA,"20261228215000_rewards_redemptions.sql":B11_SCHEMA["20261228215000_rewards_redemptions.sql"]},
+                    {**B11_SCHEMA,"20261228215000_rewards_redemptions.sql":"1"*40},{**B11_SCHEMA,"20261228216000_unreviewed.sql":"1"*40}):
+        schema=invalid
+        reject(lambda:gate(env,event,fetch))
     # A known prefix, extra future suffix or same-count changed blob is not a supported schema.
     schema=BASE_SCHEMA
     reject(lambda:gate(env,event,fetch))

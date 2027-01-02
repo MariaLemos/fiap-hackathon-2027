@@ -1,7 +1,12 @@
 import type { Result } from './family-access';
 import { canonicalOccurrenceId, validOccurrenceId, type GuidedTask } from './guided-task';
 export type PointsWallet = { childId: string; balance: string };
-export type PointsEntry = { id: string; amount: string; occurrenceId: string; actorId: string; createdAt: string; title: string };
+type PointsEntryBase = { id: string; amount: string; actorId: string; createdAt: string; title: string };
+/** A missing credit kind remains valid for an older server. A debit always has an explicit kind and redemption origin. */
+export type PointsEntry = PointsEntryBase & (
+ { kind?: 'credit'; occurrenceId: string; redemptionId?: never } |
+ { kind: 'debit'; redemptionId: string; occurrenceId?: never }
+);
 export type PointsHistory = { childId: string; entries: PointsEntry[] };
 export type HistoryCursor = { createdAt: string; id: string };
 export type WalletInput = { childId?: string };
@@ -25,7 +30,9 @@ export function validPointsWallet(o:unknown):o is PointsWallet{
  return object(o)&&validOccurrenceId(o.childId)&&decimal(o.balance,true);
 }
 function validEntry(o:unknown):o is PointsEntry{
- return object(o)&&validOccurrenceId(o.id)&&decimal(o.amount,false)&&validOccurrenceId(o.occurrenceId)&&validOccurrenceId(o.actorId)&&timestamp(o.createdAt)&&typeof o.title==='string'&&o.title.length>0;
+ if(!object(o)||!validOccurrenceId(o.id)||!validOccurrenceId(o.actorId)||!timestamp(o.createdAt)||typeof o.title!=='string'||!o.title.trim())return false;
+ if(o.kind==='debit')return typeof o.amount==='string'&&o.amount.startsWith('-')&&decimal(o.amount.slice(1),false)&&validOccurrenceId(o.redemptionId)&&o.occurrenceId===undefined;
+ return (o.kind===undefined||o.kind==='credit')&&decimal(o.amount,false)&&validOccurrenceId(o.occurrenceId)&&o.redemptionId===undefined;
 }
 export function validPointsHistory(o:unknown):o is PointsHistory{
  return object(o)&&validOccurrenceId(o.childId)&&Array.isArray(o.entries)&&o.entries.length<=100&&o.entries.every(validEntry)&&new Set(o.entries.map(e=>e.id.toLowerCase())).size===o.entries.length;

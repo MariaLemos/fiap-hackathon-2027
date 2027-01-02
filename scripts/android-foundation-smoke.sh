@@ -50,7 +50,7 @@ run_maestro_private() {
   shift
   local flow="${!#}" rc=0
   case "$flow" in
-    .maestro/foundation.yaml|.maestro/b04-revoked.yaml|.maestro/b06-task-definition.yaml|.maestro/b05-issue.yaml|.maestro/b05-accept.yaml|.maestro/b07-routine.yaml|.maestro/b08-guided.yaml|.maestro/b09-choices.yaml|.maestro/b10-completion.yaml) ;;
+    .maestro/foundation.yaml|.maestro/b04-revoked.yaml|.maestro/b06-task-definition.yaml|.maestro/b05-issue.yaml|.maestro/b05-accept.yaml|.maestro/b07-routine.yaml|.maestro/b08-guided.yaml|.maestro/b09-choices.yaml|.maestro/b10-completion.yaml|.maestro/b11-rewards.yaml) ;;
     *) echo "Unexpected Maestro flow; refused." >&2; return 2 ;;
   esac
   mkdir -p "$log_dir"
@@ -136,7 +136,7 @@ if [[ "${1:-}" == "--self-test" ]]; then
     printf '%s\n' 'synthetic-secret-stderr-01234567' >&2
     return "${TEST_EXIT:-0}"
   }
-  for selftest_flow in .maestro/foundation.yaml .maestro/b07-routine.yaml .maestro/b08-guided.yaml .maestro/b09-choices.yaml .maestro/b10-completion.yaml; do
+  for selftest_flow in .maestro/foundation.yaml .maestro/b07-routine.yaml .maestro/b08-guided.yaml .maestro/b09-choices.yaml .maestro/b10-completion.yaml .maestro/b11-rewards.yaml; do
     for expected in 0 37; do
       TEST_EXIT="$expected"
       actual=0
@@ -350,3 +350,12 @@ mkdir -p "$results/b10"
 wait_for_android
 run_maestro_private "$results/b10" maestro test --format junit --output "$results/b10/report.xml" --test-output-dir "$results/b10" --debug-output "$results/b10" \
   -e "B04_EMAIL=$b10_email" -e "B04_PASSWORD=$fixture_password" -e "B10_CODE=$b10_code" -e "B10_SELF_ID=$b10_self_id" -e "B10_GUARDIAN_ID=$b10_guardian_id" -e "B10_OTHER_ID=$b10_other_id" -e "B10_BATCH_ID=$b10_batch_id" -e "B10_BATCH_ZERO_ID=$b10_batch_zero_id" -e "B10_DAY_LABEL=$b10_day_label" -e "B10_WEEK_LABEL=$b10_week_label" -e "B10_WEEK_YEAR=$b10_week_year" .maestro/b10-completion.yaml
+
+
+# B11 uses the already-proven B10 wallet (A 17, B 0). No reset or additional build.
+# Issue one fresh child pairing code immediately before the real rewards journey.
+b11_code="$(fixture_email="$b10_email" fixture_request issue | python3 -c 'import json,sys; r=json.load(sys.stdin); assert r["ok"] is True; print(r["code"])')"
+mkdir -p "$results/b11"
+wait_for_android
+run_maestro_private "$results/b11" maestro test --format junit --output "$results/b11/report.xml" --test-output-dir "$results/b11" --debug-output "$results/b11" \
+  -e "B04_EMAIL=$b10_email" -e "B04_PASSWORD=$fixture_password" -e "B11_CODE=$b11_code" .maestro/b11-rewards.yaml

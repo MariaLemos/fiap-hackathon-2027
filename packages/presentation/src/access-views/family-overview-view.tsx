@@ -4,9 +4,9 @@ import { isChildAvatarKey,type ChildAvatarKey } from '@hackathon/core';
 import { AccessAction,AccessNotice,type FieldControl,RoutineFrame,RoutineStack,RoutineText,RoutineBox,RoutineAction,brand,useRoutineWide,FamilyOverviewColumns,FamilyProfileRow,FamilyOverviewBanner } from '@hackathon/ui';
 import { ChildCreationDialog } from './child-creation-dialog';
 import type { Frame,FormAction,ChildCardView } from './access-view-types';
-export function FamilyOverviewView({ logo, familyName, guardianName, children, childName, pending = false, errorCode, onSubmit, onOpenPairing, onSignOut, onChooseFamily, onSettings, onWeek, childFormOpen, onOpenChildForm, onCancelChildForm, todayPreview, avatarKey="star", onAvatarChange }: Frame & FormAction & {
+export function FamilyOverviewView({ logo, familyName, guardianName, children, childName, pending = false, errorCode, onSubmit, onOpenPairing, onSignOut, onChooseFamily, onSettings, onWeek, onRewards, childFormOpen, onOpenChildForm, onCancelChildForm, todayPreview, avatarKey="star", onAvatarChange }: Frame & FormAction & {
   familyName: string; guardianName: string; children: readonly ChildCardView[]; childName: FieldControl;
-  onOpenPairing: (childId: string) => void; onSignOut: () => void; onChooseFamily?: () => void; onSettings?: () => void; onWeek?:()=>void;
+  onOpenPairing: (childId: string) => void; onSignOut: () => void; onChooseFamily?: () => void; onSettings?: () => void; onWeek?:()=>void; onRewards?:()=>void;
   childFormOpen: boolean; onOpenChildForm: ()=>void; onCancelChildForm: ()=>void; todayPreview?: ReactNode; avatarKey?: ChildAvatarKey; onAvatarChange?:(value:ChildAvatarKey)=>void;
 }) {
   const wide=useRoutineWide();
@@ -26,6 +26,7 @@ export function FamilyOverviewView({ logo, familyName, guardianName, children, c
   const create=<RoutineBox padding={wide?20:16} fill={brand.panelLavender} testID="family-create-panel">
     {todayPreview??<RoutineText heading bold size={20} color={brand.primary}>Em família</RoutineText>}
     {onWeek&&<RoutineAction kind="outline" label="Painel semanal" icon="calendar" disabled={pending} onPress={onWeek}/>}
+    {onRewards&&<RoutineAction kind="outline" label="Gerenciar recompensas" icon="gift" testID="family-rewards" disabled={pending} onPress={onRewards}/>}
     {onChooseFamily&&<RoutineAction kind="outline" label="Escolher outra família" disabled={pending} onPress={onChooseFamily}/>}
   </RoutineBox>;
   return <ChildCreationDialog open={childFormOpen} childName={childName} avatarKey={avatarKey} onAvatarChange={onAvatarChange}

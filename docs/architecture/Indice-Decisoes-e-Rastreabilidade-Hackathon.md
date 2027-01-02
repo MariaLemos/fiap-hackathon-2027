@@ -97,6 +97,8 @@ Cada status descreve planejamento, não implementação concluída. A coluna de 
 
 **TIMER-01:** Maria aprovou em 29/12/2026 às 12h00 BRT toda a política §2 do documento Pendencias-Tecnicas-Hackathon-Propostas.md. Preserva CR-03/CR-05, detalhada nos ADR-008/015/019 e modelo relacional. Persistência local por identidade/ocorrência/etapa, deadline UTC, pausa manual/retomada, recuperação no mesmo dispositivo; duração configurada ou seleção explícita editável (10 minutos sugeridos), zero sem efeitos de negócio, encerramento remoto, ajuda disponível e supressão de alertas. B08 integrado e validado localmente no PR #12 (`48435aa0`), com [Foundation 52573191001](https://github.com/MariaLemos/fiap-hackathon-2027/actions/runs/52573191001/attempts/2); aceite integral de CR-05 ainda requer integração backend de ajuda/alertas B16 e regressão/aceite B19. Não aprova cron, política de lote ou outras propostas.
 
+**Rastreabilidade B11 (candidato local, não homologado):** CR-07 e PA-05 e auxílio do responsável são detalhados no contrato físico dos [ADR-009](ADR-009-Gamificacao-Hackathon.md) e [ADR-014](ADR-014-Carteira-Historico-Pontos-Hackathon.md). Prova do upgrade histórico, replay, concorrência, isolamento e saldo; validação Web/Mobile e release remoto separados. Habilidades/bônus B12/B13 e estorno não são concluídos por B11. A matriz acima permanece de planejamento e não constitui aceite.
+
 ## Controle de mudanças e regularização
 
 - [Diretriz vigente](Diretriz-Avaliacao-Decisoes-Tecnicas.md): comparação simétrica, mapeamento de impacto, aprovação, revisão cruzada documental e fechamento condicionado à verificação.

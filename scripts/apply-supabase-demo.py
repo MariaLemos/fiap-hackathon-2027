@@ -163,6 +163,9 @@ B05_DEMO_VERSION = "20261228213000"
 B05_DEMO_VERSIONS = B10_VERSIONS + (B05_DEMO_VERSION,)
 CRON_VERSION = "20261228214000"
 CRON_VERSIONS = B05_DEMO_VERSIONS + (CRON_VERSION,)
+# Conditional local B11 tier: finalize the timestamp only after Cron integration.
+B11_VERSION = "20261228215000"
+B11_VERSIONS = CRON_VERSIONS + (B11_VERSION,)
 # SHA256 of the exact reviewed PL/pgSQL source in the demo-only migration.
 B05_DEMO_ISSUE_SOURCE_SHA256 = (
     "52fa0bee7c029c3ff50afed1a7d00031"
@@ -316,9 +319,9 @@ def values(items):
 
 
 def schema_tier(versions):
-    require(isinstance(versions,(list,tuple)) and tuple(versions) in (B04_VERSIONS,B09_VERSIONS,B10_VERSIONS,B05_DEMO_VERSIONS,CRON_VERSIONS),
+    require(isinstance(versions,(list,tuple)) and tuple(versions) in (B04_VERSIONS,B09_VERSIONS,B10_VERSIONS,B05_DEMO_VERSIONS,CRON_VERSIONS,B11_VERSIONS),
             "Unknown or incomplete migration lineage; update reviewed schema verifier before remote apply.")
-    return {B04_VERSIONS:"B04",B09_VERSIONS:"B09",B10_VERSIONS:"B10",B05_DEMO_VERSIONS:"B05_DEMO",CRON_VERSIONS:"CRON"}[tuple(versions)]
+    return {B04_VERSIONS:"B04",B09_VERSIONS:"B09",B10_VERSIONS:"B10",B05_DEMO_VERSIONS:"B05_DEMO",CRON_VERSIONS:"CRON",B11_VERSIONS:"B11"}[tuple(versions)]
 
 
 def sql_scalar(value):
@@ -435,8 +438,9 @@ def b09_schema_query():
       ) as b09_indexes_present"""
 
 
-def b10_schema_query():
-    columns=sql_rows(B10_COLUMNS)
+def b10_schema_query(b11=False):
+    columns=sql_rows(tuple((rel,col,typ,False if b11 and rel=="public.points_history_entries" and col=="task_occurrence_id" else nullable,default) for rel,col,typ,nullable,default in B10_COLUMNS))
+    legacy_amount_check="" if b11 else "('public.points_history_entries','amount>0'),"
     keys=sql_rows(B10_KEYS)
     indexes=sql_rows(B10_INDEXES)
     callbacks=sql_rows(B10_AUTH_FUNCTIONS)
@@ -517,7 +521,7 @@ def b10_schema_query():
       not exists (
         select 1 from (values
           ('public.points_wallets','balance>=0'),
-          ('public.points_history_entries','amount>0'),
+          {legacy_amount_check}
           ('public.task_approvals','decision=anyarray[''approve'',''return'']'),
           ('public.task_approvals','decision<>''return''orfeedbackisnotnullandfeedback=private.task_trimfeedbackandchar_lengthfeedback>=1andchar_lengthfeedback<=500'),
           ('public.task_occurrences','attempt_number>=1'),
@@ -689,6 +693,180 @@ def cron_schema_query():
       (select count(*)=1 and bool_and(singleton and horizon_days=30) from private.task_generation_policy) as cron_policy_exact"""
 
 
+B11_KEYS = (
+    ("public.rewards","p",("id",),"",()),
+    ("public.rewards","u",("id","family_id"),"",()),
+    ("public.rewards","f",("family_id",),"public.families",("id",)),
+    ("public.rewards","f",("created_by",),"public.profiles",("id",)),
+    ("public.reward_redemptions","p",("id",),"",()),
+    ("public.reward_redemptions","u",("child_profile_id","operation_key"),"",()),
+    ("public.reward_redemptions","u",("id","child_profile_id"),"",()),
+    ("public.reward_redemptions","f",("family_id",),"public.families",("id",)),
+    ("public.reward_redemptions","f",("actor_profile_id",),"public.profiles",("id",)),
+    ("public.reward_redemptions","f",("fulfilled_by",),"public.profiles",("id",)),
+    ("public.reward_redemptions","f",("child_profile_id",),"public.points_wallets",("child_profile_id",)),
+    ("public.reward_redemptions","f",("reward_id","family_id"),"public.rewards",("id","family_id")),
+    ("public.points_history_entries","u",("reward_redemption_id",),"",()),
+    ("public.points_history_entries","f",("reward_redemption_id","child_profile_id"),"public.reward_redemptions",("id","child_profile_id")),
+)
+
+B11_COLUMNS = (
+    ("public.rewards","id","pg_catalog.uuid",True,"gen_random_uuid()"),
+    ("public.rewards","family_id","pg_catalog.uuid",True,None),
+    ("public.rewards","title","pg_catalog.text",True,None),
+    ("public.rewards","description","pg_catalog.text",False,None),
+    ("public.rewards","icon_key","pg_catalog.text",False,None),
+    ("public.rewards","cost","pg_catalog.int8",True,None),
+    ("public.rewards","version","pg_catalog.int8",True,"1"),
+    ("public.rewards","created_by","pg_catalog.uuid",True,None),
+    ("public.rewards","created_at","pg_catalog.timestamptz",True,"clock_timestamp()"),
+    ("public.rewards","archived_at","pg_catalog.timestamptz",False,None),
+    ("public.reward_redemptions","id","pg_catalog.uuid",True,"gen_random_uuid()"),
+    ("public.reward_redemptions","reward_id","pg_catalog.uuid",True,None),
+    ("public.reward_redemptions","family_id","pg_catalog.uuid",True,None),
+    ("public.reward_redemptions","child_profile_id","pg_catalog.uuid",True,None),
+    ("public.reward_redemptions","actor_profile_id","pg_catalog.uuid",True,None),
+    ("public.reward_redemptions","actor_name","pg_catalog.text",True,None),
+    ("public.reward_redemptions","operation_key","pg_catalog.uuid",True,None),
+    ("public.reward_redemptions","offer_version","pg_catalog.int8",True,None),
+    ("public.reward_redemptions","title","pg_catalog.text",True,None),
+    ("public.reward_redemptions","cost","pg_catalog.int8",True,None),
+    ("public.reward_redemptions","redeemed_at","pg_catalog.timestamptz",True,"clock_timestamp()"),
+    ("public.reward_redemptions","status","pg_catalog.text",True,"'redeemed'::text"),
+    ("public.reward_redemptions","fulfilled_at","pg_catalog.timestamptz",False,None),
+    ("public.reward_redemptions","fulfilled_by","pg_catalog.uuid",False,None),
+    ("public.reward_redemptions","fulfilled_by_name","pg_catalog.text",False,None),
+    ("public.points_history_entries","reward_redemption_id","pg_catalog.uuid",False,None),
+)
+
+B11_CHECKS = (
+    ("public.rewards","lengthprivate.profile_name_trimtitle>=1andlengthprivate.profile_name_trimtitle<=120andtitle=private.profile_name_trimtitle"),
+    ("public.rewards","cost>0"),
+    ("public.reward_redemptions","lengthprivate.profile_name_trimtitle>=1andlengthprivate.profile_name_trimtitle<=120andtitle=private.profile_name_trimtitle"),
+    ("public.reward_redemptions","cost>0"),
+    ("public.rewards","descriptionisnullorlengthdescription<=1000"),
+    ("public.rewards","icon_keyisnulloricon_key=anyarray['star','book','tooth','home','sports','sleep','meal']"),
+    ("public.rewards","version>0"),
+    ("public.rewards","archived_atisnullorarchived_at>=created_at"),
+    ("public.reward_redemptions","lengthprivate.profile_name_trimactor_name>=1andlengthprivate.profile_name_trimactor_name<=100"),
+    ("public.reward_redemptions","offer_version>0"),
+    ("public.reward_redemptions","fulfilled_by_nameisnullorlengthprivate.profile_name_trimfulfilled_by_name>=1andlengthprivate.profile_name_trimfulfilled_by_name<=100"),
+    ("public.reward_redemptions","status='redeemed'andfulfilled_atisnullandfulfilled_byisnullandfulfilled_by_nameisnullorstatus='fulfilled'andfulfilled_atisnotnullandfulfilled_at>=redeemed_atandfulfilled_byisnotnullandfulfilled_by_nameisnotnull"),
+)
+
+B11_RPC_CONTRACT = (
+    ("private.guard_reward_redemption_update()","v","pg_catalog.trigger",True,False,"f893466e659518232edbff0927b04de9ff52dfd30f0079e677c16f3daf9d1f14"),
+    ("private.guard_reward_ledger_origin()","v","pg_catalog.trigger",True,False,"b1951dab0d46a400a10ac4e7e4db8c67ad588e9f0f21eee5e1d9783afb383295"),
+    ("private.reward_positive_bigint(text)","i","pg_catalog.int8",False,False,"889837c98411b8c903b9059cf8d6ca971d8875684e9aceb6e1051f3b98884e0f"),
+    ("private.reward_catalog_scope(uuid)","s","pg_catalog.bool",True,False,"4637bb83d29d1300f51144cb28a3259395d766e507f83bab03a37a780cecf71f"),
+    ("private.reward_child_scope(uuid,uuid)","s","pg_catalog.bool",True,False,"6f86a78b35a782286190f1408fd2523f7f49d7a50007a2418362ddfdb7084825"),
+    ("private.lock_reward_child(uuid,uuid)","v","pg_catalog.bool",True,False,"c1347ac63058e7d41842d14f93233b95fc138365a549191ae988dfca2a0f04b2"),
+    ("private.reward_snapshot(public.rewards)","s","pg_catalog.jsonb",False,False,"f83b8f923cf623c801d27f9bb5ccb1ee360eebf6efbb4ed17fef16b608aac498"),
+    ("private.redemption_snapshot(public.reward_redemptions)","s","pg_catalog.jsonb",False,False,"b1df37a34f59ac2808d9eee933a4b8d9b82698cfdf9d4751c467614028b3a53b"),
+    ("public.list_rewards(uuid,integer,timestamptz,uuid)","s","pg_catalog.jsonb",True,True,"cf7b8a5522f8943df5f2f0c69035a0ab0db016e7109570509d9e13365ad8a1ae"),
+    ("public.save_reward(uuid,uuid,text,text,text,text,text)","v","pg_catalog.jsonb",True,True,"c60b5be45d5116976133b3e2d1e64133976dbfc78bd516be2f08a76b760516ba"),
+    ("public.archive_reward(uuid,uuid,text)","v","pg_catalog.jsonb",True,True,"8cf6230105ee0818f6314d96efb1590acc167005a2a6ab1667805e92f2625a7b"),
+    ("public.list_reward_redemptions(uuid,uuid,integer,timestamptz,uuid)","s","pg_catalog.jsonb",True,True,"f8d0d56376b2210814745f7fdd403e1d707f1ac21459e6c0aa2e55955f5aa476"),
+    ("public.redeem_reward(uuid,uuid,uuid,uuid,text,text)","v","pg_catalog.jsonb",True,True,"e1bc9d2d9b0d12f4e03c08ea1fd907c5f6c9600bfa88ac4fe24abfefeb166d11"),
+    ("public.fulfill_reward(uuid,uuid,uuid)","v","pg_catalog.jsonb",True,True,"3979dd23464c10749ceec3ace199f68815add003ad141e2eb60d00adca316b06"),
+    ("public.get_points_movements(uuid,integer,timestamptz,uuid)","s","pg_catalog.jsonb",True,True,"70031c0f50db91a5a133c8b4f29f5508cd6c820fa7824c7519fc75035f768c2d"),
+    ("public.get_points_history(uuid,integer,timestamptz,uuid)","s","pg_catalog.jsonb",True,True,"4667636fb5f5fdf6d52660dee9499787e809c72b758a3b629529bc70eb05b285"),
+)
+
+# B11 verifier is additive; its two intentional changes to the B10 ledger
+# nullability/sign are handled by b10_schema_query(b11=True).
+B11_SCHEMA_OK = {name: True for name in (
+    "b11_reward_tables_protected", "b11_ledger_shape", "b11_reward_keys",
+    "b11_reward_functions_restricted", "b11_reward_triggers", "b11_reward_indexes",
+    "b11_reward_columns", "b11_reward_checks",
+)}
+
+def b11_schema_query():
+    return f""",
+      not exists (
+        select 1 from (values ('public.rewards'),('public.reward_redemptions')) expected(rel)
+        left join pg_catalog.pg_class c on c.oid=pg_catalog.to_regclass(expected.rel)
+        where c.oid is null or not c.relrowsecurity or c.relkind<>'r'
+          or pg_catalog.pg_get_userbyid(c.relowner)<>'postgres'
+          or pg_catalog.has_table_privilege('anon',c.oid,'SELECT,INSERT,UPDATE,DELETE,TRUNCATE,REFERENCES,TRIGGER')
+          or pg_catalog.has_table_privilege('authenticated',c.oid,'SELECT,INSERT,UPDATE,DELETE,TRUNCATE,REFERENCES,TRIGGER')
+          or pg_catalog.has_table_privilege('supabase_auth_admin',c.oid,'SELECT,INSERT,UPDATE,DELETE,TRUNCATE,REFERENCES,TRIGGER')
+          or exists(select 1 from pg_catalog.pg_policy p where p.polrelid=c.oid)
+          or exists(select 1 from pg_catalog.aclexplode(coalesce(c.relacl,pg_catalog.acldefault('r',c.relowner))) acl where acl.grantee=0)
+      ) as b11_reward_tables_protected,
+      exists(select 1 from pg_catalog.pg_attribute a where a.attrelid='public.points_history_entries'::regclass
+          and a.attname='reward_redemption_id' and a.atttypid='pg_catalog.uuid'::regtype and not a.attnotnull and not a.attisdropped)
+      and exists(select 1 from pg_catalog.pg_constraint c where c.conrelid='public.points_history_entries'::regclass
+          and c.contype='c' and c.conname='points_history_origin_sign_check' and c.convalidated
+          and regexp_replace(pg_catalog.pg_get_expr(c.conbin,c.conrelid,false),'[[:space:]]','','g')=
+          '(((amount>0)AND(task_occurrence_idISNOTNULL)AND(reward_redemption_idISNULL))OR((amount<0)AND(task_occurrence_idISNULL)AND(reward_redemption_idISNOTNULL)))')
+      and not exists(select 1 from pg_catalog.pg_constraint c where c.conrelid='public.points_history_entries'::regclass
+          and c.conname='points_history_entries_amount_check') as b11_ledger_shape,
+      not exists (
+        select 1 from (values {sql_rows(B11_KEYS)}) expected(rel,kind,cols,ref,refcols)
+        where not exists (
+          select 1 from pg_catalog.pg_constraint c where c.conrelid=pg_catalog.to_regclass(expected.rel)
+            and c.contype::text=expected.kind and c.convalidated and not c.condeferrable
+            and array(select a.attname::text from unnest(c.conkey) with ordinality k(n,ord)
+                      join pg_catalog.pg_attribute a on a.attrelid=c.conrelid and a.attnum=k.n order by k.ord)=expected.cols
+            and (expected.kind<>'f' or (c.confrelid=pg_catalog.to_regclass(nullif(expected.ref,''))
+              and c.confdeltype='a' and c.confupdtype='a'
+              and array(select a.attname::text from unnest(c.confkey) with ordinality k(n,ord)
+                        join pg_catalog.pg_attribute a on a.attrelid=c.confrelid and a.attnum=k.n order by k.ord)=expected.refcols))
+        )
+      ) as b11_reward_keys,
+      not exists (
+        select 1 from (values {sql_rows(B11_RPC_CONTRACT)}) expected(signature,volatility,return_type,definer,authenticated,source_sha)
+        left join pg_catalog.pg_proc p on p.oid=pg_catalog.to_regprocedure(expected.signature)
+        where p.oid is null or p.prosecdef is distinct from expected.definer
+          or p.provolatile::text is distinct from expected.volatility
+          or pg_catalog.pg_get_userbyid(p.proowner) is distinct from 'postgres'
+          or p.prorettype is distinct from pg_catalog.to_regtype(expected.return_type)
+          or p.proconfig is distinct from array['search_path=""']::text[]
+          or pg_catalog.has_function_privilege('authenticated',p.oid,'EXECUTE') is distinct from expected.authenticated
+          or pg_catalog.has_function_privilege('anon',p.oid,'EXECUTE')
+          or pg_catalog.has_function_privilege('supabase_auth_admin',p.oid,'EXECUTE')
+          or exists(select 1 from pg_catalog.aclexplode(coalesce(p.proacl,pg_catalog.acldefault('f',p.proowner))) a
+                    where a.grantee=0 and a.privilege_type='EXECUTE')
+          or pg_catalog.encode(pg_catalog.sha256(pg_catalog.convert_to(p.prosrc,'UTF8')),'hex') is distinct from expected.source_sha
+      ) as b11_reward_functions_restricted,
+      not exists (
+        select 1 from (values ('public.reward_redemptions','guard_reward_redemption_update','private.guard_reward_redemption_update()',27),
+          ('public.points_history_entries','guard_reward_ledger_origin','private.guard_reward_ledger_origin()',31)) expected(rel,name,signature,kind)
+        where not exists(select 1 from pg_catalog.pg_trigger t
+          where t.tgrelid=pg_catalog.to_regclass(expected.rel) and t.tgname=expected.name
+            and t.tgfoid=pg_catalog.to_regprocedure(expected.signature)
+            and t.tgtype=expected.kind and t.tgenabled='O' and not t.tgisinternal
+            and t.tgqual is null and t.tgnargs=0 and cardinality(t.tgattr::smallint[])=0)
+      ) as b11_reward_triggers,
+      not exists (
+        select 1 from (values ('public.rewards','rewards_family_catalog',array['family_id','created_at','id']::text[],'archived_atisnull'),
+          ('public.reward_redemptions','reward_redemptions_child_date',array['child_profile_id','redeemed_at','id']::text[],'')) expected(rel,name,cols,predicate)
+        where not exists(select 1 from pg_catalog.pg_index i join pg_catalog.pg_class c on c.oid=i.indexrelid
+          join pg_catalog.pg_am am on am.oid=c.relam
+          where i.indrelid=pg_catalog.to_regclass(expected.rel) and c.relname=expected.name
+            and i.indisvalid and i.indisready and not i.indisunique and am.amname='btree'
+            and i.indnkeyatts=3 and i.indnatts=3 and i.indoption::text='0 3 3'
+            and array(select replace(pg_catalog.pg_get_indexdef(i.indexrelid,n,true),'"','') from generate_series(1,3) n)=expected.cols
+            and lower(regexp_replace(coalesce(pg_catalog.pg_get_expr(i.indpred,i.indrelid,true),''),'[[:space:]()"]','','g'))=expected.predicate)
+      ) as b11_reward_indexes,
+      not exists (
+        select 1 from (values {sql_rows(B11_COLUMNS)}) expected(rel,col,typ,not_null,default_expr)
+        left join pg_catalog.pg_attribute a on a.attrelid=pg_catalog.to_regclass(expected.rel)
+          and a.attname=expected.col and a.attnum>0 and not a.attisdropped
+        left join pg_catalog.pg_attrdef d on d.adrelid=a.attrelid and d.adnum=a.attnum
+        where a.attnum is null or a.atttypid is distinct from pg_catalog.to_regtype(expected.typ)
+          or a.attnotnull is distinct from expected.not_null
+          or pg_catalog.pg_get_expr(d.adbin,d.adrelid,true) is distinct from expected.default_expr
+      ) as b11_reward_columns,
+      not exists (
+        select 1 from (values {sql_rows(B11_CHECKS)}) expected(rel,predicate)
+        where not exists(select 1 from pg_catalog.pg_constraint c where c.conrelid=pg_catalog.to_regclass(expected.rel)
+          and c.contype='c' and c.convalidated
+          and lower(regexp_replace(replace(replace(pg_catalog.pg_get_expr(c.conbin,c.conrelid,true),'::text[]',''),'::text',''),'[[:space:]()"]','','g'))=expected.predicate)
+      ) as b11_reward_checks"""
+
+
 def schema_query(versions):
     tier=schema_tier(versions)
     base = f"""select
@@ -761,10 +939,11 @@ def schema_query(versions):
         select 1 from auth.users u left join private.demo_auth_origins o on o.auth_user_id=u.id
         where u.deleted_at is null and u.is_anonymous is true and o.origin is distinct from 'anonymous'
       ) as demo_existing_anonymous_marked"""
-    return (base + (b09_schema_query() if tier in ("B09","B10","B05_DEMO","CRON") else "")
-            + (b10_schema_query() if tier in ("B10","B05_DEMO","CRON") else "")
-            + (b05_demo_schema_query() if tier in ("B05_DEMO","CRON") else "")
-            + (cron_schema_query() if tier=="CRON" else ""))
+    return (base + (b09_schema_query() if tier in ("B09","B10","B05_DEMO","CRON","B11") else "")
+            + (b10_schema_query(tier=="B11") if tier in ("B10","B05_DEMO","CRON","B11") else "")
+            + (b05_demo_schema_query() if tier in ("B05_DEMO","CRON","B11") else "")
+            + (cron_schema_query() if tier in ("CRON","B11") else "")
+            + (b11_schema_query() if tier=="B11" else ""))
 
 
 SCHEMA_OK = {"public_tables_protected": True, "private_tables_protected": True,
@@ -811,10 +990,11 @@ CRON_SCHEMA_OK = {name: True for name in (
 
 def expected_schema(versions):
     tier=schema_tier(versions)
-    return {**SCHEMA_OK, **(B09_SCHEMA_OK if tier in ("B09","B10","B05_DEMO","CRON") else {}),
-            **(B10_SCHEMA_OK if tier in ("B10","B05_DEMO","CRON") else {}),
-            **(B05_DEMO_SCHEMA_OK if tier in ("B05_DEMO","CRON") else {}),
-            **(CRON_SCHEMA_OK if tier=="CRON" else {})}
+    return {**SCHEMA_OK, **(B09_SCHEMA_OK if tier in ("B09","B10","B05_DEMO","CRON","B11") else {}),
+            **(B10_SCHEMA_OK if tier in ("B10","B05_DEMO","CRON","B11") else {}),
+            **(B05_DEMO_SCHEMA_OK if tier in ("B05_DEMO","CRON","B11") else {}),
+            **(CRON_SCHEMA_OK if tier in ("CRON","B11") else {}),
+            **(B11_SCHEMA_OK if tier=="B11" else {})}
 
 
 
@@ -825,13 +1005,13 @@ def verify_schema(token, versions):
             and set(payload[0]) == set(expected) and all(v is True for v in payload[0].values()),
             "Read-only remote schema/privilege validation failed; do not deploy.")
     print("Expected B04-B08 tables, RLS, grants, restricted RPCs, readiness signature and restricted demo Auth hook verified.")
-    if schema_tier(versions) in ("B09","B10","B05_DEMO","CRON"):
+    if schema_tier(versions) in ("B09","B10","B05_DEMO","CRON","B11"):
         print("B09 RPC-only tables, private overlap tables, scoped RPCs, columns, keys, constraints and indexes verified.")
-    if schema_tier(versions) in ("B10","B05_DEMO","CRON"):
+    if schema_tier(versions) in ("B10","B05_DEMO","CRON","B11"):
         print("B10 wallet, immutable credit and attempt provenance tables, scoped policies, RPCs, physical constraints, indexes and triggers verified.")
-    if schema_tier(versions) in ("B05_DEMO","CRON"):
+    if schema_tier(versions) in ("B05_DEMO","CRON","B11"):
         print("B05 restricted demo invitation enrollment, exact issue contract and attempt-window index verified.")
-    if schema_tier(versions)=="CRON":
+    if schema_tier(versions) in ("CRON","B11"):
         print("Private prospective task-generation scheduler schema verified; Cron activation remains separate.")
     # Aggregate-only inventory. No email, auth UID, metadata, or pairing code is
     # returned. Unenrolled adults remain blocked; enrollment is a separate
@@ -957,9 +1137,9 @@ def self_test():
     except ModuleNotFoundError:
         pass
     else:
-        assert all(len(parse_sql(schema_query(v)))==1 for v in (B04_VERSIONS,B09_VERSIONS,B10_VERSIONS,B05_DEMO_VERSIONS,CRON_VERSIONS))
-        print("All five exact generated schema verifier queries parsed.")
-    for bad in ([], versions[:-1], list(reversed(versions)), versions+["20261228210000"], list(B09_VERSIONS)+["20261228210000"], list(B10_VERSIONS[:-1]), list(B10_VERSIONS)+["20261228214000"], list(B05_DEMO_VERSIONS)+["20261228215000"], list(CRON_VERSIONS)+["20261228215000"]):
+        assert all(len(parse_sql(schema_query(v)))==1 for v in (B04_VERSIONS,B09_VERSIONS,B10_VERSIONS,B05_DEMO_VERSIONS,CRON_VERSIONS,B11_VERSIONS))
+        print("All six exact generated schema verifier queries parsed.")
+    for bad in ([], versions[:-1], list(reversed(versions)), versions+["20261228210000"], list(B09_VERSIONS)+["20261228210000"], list(B10_VERSIONS[:-1]), list(B10_VERSIONS)+["20261228214000"], list(B05_DEMO_VERSIONS)+["20261228215000"], list(CRON_VERSIONS)+["20261228216000"], list(B11_VERSIONS)+["20261228216000"]):
         rejects(schema_tier,bad)
         with patch(__name__+".management") as api:
             rejects(verify_schema,"fixture",bad)
@@ -1021,6 +1201,19 @@ def self_test():
         rejects(verify_schema,"fixture",B05_DEMO_VERSIONS)
     with patch(__name__+".management",return_value=[b05_demo_expected]):
         rejects(verify_schema,"fixture",CRON_VERSIONS)
+    assert schema_tier(B11_VERSIONS)=="B11"
+    assert all(name in schema_query(B11_VERSIONS) for name in (*B09_SCHEMA_OK,*B10_SCHEMA_OK,*B05_DEMO_SCHEMA_OK,*CRON_SCHEMA_OK,*B11_SCHEMA_OK))
+    assert not any(name in schema_query(CRON_VERSIONS) for name in B11_SCHEMA_OK)
+    b11_expected=expected_schema(B11_VERSIONS)
+    with patch(__name__+".management",side_effect=[[b11_expected],[inventory]]) as api:
+        verify_schema("fixture",B11_VERSIONS)
+        assert api.call_count==2
+    for name in B11_SCHEMA_OK:
+        with patch(__name__+".management",return_value=[{**b11_expected,name:False}]):
+            rejects(verify_schema,"fixture",B11_VERSIONS)
+        with patch(__name__+".management",return_value=[{k:v for k,v in b11_expected.items() if k!=name}]):
+            rejects(verify_schema,"fixture",B11_VERSIONS)
+    assert expected_suffix(B11_VERSION,list(B11_VERSIONS))==[B11_VERSION]
     assert expected_suffix(CRON_VERSION,list(CRON_VERSIONS))==[CRON_VERSION]
     # Exercise the actual shared dry-run routine and callback ordering offline,
     # including malformed plan refusal before any apply callback can execute.
