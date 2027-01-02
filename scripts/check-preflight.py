@@ -86,6 +86,22 @@ def explicit_test_ids(sources):
     return set(re.findall(r'''testID\s*=\s*["']([^"']+)["']''', sources))
 
 
+def dynamic_profile_ids(avatar_source, catalog_source, brand_source, mobile_link_source):
+    """Recognize only the declared profile/avatar and native logo ID factories."""
+    result = set()
+    if ("testID={'child-avatar-'+key}" in avatar_source
+            and "CHILD_AVATAR_KEYS.slice(0,4)" in avatar_source
+            and "CHILD_AVATAR_KEYS.slice(4)" in avatar_source
+            and "row.map(key=>" in avatar_source):
+        match = re.search(r"export const CHILD_AVATAR_KEYS = \[((?:'[a-z]+'(?:, )?)+)\] as const;", catalog_source)
+        if match:
+            result.update("child-avatar-" + key for key in re.findall(r"'([a-z]+)'", match[1]))
+    if ('tone="logo"' in brand_source
+            and "testID={tone==='logo'?'brand-home-link':" in mobile_link_source):
+        result.add("brand-home-link")
+    return result
+
+
 def task_id_supported(selector, source):
     if not selector.startswith("task-"):
         return False
@@ -327,6 +343,12 @@ def check_sources():
         subprocess.run([sys.executable, str(ROOT / "scripts" / script), "--self-test"],
                        cwd=ROOT, check=True, env={}, timeout=20)
     static = explicit_test_ids(ui_test_sources(ROOT))
+    static |= dynamic_profile_ids(
+        (ROOT / "packages/presentation/src/child-avatar-selector.tsx").read_text(encoding="utf-8"),
+        (ROOT / "packages/core/src/application/family-access.ts").read_text(encoding="utf-8"),
+        (ROOT / "packages/presentation/src/brand-home-link.tsx").read_text(encoding="utf-8"),
+        (ROOT / "apps/mobile/route-link.tsx").read_text(encoding="utf-8"),
+    )
     task_source = task_editor_source(ROOT)
     smoke = (ROOT / "scripts/android-foundation-smoke.sh").read_text(encoding="utf-8")
     # Extract explicit -e KEY=value bindings from the invocation of each flow.
@@ -363,6 +385,15 @@ def self_test():
     ids, env = flow_contract("appId: com.hackathon2027.app\n---\n- tapOn:\n    id: guardian-email\n- inputText: ${B04_EMAIL}")
     assert ids == {"guardian-email"} and env == {"B04_EMAIL"}
     assert explicit_test_ids('<AccessField testID="guardian-email"/>') == {"guardian-email"}
+    avatar = "CHILD_AVATAR_KEYS.slice(0,4) CHILD_AVATAR_KEYS.slice(4) row.map(key=> testID={'child-avatar-'+key}"
+    catalog = "export const CHILD_AVATAR_KEYS = ['star', 'cat'] as const;"
+    brand = 'tone="logo"'
+    link = "testID={tone==='logo'?'brand-home-link':"
+    assert dynamic_profile_ids(avatar, catalog, brand, link) == {"child-avatar-star", "child-avatar-cat", "brand-home-link"}
+    assert dynamic_profile_ids(avatar.replace("testID=", "wrongID="), catalog, brand, link) == {"brand-home-link"}
+    assert dynamic_profile_ids(avatar, catalog.replace("'cat'", "'book'"), brand, link) == {"child-avatar-star", "child-avatar-book", "brand-home-link"}
+    assert dynamic_profile_ids(avatar, catalog, 'tone="home"', link) == {"child-avatar-star", "child-avatar-cat"}
+    assert dynamic_profile_ids(avatar, catalog, brand, link.replace("testID=", "wrongID=")) == {"child-avatar-star", "child-avatar-cat"}
     assert not task_id_supported("task-unknown", "field('title', 'Title')")
     assert task_id_supported("task-title", "field('title', 'Title')")
     from tempfile import TemporaryDirectory
