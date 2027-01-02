@@ -2,9 +2,13 @@ describe('B08 — execução real, relógio local e foco sem concluir atividade'
  const email='b04-ui-b08-web-'+Date.now()+'@example.com',password='FixtureOnly-2027!',childA='Criança B08 A',childB='Criança B08 B';
  const button=label=>cy.get('button[aria-label="'+label+'"]');
  const input=label=>cy.get('input[aria-label="'+label+'"]');
+ let calendar;
+ const checkCalendar=()=>cy.then(()=>cy.task('b04Fixture',{action:'calendar-check',email,password,childName:childA,calendar},{log:false,timeout:60000})).then(result=>expect(result.calendar).to.deep.equal(calendar));
  it('pareia criança, executa etapa real e restaura relógio pausado sem compartilhar dados',()=>{
-  cy.task('b04Fixture',{action:'prepare',email,password,familyName:'Família B08',guardianName:'Responsável B08',children:[childA,childB]},{log:false,timeout:60000});
+  cy.task('b04Fixture',{action:'prepare',email,password,familyName:'Família B08',guardianName:'Responsável B08',children:[childA,childB],stableCalendar:true},{log:false,timeout:60000}).then(result=>{calendar=result.calendar;expect(calendar.localDate).to.match(/^\d{4}-\d{2}-\d{2}$/);});
+  checkCalendar();
   cy.task('b08GuidedFixture',{email,password,childA,childB},{log:false,timeout:60000}).then(({occurrenceId,otherOccurrenceId})=>{
+   checkCalendar();
    cy.task('b04Fixture',{action:'issue',email,password,childName:childA},{log:false,timeout:60000}).then(({code})=>{
     cy.viewport(320,640);cy.visit('/parear');input('Código de acesso').type(code,{log:false});cy.contains('button','Entrar no meu perfil').click();
    });
@@ -27,6 +31,7 @@ describe('B08 — execução real, relógio local e foco sem concluir atividade'
    button('Marcar etapa como feita').click();cy.wait('@completeStep').its('response.body.ok').should('eq',true);
    cy.contains('ETAPA 2 DE 3').should('exist');cy.get('[data-testid="guided-step-list"]').contains('Feita').should('exist');cy.contains('Em andamento').should('exist');cy.contains('Concluída').should('not.exist');
    cy.visit('/crianca/tarefas/'+otherOccurrenceId);cy.contains('Não foi possível carregar',{timeout:20000}).should('exist');cy.contains('Rotina do irmão').should('not.exist');button('Marcar etapa como feita').should('not.exist');
+   checkCalendar();
   });
  });
 });

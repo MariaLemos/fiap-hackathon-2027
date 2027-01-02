@@ -94,7 +94,12 @@ module.exports = defineConfig({
             cwd: path.resolve(__dirname, '../..'), input: JSON.stringify(input), encoding: 'utf8',
             timeout: 45000, maxBuffer: 65536, env: { ...process.env, CRESCEDIA_B04_LOCAL_FIXTURE: '1' },
           });
-          if (result.status !== 0) throw new Error('B04 local fixture operation failed');
+          if (result.status !== 0) {
+            let code;
+            try { code=JSON.parse(result.stdout).error; } catch {}
+            const allowed=['fixture_calendar_invalid','fixture_calendar_unsafe','fixture_calendar_mismatch','fixture_calendar_expired'];
+            throw new Error(allowed.includes(code)?code:'B04 local fixture operation failed');
+          }
           const output = JSON.parse(result.stdout);
           if (!output.ok) throw new Error('B04 local fixture rejected');
           return output;

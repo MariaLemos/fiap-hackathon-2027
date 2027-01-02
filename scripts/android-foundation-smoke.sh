@@ -77,6 +77,61 @@ year=str(start.year) if start.year==end.year else str(start.year)+" – "+str(en
 print(short(day)+" "+str(day.year)+"|"+short(start)+" – "+short(end)+"|"+year)'
 }
 
+# Emit only fixed failure categories, regardless of the helper's output or exit status.
+calendar_diagnostic() {
+  printf '%s' "$1" | python3 -c 'import json,sys
+try:
+    r=json.load(sys.stdin)
+    code=r.get("error") if isinstance(r,dict) and r.get("ok") is False else None
+except (ValueError,TypeError):
+    code=None
+allowed=("fixture_calendar_invalid","fixture_calendar_unsafe","fixture_calendar_mismatch","fixture_calendar_expired")
+print(code if isinstance(code,str) and code in allowed else "fixture_calendar_check_failed",file=sys.stderr)'
+}
+calendar_result_ok() {
+  printf '%s' "$1" | python3 -c 'import json,sys
+from datetime import date,timedelta
+r=json.load(sys.stdin)
+assert isinstance(r,dict) and r.get("ok") is True and "error" not in r
+c=r["calendar"]
+assert isinstance(c,dict) and set(c)=={"timezone","localDate","weekStart"}
+assert c["timezone"] in ("America/Sao_Paulo","Asia/Tokyo")
+day=date.fromisoformat(c["localDate"])
+assert day.isoformat()==c["localDate"] and (day-timedelta(days=day.weekday())).isoformat()==c["weekStart"]' 2>/dev/null
+}
+calendar_prepare() {
+  local result rc=0
+  result="$(fixture_email="$1" stable_calendar=1 fixture_request prepare 2>/dev/null)" || rc=$?
+  if ((rc != 0)) || ! calendar_result_ok "$result"; then
+    calendar_diagnostic "$result"
+    return 1
+  fi
+  printf '%s' "$result"
+}
+calendar_check_request() {
+  printf '%s' "$2" | python3 -c 'import json,sys
+r=json.load(sys.stdin); assert r["ok"] is True
+print(json.dumps(dict(action="calendar-check",email=sys.argv[1],password=sys.argv[2],childName=sys.argv[3],calendar=r["calendar"])))' "$1" "$fixture_password" "$fixture_child" | python3 supabase/b04-ui-fixtures.py
+}
+calendar_check() {
+  local result rc=0
+  if ! calendar_result_ok "$2"; then
+    calendar_diagnostic "$2"
+    return 1
+  fi
+  result="$(calendar_check_request "$1" "$2" 2>/dev/null)" || rc=$?
+  if ((rc != 0)) || ! calendar_result_ok "$result"; then
+    calendar_diagnostic "$result"
+    return 1
+  fi
+  # Compare the exact manifest; do not accept a different, otherwise valid date.
+  if ! python3 -c 'import json,sys
+assert json.loads(sys.argv[1])["calendar"]==json.loads(sys.argv[2])["calendar"]' "$2" "$result" 2>/dev/null; then
+    echo "fixture_calendar_mismatch" >&2
+    return 1
+  fi
+}
+
 # Deterministic guard tests exercise the same wrapper without emulator/credentials.
 if [[ "${1:-}" == "--self-test" ]]; then
   tmp="$(mktemp -d)"
@@ -170,6 +225,62 @@ if [[ "${1:-}" == "--self-test" ]]; then
   if printf '%s' '{"ok":true,"scheduledDate":"2027-01-03","scheduledWeekStart":"2027-01-04"}' | b10_calendar_labels >/dev/null 2>&1; then
     echo "Invalid B10 fixture week accepted." >&2; exit 1
   fi
+  # Exercise the actual stderr-safe wrappers; never call a real fixture helper.
+  fixture_request() {
+    printf '%s' "$TEST_CALENDAR_RESPONSE"
+    echo synthetic-secret-fixture-stderr >&2
+    return "$TEST_CALENDAR_EXIT"
+  }
+  calendar_check_request() {
+    fixture_request
+  }
+  calendar_ok='{"ok":true,"calendar":{"timezone":"America/Sao_Paulo","localDate":"2027-01-04","weekStart":"2027-01-04"}}'
+  TEST_CALENDAR_RESPONSE="$calendar_ok"
+  TEST_CALENDAR_EXIT=0
+  [[ "$(calendar_prepare synthetic@example.com 2>&1)" == "$calendar_ok" ]]
+  [[ -z "$(calendar_check synthetic@example.com "$calendar_ok" 2>&1)" ]]
+  for exit_code in 0 1; do
+    TEST_CALENDAR_EXIT="$exit_code"
+    for category in fixture_calendar_invalid fixture_calendar_unsafe fixture_calendar_mismatch fixture_calendar_expired; do
+      TEST_CALENDAR_RESPONSE="{\"ok\":false,\"error\":\"$category\"}"
+      for mode in prepare check; do
+        actual=0
+        if [[ "$mode" == prepare ]]; then
+          summary="$(calendar_prepare synthetic@example.com 2>&1)" || actual=$?
+        else
+          summary="$(calendar_check synthetic@example.com "$calendar_ok" 2>&1)" || actual=$?
+        fi
+        [[ "$actual" == 1 && "$summary" == "$category" ]]
+      done
+    done
+    for invalid in 'synthetic-secret-malformed' 'null' '[]' '42' 'true' '{"ok":false,"error":[]}' '{"ok":false,"error":{}}' '{"ok":false,"error":"synthetic-secret-unknown"}' '{"ok":false,"error":true}' '{"ok":true}' '{"ok":"true","calendar":{}}' '{"ok":true,"calendar":{"timezone":"synthetic-secret","localDate":"2027-01-04","weekStart":"2027-01-04"}}'; do
+      TEST_CALENDAR_RESPONSE="$invalid"
+      actual=0
+      summary="$(calendar_prepare synthetic@example.com 2>&1)" || actual=$?
+      [[ "$actual" == 1 && "$summary" == fixture_calendar_check_failed ]]
+      actual=0
+      summary="$(calendar_check synthetic@example.com "$calendar_ok" 2>&1)" || actual=$?
+      [[ "$actual" == 1 && "$summary" == fixture_calendar_check_failed ]]
+    done
+  done
+  TEST_CALENDAR_RESPONSE="$calendar_ok"
+  TEST_CALENDAR_EXIT=1
+  actual=0
+  summary="$(calendar_prepare synthetic@example.com 2>&1)" || actual=$?
+  [[ "$actual" == 1 && "$summary" == fixture_calendar_check_failed ]]
+  actual=0
+  summary="$(calendar_check synthetic@example.com "$calendar_ok" 2>&1)" || actual=$?
+  [[ "$actual" == 1 && "$summary" == fixture_calendar_check_failed ]]
+  TEST_CALENDAR_EXIT=0
+  TEST_CALENDAR_RESPONSE='{"ok":true,"calendar":{"timezone":"Asia/Tokyo","localDate":"2027-01-04","weekStart":"2027-01-04"}}'
+  actual=0
+  summary="$(calendar_check synthetic@example.com "$calendar_ok" 2>&1)" || actual=$?
+  [[ "$actual" == 1 && "$summary" == fixture_calendar_mismatch ]]
+  actual=0
+  summary="$(calendar_check synthetic@example.com synthetic-secret-invalid 2>&1)" || actual=$?
+  [[ "$actual" == 1 && "$summary" == fixture_calendar_check_failed ]]
+  PYTHONDONTWRITEBYTECODE=1 python3 "$(dirname "${BASH_SOURCE[0]}")/../supabase/test-fixture-calendar.py"
+  echo "Calendar fixture private-console and fail-closed self-tests passed."
   echo "B10 exact scheduled-day/week label self-tests passed."
   echo "Maestro private-console success/failure self-tests passed."
   echo "Maestro private-console refusal self-tests passed."
@@ -223,14 +334,16 @@ fixture_password='FixtureOnly-2027!'
 fixture_child='Criança Android A'
 fixture_request() {
   python3 -c 'import json,sys
-action,email,password,child=sys.argv[1:]
+action,email,password,child=sys.argv[1:5]
+stable=sys.argv[5]
 payload=dict(action=action,email=email,password=password)
 if action=="prepare":
     payload.update(familyName="Família Android",guardianName="Responsável Android",children=[child,"Criança Android B"])
+    if stable=="1": payload["stableCalendar"]=True
 else:
     payload["childName"]=child
     if action=="revoke": payload["deviceLabel"]="Android"
-print(json.dumps(payload))' "$1" "$fixture_email" "$fixture_password" "$fixture_child" | python3 supabase/b04-ui-fixtures.py
+print(json.dumps(payload))' "$1" "$fixture_email" "$fixture_password" "$fixture_child" "${stable_calendar:-0}" | python3 supabase/b04-ui-fixtures.py
 }
 fixture_prepare="$(fixture_request prepare)"
 printf '%s' "$fixture_prepare" | python3 -c 'import json,sys; assert json.load(sys.stdin)["ok"] is True'
@@ -296,12 +409,13 @@ run_maestro_private "$results/b07" maestro test --format junit --output "$result
 # B08 has a separate local family and distinct real occurrences for siblings.
 # Keep only verified fixture IDs in shell variables; never log input or output.
 b08_email="b04-ui-b08-android-$(date +%s)-${GITHUB_RUN_ATTEMPT:-1}@example.com"
-b08_prepare="$(fixture_email="$b08_email" fixture_request prepare)"
-printf '%s' "$b08_prepare" | python3 -c 'import json,sys; assert json.load(sys.stdin)["ok"] is True'
+b08_prepare="$(calendar_prepare "$b08_email")"
+calendar_check "$b08_email" "$b08_prepare"
 b08_fixture="$(python3 -c 'import json,sys; print(json.dumps(dict(email=sys.argv[1],password=sys.argv[2],childA=sys.argv[3],childB="Criança Android B")))' "$b08_email" "$fixture_password" "$fixture_child" | python3 supabase/b08-ui-fixtures.py)"
 b08_occurrence_id="$(printf '%s' "$b08_fixture" | python3 -c 'import json,sys,uuid; r=json.load(sys.stdin); assert r["ok"] is True; print(uuid.UUID(r["occurrenceId"]))')"
 b08_other_occurrence_id="$(printf '%s' "$b08_fixture" | python3 -c 'import json,sys,uuid; r=json.load(sys.stdin); assert r["ok"] is True; print(uuid.UUID(r["otherOccurrenceId"]))')"
 [[ "$b08_occurrence_id" != "$b08_other_occurrence_id" ]]
+calendar_check "$b08_email" "$b08_prepare"
 b08_code="$(fixture_email="$b08_email" fixture_request issue | python3 -c 'import json,sys; r=json.load(sys.stdin); assert r["ok"] is True; print(r["code"])')"
 clear_result="$(timeout 30 adb shell pm clear "$app_id" | tr -d '\r')"
 [[ "$clear_result" == "Success" ]]
@@ -309,15 +423,17 @@ mkdir -p "$results/b08"
 wait_for_android
 run_maestro_private "$results/b08" maestro test --format junit --output "$results/b08/report.xml" --test-output-dir "$results/b08" --debug-output "$results/b08" \
   -e "B08_CODE=$b08_code" -e "B08_OCCURRENCE_ID=$b08_occurrence_id" -e "B08_OTHER_OCCURRENCE_ID=$b08_other_occurrence_id" .maestro/b08-guided.yaml
+calendar_check "$b08_email" "$b08_prepare"
 
 # B09 uses a separate synthetic family. Create actual templates/groups via
 # guardian-authorized local RPCs; do not reuse B08's child identity.
 b09_email="b04-ui-b09-android-$(date +%s)-${GITHUB_RUN_ATTEMPT:-1}@example.com"
-b09_prepare="$(fixture_email="$b09_email" fixture_request prepare)"
-printf '%s' "$b09_prepare" | python3 -c 'import json,sys; assert json.load(sys.stdin)["ok"] is True'
+b09_prepare="$(calendar_prepare "$b09_email")"
+calendar_check "$b09_email" "$b09_prepare"
 python3 -c 'import json,sys; print(json.dumps(dict(email=sys.argv[1],password=sys.argv[2],childA=sys.argv[3],childB="Criança Android B")))' "$b09_email" "$fixture_password" "$fixture_child" \
   | python3 supabase/b09-ui-fixtures.py \
   | python3 -c 'import json,sys; assert json.load(sys.stdin)=={"ok":True}'
+calendar_check "$b09_email" "$b09_prepare"
 b09_code="$(fixture_email="$b09_email" fixture_request issue | python3 -c 'import json,sys; r=json.load(sys.stdin); assert r["ok"] is True; print(r["code"])')"
 clear_result="$(timeout 30 adb shell pm clear "$app_id" | tr -d '\r')"
 [[ "$clear_result" == "Success" ]]
@@ -325,12 +441,13 @@ mkdir -p "$results/b09"
 wait_for_android
 run_maestro_private "$results/b09" maestro test --format junit --output "$results/b09/report.xml" --test-output-dir "$results/b09" --debug-output "$results/b09" \
   -e "B09_CODE=$b09_code" .maestro/b09-choices.yaml
+calendar_check "$b09_email" "$b09_prepare"
 
 
 # B10 uses an independent local fixture with three distinct completion modes.
 b10_email="b04-ui-b10-android-$(date +%s)-${GITHUB_RUN_ATTEMPT:-1}@example.com"
-b10_prepare="$(fixture_email="$b10_email" fixture_request prepare)"
-printf '%s' "$b10_prepare" | python3 -c 'import json,sys; assert json.load(sys.stdin)["ok"] is True'
+b10_prepare="$(calendar_prepare "$b10_email")"
+calendar_check "$b10_email" "$b10_prepare"
 b10_fixture="$(python3 -c 'import json,sys; print(json.dumps(dict(email=sys.argv[1],password=sys.argv[2],childA=sys.argv[3],childB="Criança Android B")))' "$b10_email" "$fixture_password" "$fixture_child" | python3 supabase/b10-ui-fixtures.py)"
 b10_self_id="$(printf '%s' "$b10_fixture" | python3 -c 'import json,sys,uuid; r=json.load(sys.stdin); assert r["ok"] is True; print(uuid.UUID(r["selfId"]))')"
 b10_guardian_id="$(printf '%s' "$b10_fixture" | python3 -c 'import json,sys,uuid; r=json.load(sys.stdin); assert r["ok"] is True; print(uuid.UUID(r["guardianId"]))')"
@@ -343,6 +460,7 @@ b10_other_id="$(printf '%s' "$b10_fixture" | python3 -c 'import json,sys,uuid; r
 b10_calendar="$(printf '%s' "$b10_fixture" | b10_calendar_labels)"
 IFS='|' read -r b10_day_label b10_week_label b10_week_year <<< "$b10_calendar"
 [[ -n "$b10_day_label" && -n "$b10_week_label" && -n "$b10_week_year" ]]
+calendar_check "$b10_email" "$b10_prepare"
 b10_code="$(fixture_email="$b10_email" fixture_request issue | python3 -c 'import json,sys; r=json.load(sys.stdin); assert r["ok"] is True; print(r["code"])')"
 clear_result="$(timeout 30 adb shell pm clear "$app_id" | tr -d '\r')"
 [[ "$clear_result" == "Success" ]]
@@ -350,3 +468,4 @@ mkdir -p "$results/b10"
 wait_for_android
 run_maestro_private "$results/b10" maestro test --format junit --output "$results/b10/report.xml" --test-output-dir "$results/b10" --debug-output "$results/b10" \
   -e "B04_EMAIL=$b10_email" -e "B04_PASSWORD=$fixture_password" -e "B10_CODE=$b10_code" -e "B10_SELF_ID=$b10_self_id" -e "B10_GUARDIAN_ID=$b10_guardian_id" -e "B10_OTHER_ID=$b10_other_id" -e "B10_BATCH_ID=$b10_batch_id" -e "B10_BATCH_ZERO_ID=$b10_batch_zero_id" -e "B10_DAY_LABEL=$b10_day_label" -e "B10_WEEK_LABEL=$b10_week_label" -e "B10_WEEK_YEAR=$b10_week_year" .maestro/b10-completion.yaml
+calendar_check "$b10_email" "$b10_prepare"

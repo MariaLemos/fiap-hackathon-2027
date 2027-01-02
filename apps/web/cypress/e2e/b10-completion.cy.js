@@ -9,11 +9,16 @@ describe('B10 — conclusão real e saldo sem duplicação',()=>{
   cy.get('[data-testid="guided-main-title"]',{timeout:20000}).should('have.text',title);
   cy.get('[data-testid="guided-start"]').click();
  }
+ let calendar;
+ const checkCalendar=()=>cy.then(()=>cy.task('b04Fixture',{action:'calendar-check',email,password,childName:childA,calendar},{log:false,timeout:60000})).then(result=>expect(result.calendar).to.deep.equal(calendar));
  it('autoconfirmação, devolução e retomada, aprovações independentes e lote mantêm isolamento e saldo',()=>{
-  cy.task('b04Fixture',{action:'prepare',email,password,familyName:'Família B10',guardianName:'Responsável B10',children:[childA,childB]},{log:false,timeout:60000});
-  cy.task('b10CompletionFixture',{email,password,childA,childB,pastGuardianDay:true},{log:false,timeout:60000}).then(({selfId,guardianId,directId,otherId,batchId,batchZeroId,priorDate,priorWeekStart,currentWeekStart})=>{
+  cy.task('b04Fixture',{action:'prepare',email,password,familyName:'Família B10',guardianName:'Responsável B10',children:[childA,childB],stableCalendar:true},{log:false,timeout:60000}).then(result=>{calendar=result.calendar;expect(calendar.localDate).to.match(/^\d{4}-\d{2}-\d{2}$/);});
+  checkCalendar();
+  cy.task('b10CompletionFixture',{email,password,childA,childB,pastGuardianDay:true},{log:false,timeout:60000}).then(({selfId,guardianId,directId,otherId,batchId,batchZeroId,priorDate,priorWeekStart,currentWeekStart,scheduledDate,scheduledWeekStart})=>{
+   expect(scheduledDate).to.eq(calendar.localDate);expect(scheduledWeekStart).to.eq(calendar.weekStart);expect(currentWeekStart).to.eq(calendar.weekStart);
    const previousWeek=priorWeekStart!==currentWeekStart;
    expect(priorDate).to.match(/^\d{4}-\d{2}-\d{2}$/);
+   checkCalendar();
    cy.task('b04Fixture',{action:'issue',email,password,childName:childA},{log:false,timeout:60000}).then(({code})=>{
     cy.viewport(320,640);cy.visit('/parear');input('Código de acesso').type(code,{log:false});cy.contains('button','Entrar no meu perfil').click();
    });
@@ -51,7 +56,7 @@ describe('B10 — conclusão real e saldo sem duplicação',()=>{
    cy.visit('/crianca/tarefas/'+otherId);cy.contains('Não foi possível carregar',{timeout:20000}).should('exist');cy.contains('Rotina do irmão').should('not.exist');cy.get('[data-testid="guided-submit"]').should('not.exist');
    cy.visit('/crianca');button('Sair do meu perfil').click();cy.location('pathname',{timeout:20000}).should('eq','/parear');
    cy.viewport(1280,900);cy.visit('/entrar');input('E-mail').type(email,{log:false});input('Senha').type(password,{log:false});cy.contains('button','Entrar').click();cy.location('pathname',{timeout:20000}).should('eq','/adulto/familia');
-   cy.visit('/adulto/semana');button(childA).click();balance(3);
+   checkCalendar();cy.visit('/adulto/semana');button(childA).click();balance(3);
    cy.intercept('POST','**/rest/v1/rpc/approve_task_attempt').as('approve');
    cy.intercept('POST','**/rest/v1/rpc/complete_for_child_attempt',request=>{directCalls++;request.continue();}).as('direct');
    cy.intercept('POST','**/rest/v1/rpc/return_task_attempt').as('returnTask');
@@ -99,7 +104,7 @@ describe('B10 — conclusão real e saldo sem duplicação',()=>{
    cy.wait('@submit').its('response.body.data.status').should('eq','awaiting_approval');
    cy.visit('/crianca');balance(3);cy.get(priorRow).should('not.exist');button('Sair do meu perfil').click();cy.location('pathname',{timeout:20000}).should('eq','/parear');
    cy.viewport(1280,900);cy.visit('/entrar');input('E-mail').type(email,{log:false});input('Senha').type(password,{log:false});cy.contains('button','Entrar').click();cy.location('pathname',{timeout:20000}).should('eq','/adulto/familia');
-   cy.visit('/adulto/semana');button(childA).click();balance(3);
+   checkCalendar();cy.visit('/adulto/semana');button(childA).click();balance(3);
    if(previousWeek)cy.get('[data-testid="routine-week-prev"]').click();
    cy.get('[data-testid="guardian-completion-'+guardianId+'"]').should('have.attr','aria-label','Aprovar Organizar materiais de '+childA).click();
    cy.get('[data-testid="guardian-completion-confirm-'+guardianId+'"]').within(()=>{cy.contains('Confirmar aprovação?').should('exist');cy.contains(childA).should('exist');cy.contains('button',/^Confirmar$/).click();});
@@ -161,6 +166,7 @@ describe('B10 — conclusão real e saldo sem duplicação',()=>{
    button(childA).click();balance(17);cy.get('[data-testid="routine-count-completed"]').contains(previousWeek?/^4$/:/^5$/).should('exist');
    cy.injectAxe();cy.checkA11y('main');cy.get('[data-testid="points-wallet"]').scrollIntoView().should('be.visible');cy.screenshot('b10-carteira-1280');
    cy.reload();button(childA).click();balance(17);
+   checkCalendar();
   });
  });
 });
