@@ -583,6 +583,8 @@ SchoolEvent — evento pontual, distinto de tarefa.
 
 Criança pode adicionar evento diretamente para si e editar/cancelar os que criou. Responsável pode criar para uma ou mais crianças e administrar eventos familiares. Autoria original preservada. Cancelar evento não apaga tarefas/realizações. Proposta: sinalizar tarefas futuras relacionadas para revisão, sem cancelar silenciosamente.
 
+Implementação incremental B14: o modelo físico inicial omite `subject_id` até B15, acrescenta `creator_kind` vinculado ao perfil e `version` bigint positiva; a API representa a versão por string decimal exata. Título até 120 caracteres, descrição opcional de até 1000, hora com precisão de minuto. A PK é o UUID idempotente de criação; o índice ativo é (family_id, event_date, id) para paginação. O contrato físico de B14 não modifica a proposta de vínculo escolar de B15.
+
 ### `school_event_participants`
 SchoolEventParticipant.
 

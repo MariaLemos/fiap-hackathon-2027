@@ -28,6 +28,8 @@ const completionCore=load('packages/core/src/application/task-completion.ts',{'.
 const completionRpc=load('packages/infrastructure/src/task-completion-adapter.ts',{'@hackathon/core':{...guidedCore,...completionCore}});
 const rewardCore=load('packages/core/src/application/reward.ts',{'./guided-task':guidedCore,'./task-definition':taskCore});
 const rewardRpc=load('packages/infrastructure/src/reward-adapter.ts',{'@hackathon/core':{...guidedCore,...taskCore,...rewardCore}});
+const schoolCore=load('packages/core/src/application/school-event.ts',{'./guided-task':guidedCore,'./task-definition':taskCore});
+const schoolRpc=load('packages/infrastructure/src/school-event-adapter.ts',{'@hackathon/core':schoolCore});
 const childId='00000000-0000-4000-8000-000000000001';
 const familyId='00000000-0000-4000-8000-000000000002';
 function adapter({session=null,reply={ok:true,data:{kind:'unpaired-child'}},storage,signoutError=null,accountVerifier}={}) {
@@ -46,7 +48,7 @@ function adapter({session=null,reply={ok:true,data:{kind:'unpaired-child'}},stor
   const functions={invoke:jest.fn(async()=>({data:{ok:false,error:'unavailable'},error:null}))};
   const createClient=jest.fn((_url,_key,opts)=>opts.auth.storageKey.includes('.invite-account.')?{auth:accountVerifier}:{auth,rpc,functions});
   const {createFamilyAccessPort}=load('packages/infrastructure/src/family-access-adapter.ts',{
-    '@hackathon/core':accessCore,'@supabase/supabase-js':{createClient},'./supabase-config':config,'./task-definition-adapter':taskRpc,'./routine-read-adapter':routineRpc,'./guided-task-adapter':guidedRpc,'./task-group-adapter':groupRpc,'./task-completion-adapter':completionRpc,'./reward-adapter':rewardRpc
+    '@hackathon/core':accessCore,'@supabase/supabase-js':{createClient},'./supabase-config':config,'./task-definition-adapter':taskRpc,'./routine-read-adapter':routineRpc,'./guided-task-adapter':guidedRpc,'./task-group-adapter':groupRpc,'./task-completion-adapter':completionRpc,'./reward-adapter':rewardRpc,'./school-event-adapter':schoolRpc
   });
   return {port:createFamilyAccessPort('http://127.0.0.1:54321','sb_publishable_synthetic',storage),createFamilyAccessPort, createClient,auth,calls,rpc,functions,emitAuth:(event,next)=>{current=next;authCallback(event,next);}};
 }

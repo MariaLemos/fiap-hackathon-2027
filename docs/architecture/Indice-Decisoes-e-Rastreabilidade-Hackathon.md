@@ -62,7 +62,7 @@ Cada status descreve planejamento, não implementação concluída. A coluna de 
 | PA-05 | 4 | Cadastro de recompensas e experiências | ADR-009, ADR-014 | Responsável cria/edita oferta e custo; criança/responsável resgata com autoria real. | contemplado no planejamento |
 | PA-06 | 4 | Múltiplos responsáveis, iguais permissões e histórico | ADR-007, ADR-008, ADR-014 | Convite aceito pelo destinatário; direitos equivalentes na família e autoria auditável. | contemplado no planejamento |
 | PA-07 | 4 | Gestão de múltiplos filhos | ADR-007 | Cadastrar múltiplos filhos; impedir acesso indevido a outros perfis. | contemplado no planejamento |
-| PA-08 | 4 | Agenda escolar no mesmo dia | ADR-010, ADR-008 | Prova, entrega e evento aparecem na linha do tempo; permissões respeitam autoria e criança. | contemplado no planejamento |
+| PA-08 | 4 | Agenda escolar no mesmo dia | ADR-010, ADR-008 | Prova, entrega e evento aparecem na linha do tempo; permissões respeitam autoria e criança. | contemplado no planejamento; B14: contrato físico incremental; aceite por pgTAP, HTTP, Web e Android, sem antecipar B15 |
 | PA-09 | 4 | Alertas resumidos | ADR-012, ADR-015, ADR-019 | Resumo por responsável, leitura individual, persistência e recuperação após desconexão. | contemplado no planejamento |
 | AC-01 | 5 | Até quatro níveis de fonte e escala do sistema | ADR-011, ADR-016, ADR-019 | Quatro níveis reais, respeitando escala do sistema e evitando truncamento/ações inacessíveis. | contemplado no planejamento |
 | AC-02 | 5 | Claro/escuro, contraste padrão/alto | ADR-011, ADR-016, ADR-019 | Ambos os ajustes funcionam independentemente da estética. | contemplado no planejamento |

@@ -1,0 +1,110 @@
+-- B14 local-only pgTAP. Fixtures use existing family/identity RPCs.
+begin;
+set local search_path=public,extensions;
+select plan(59);
+select ok(not has_table_privilege('authenticated','public.school_events','SELECT,INSERT,UPDATE,DELETE') and not has_table_privilege('authenticated','public.school_event_participants','SELECT,INSERT,UPDATE,DELETE'),'RPC-only access');
+select ok(not has_function_privilege('anon','public.save_school_event(uuid,uuid,text,text,text,text,date,time,uuid[])','EXECUTE') and not has_function_privilege('authenticated','private.school_event_snapshot(public.school_events,uuid,boolean)','EXECUTE'),'anonymous and helper denied');
+select ok((select bool_and(relrowsecurity) from pg_class where oid in ('public.school_events'::regclass,'public.school_event_participants'::regclass)),'RLS enabled');
+insert into auth.users(id,email,email_confirmed_at,is_anonymous,aud,role,created_at,updated_at) values
+ ('3b000000-0000-4000-8000-000000000001','b14-owner@example.com',now(),false,'authenticated','authenticated',now(),now()),
+ ('3b000000-0000-4000-8000-000000000002',null,null,true,'authenticated','authenticated',now(),now()),
+ ('3b000000-0000-4000-8000-000000000003','b14-other@example.com',now(),false,'authenticated','authenticated',now(),now()),
+ ('3b000000-0000-4000-8000-000000000004',null,null,true,'authenticated','authenticated',now(),now());
+do $fixture$
+declare fam uuid; kid uuid; sib uuid; otherfam uuid; otherkid uuid;
+begin
+ perform set_config('request.jwt.claim.sub','3b000000-0000-4000-8000-000000000001',true);
+ perform public.create_family('B14 family','B14 guardian','America/Sao_Paulo');
+ select id into strict fam from public.families where name='B14 family';
+ perform set_config('b14.family',fam::text,true);
+ perform set_config('b14.adult',private.active_profile()::text,true);
+ perform public.create_child(fam,'B14 child','star'); perform public.create_child(fam,'B14 sibling','star');
+ select id into strict kid from public.profiles where display_name='B14 child';
+ select id into strict sib from public.profiles where display_name='B14 sibling';
+ perform set_config('b14.child',kid::text,true); perform set_config('b14.sibling',sib::text,true);
+ insert into private.profile_access(auth_user_id,profile_id,access_kind) values
+ ('3b000000-0000-4000-8000-000000000002',kid,'child_device'),
+ ('3b000000-0000-4000-8000-000000000004',sib,'child_device');
+ perform set_config('request.jwt.claim.sub','3b000000-0000-4000-8000-000000000003',true);
+ perform public.create_family('B14 other family','B14 other guardian','America/Sao_Paulo');
+ select id into strict otherfam from public.families where name='B14 other family';
+ perform public.create_child(otherfam,'B14 other child','star');
+ select id into strict otherkid from public.profiles where display_name='B14 other child';
+ perform set_config('b14.otherfamily',otherfam::text,true);
+ perform set_config('b14.otherchild',otherkid::text,true);
+end $fixture$;
+set local role authenticated;
+select set_config('request.jwt.claim.sub','3b000000-0000-4000-8000-000000000001',true);
+select is(public.save_school_event(current_setting('b14.family')::uuid,'3b100000-0000-4000-8000-000000000001'::uuid,null,'Prova','exam',null,'2026-12-31','09:05',array[current_setting('b14.child')::uuid,current_setting('b14.sibling')::uuid,current_setting('b14.child')::uuid])->>'ok','true','guardian creates one event for two children and deduplicates');
+select is(public.save_school_event(current_setting('b14.family')::uuid,'3b100000-0000-4000-8000-000000000001'::uuid,null,'Prova','exam',null,'2026-12-31','09:05',array[current_setting('b14.sibling')::uuid,current_setting('b14.child')::uuid])->'data'->>'version','1','create retry returns same version');
+select is(public.save_school_event(current_setting('b14.family')::uuid,'3b100000-0000-4000-8000-000000000001'::uuid,null,'different','exam',null,'2026-12-31','09:05',array[current_setting('b14.child')::uuid,current_setting('b14.sibling')::uuid])->>'error','conflict','same ID different payload conflicts');
+select is(public.save_school_event(current_setting('b14.family')::uuid,'3b100000-0000-4000-8000-000000000002'::uuid,null,'Prova','exam',null,'2027-01-01',null,array[current_setting('b14.child')::uuid])->'data'->>'time',null::text,'optional time retained');
+select is(public.save_school_event(current_setting('b14.family')::uuid,'3b100000-0000-4000-8000-000000000003'::uuid,null,'Prova','exam',null,'2026-12-31','09:05',array[current_setting('b14.child')::uuid,current_setting('b14.otherchild')::uuid])->>'error','forbidden','foreign participant rejects atomic create');
+select is(public.save_school_event(current_setting('b14.family')::uuid,'3b100000-0000-4000-8000-000000000003'::uuid,null,'Prova','unknown',null,'2026-12-31','09:05',array[current_setting('b14.child')::uuid])->>'error','validation_error','invalid type refused');
+select is(public.save_school_event(current_setting('b14.family')::uuid,'3b100000-0000-4000-8000-000000000003'::uuid,null,'Prova','exam',null,'2026-12-31','24:00',array[current_setting('b14.child')::uuid])->>'error','validation_error','24 hour time refused');
+select is(public.save_school_event(current_setting('b14.family')::uuid,'3b100000-0000-4000-8000-000000000003'::uuid,null,'Prova','exam',null,'2026-12-31','12:00:30',array[current_setting('b14.child')::uuid])->>'error','validation_error','seconds refused');
+select is(public.save_school_event(current_setting('b14.family')::uuid,'3b100000-0000-4000-8000-000000000003'::uuid,null,'Prova','exam',null,'infinity','09:05',array[current_setting('b14.child')::uuid])->>'error','validation_error','infinity refused');
+select is(public.save_school_event(current_setting('b14.family')::uuid,'3b100000-0000-4000-8000-000000000003'::uuid,null,'Prova','exam',null,'2026-12-31','09:05',array[]::uuid[])->>'error','validation_error','empty participants refused');
+select is(public.save_school_event(current_setting('b14.family')::uuid,'3b100000-0000-4000-8000-000000000003'::uuid,null,'Prova','exam',null,'2026-12-31','09:05',array[current_setting('b14.child')::uuid,null])->>'error','validation_error','null participant refused');
+select is(public.list_school_events(current_setting('b14.family')::uuid,null,'2026-12-31','2027-01-01')->'data'->'events'->0->>'creatorId',current_setting('b14.adult'),'guardian actor recorded');
+select is(public.list_school_events(current_setting('b14.family')::uuid,null,'2026-12-31','2027-01-01')->'data'->'events'->0->>'date','2026-12-31','local date preserved across year');
+select is(public.list_school_events(current_setting('b14.family')::uuid,null,'2026-12-31','2027-01-01')->'data'->'events'->0->>'time','09:05','minute wire representation');
+select is(jsonb_array_length(public.list_school_events(current_setting('b14.family')::uuid,null,'2026-12-31','2027-01-01')->'data'->'events'),2,'one shared event not duplicate');
+select is(jsonb_array_length(public.list_school_events(current_setting('b14.family')::uuid,null,'2026-12-31','2027-01-01',1)->'data'->'events'),1,'bounded first page');
+select is(public.list_school_events(current_setting('b14.family')::uuid,null,'2026-12-31','2027-01-01',1,'2026-12-31','3b100000-0000-4000-8000-000000000001'::uuid)->'data'->'events'->0->>'id','3b100000-0000-4000-8000-000000000002'::uuid::text,'cursor returns next event');
+select is(public.list_school_events(current_setting('b14.family')::uuid,null,'2026-12-31','2027-01-01',1,'2026-12-31',null)->>'error','validation_error','partial cursor denied');
+select is(public.list_school_events(current_setting('b14.family')::uuid,null,'2026-12-31','2027-02-01')->>'error','validation_error','oversize range rejected');
+select set_config('request.jwt.claim.sub','3b000000-0000-4000-8000-000000000002',true);
+select is(jsonb_array_length(public.list_school_events(current_setting('b14.family')::uuid,current_setting('b14.child')::uuid,'2026-12-31','2027-01-01')->'data'->'events'->0->'participantIds'),1,'child sees only own participant id');
+select is(public.list_school_events(current_setting('b14.family')::uuid,current_setting('b14.child')::uuid,'2026-12-31','2027-01-01')->'data'->'events'->0->'participantIds'->>0,current_setting('b14.child')::uuid::text,'shared event hides sibling');
+select is(public.list_school_events(current_setting('b14.family')::uuid,current_setting('b14.sibling')::uuid,'2026-12-31','2027-01-01')->>'error','forbidden','child cannot read sibling');
+select is(public.save_school_event(current_setting('b14.family')::uuid,'3b100000-0000-4000-8000-000000000001'::uuid,'1','Prova','exam',null,'2026-12-31','09:05',array[current_setting('b14.child')::uuid])->>'error','forbidden','child cannot edit guardian event');
+select is(public.cancel_school_event(current_setting('b14.family')::uuid,'3b100000-0000-4000-8000-000000000001'::uuid,'1')->>'error','forbidden','child cannot cancel guardian event');
+select is(public.save_school_event(current_setting('b14.family')::uuid,'3b100000-0000-4000-8000-000000000003'::uuid,null,'Prova','exam',null,'2026-12-31','09:05',array[current_setting('b14.child')::uuid,current_setting('b14.sibling')::uuid])->>'error','forbidden','child cannot create for sibling');
+select is(public.save_school_event(current_setting('b14.family')::uuid,'3b100000-0000-4000-8000-000000000003'::uuid,null,'Prova','exam',null,'2027-01-01',null,array[current_setting('b14.child')::uuid])->'data'->>'creatorKind','child','child creates directly');
+select is(public.save_school_event(current_setting('b14.family')::uuid,'3b100000-0000-4000-8000-000000000003'::uuid,'1','Revisao','exam',null,'2027-01-01',null,array[current_setting('b14.child')::uuid])->'data'->>'version','2','child edits own event');
+select is(public.save_school_event(current_setting('b14.family')::uuid,'3b100000-0000-4000-8000-000000000003'::uuid,'1','Versao antiga','exam',null,'2026-12-31','09:05',array[current_setting('b14.child')::uuid])->>'error','conflict','stale version denied');
+select set_config('request.jwt.claim.sub','3b000000-0000-4000-8000-000000000004',true);
+select is(jsonb_array_length(public.list_school_events(current_setting('b14.family')::uuid,current_setting('b14.sibling')::uuid,'2026-12-31','2027-01-01')->'data'->'events'),1,'sibling sees only shared event');
+select is(public.save_school_event(current_setting('b14.family')::uuid,'3b100000-0000-4000-8000-000000000003'::uuid,'2','Prova','exam',null,'2026-12-31','09:05',array[current_setting('b14.sibling')::uuid])->>'error','forbidden','sibling cannot edit child's event');
+select is(public.cancel_school_event(current_setting('b14.family')::uuid,'3b100000-0000-4000-8000-000000000003'::uuid,'2')->>'error','forbidden','sibling cannot cancel');
+select set_config('request.jwt.claim.sub','3b000000-0000-4000-8000-000000000003',true);
+select is(public.list_school_events(current_setting('b14.family')::uuid,null,'2026-12-31','2027-01-01')->>'error','forbidden','unrelated guardian cannot read');
+select is(public.save_school_event(current_setting('b14.family')::uuid,'3b100000-0000-4000-8000-000000000003'::uuid,'2','Prova','exam',null,'2026-12-31','09:05',array[current_setting('b14.child')::uuid])->>'error','forbidden','unrelated guardian cannot edit');
+select is(public.cancel_school_event(current_setting('b14.family')::uuid,'3b100000-0000-4000-8000-000000000003'::uuid,'2')->>'error','forbidden','unrelated guardian cannot cancel');
+select is(public.save_school_event(current_setting('b14.otherfamily')::uuid,'3b100000-0000-4000-8000-000000000001'::uuid,null,'Prova','exam',null,'2026-12-31','09:05',array[current_setting('b14.otherchild')::uuid])->>'error','conflict','cross-family ID collision generic');
+select set_config('request.jwt.claim.sub','3b000000-0000-4000-8000-000000000001',true);
+select is(public.save_school_event(current_setting('b14.family')::uuid,'3b100000-0000-4000-8000-000000000003'::uuid,'2','Prova','exam',null,'2026-12-31','09:05',array[current_setting('b14.child')::uuid,current_setting('b14.sibling')::uuid])->>'error','forbidden','guardian cannot expand child-created event');
+select is(public.save_school_event(current_setting('b14.family')::uuid,'3b100000-0000-4000-8000-000000000003'::uuid,'2','Revisao ajustada','exam',null,'2027-01-01',null,array[current_setting('b14.child')::uuid])->'data'->>'creatorId',current_setting('b14.child')::uuid::text,'adult edit preserves child author');
+select is(public.cancel_school_event(current_setting('b14.family')::uuid,'3b100000-0000-4000-8000-000000000003'::uuid,'3')->'data'->>'version','4','logical cancel advances version');
+select is(public.cancel_school_event(current_setting('b14.family')::uuid,'3b100000-0000-4000-8000-000000000003'::uuid,'3')->'data'->>'version','4','cancel retry same previous version stable');
+select is(public.save_school_event(current_setting('b14.family')::uuid,'3b100000-0000-4000-8000-000000000003'::uuid,'4','Prova','exam',null,'2026-12-31','09:05',array[current_setting('b14.child')::uuid])->>'error','conflict','cancelled event cannot resurrect');
+select is(jsonb_array_length(public.list_school_events(current_setting('b14.family')::uuid,null,'2026-12-31','2027-01-01')->'data'->'events'),2,'cancelled event omitted');
+reset role;
+select is((select count(*)::int from public.school_events where family_id=current_setting('b14.family')::uuid),3,'cancelled event still stored');
+select is((select count(*)::int from public.school_event_participants where school_event_id='3b100000-0000-4000-8000-000000000001'::uuid),2,'shared participants preserved');
+select is((select count(*)::int from public.school_event_participants where school_event_id='3b100000-0000-4000-8000-000000000003'::uuid),1,'child event participant preserved');
+select is((select count(*)::int from public.task_occurrences where child_profile_id in (current_setting('b14.child')::uuid,current_setting('b14.sibling')::uuid)),0,'agenda never creates task occurrences');
+select is((select sum(balance)::bigint from public.points_wallets where child_profile_id in (current_setting('b14.child')::uuid,current_setting('b14.sibling')::uuid)),0::bigint,'agenda creates no wallet change');
+select is((select count(*)::int from public.points_history_entries where child_profile_id in (current_setting('b14.child')::uuid,current_setting('b14.sibling')::uuid)),0,'agenda creates no ledger entry');
+set constraints all immediate;
+select throws_ok(format('update public.school_events set created_by=%L,version=version+1 where id=%L',current_setting('b14.child'),'3b100000-0000-4000-8000-000000000001'),'23514','immutable school event provenance','direct provenance rewrite rejected');
+select throws_ok(format('insert into public.school_event_participants(school_event_id,child_profile_id) values(%L,%L)','3b100000-0000-4000-8000-000000000001',current_setting('b14.otherchild')),'23514','invalid school event participants','constraint rejects foreign participant');
+select throws_ok(format('delete from public.school_event_participants where school_event_id=%L','3b100000-0000-4000-8000-000000000003'),'23514','cancelled school event participation is immutable','cancelled history cannot be modified');
+update private.profile_access set revoked_at=clock_timestamp() where auth_user_id='3b000000-0000-4000-8000-000000000002';
+set local role authenticated;
+select set_config('request.jwt.claim.sub','3b000000-0000-4000-8000-000000000002',true);
+select is(public.list_school_events(current_setting('b14.family')::uuid,current_setting('b14.child')::uuid,'2026-12-31','2027-01-01')->>'error','forbidden','revoked child cannot list');
+select is(public.save_school_event(current_setting('b14.family')::uuid,'3b100000-0000-4000-8000-000000000004',null,'Novo','other',null,'2027-01-01',null,array[current_setting('b14.child')::uuid])->>'error','forbidden','revoked child cannot create');
+reset role;
+-- Preserve historical records for archived children without exposing or mutating hidden events.
+update public.profiles set archived_at=clock_timestamp() where id=current_setting('b14.child')::uuid;
+set local role authenticated;
+select set_config('request.jwt.claim.sub','3b000000-0000-4000-8000-000000000001',true);
+select is(public.list_school_events(current_setting('b14.family')::uuid,null,'2026-12-31','2027-01-01')->'data'->'events'->0->'participantIds',jsonb_build_array(current_setting('b14.sibling')::uuid),'shared event exposes active participants only');
+select is(public.save_school_event(current_setting('b14.family')::uuid,'3b100000-0000-4000-8000-000000000002'::uuid,'1','Alterada','exam',null,'2027-01-01',null,array[current_setting('b14.sibling')::uuid])->>'error','forbidden','hidden archived-child event cannot be rewritten');
+select is(public.cancel_school_event(current_setting('b14.family')::uuid,'3b100000-0000-4000-8000-000000000002'::uuid,'1')->>'error','forbidden','hidden archived-child event cannot be cancelled');
+reset role;
+select is((select version from public.school_events where id='3b100000-0000-4000-8000-000000000002'::uuid),1::bigint,'hidden event version preserved');
+select * from finish();
+rollback;

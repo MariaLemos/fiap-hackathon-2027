@@ -166,6 +166,9 @@ CRON_VERSIONS = B05_DEMO_VERSIONS + (CRON_VERSION,)
 # Conditional local B11 tier: finalize the timestamp only after Cron integration.
 B11_VERSION = "20261228215000"
 B11_VERSIONS = CRON_VERSIONS + (B11_VERSION,)
+# Conditional B14 tier only after exact B11; finalize ordering and pins before PR.
+B14_VERSION = "20261228220000"
+B14_VERSIONS = B11_VERSIONS + (B14_VERSION,)
 # SHA256 of the exact reviewed PL/pgSQL source in the demo-only migration.
 B05_DEMO_ISSUE_SOURCE_SHA256 = (
     "52fa0bee7c029c3ff50afed1a7d00031"
@@ -319,9 +322,9 @@ def values(items):
 
 
 def schema_tier(versions):
-    require(isinstance(versions,(list,tuple)) and tuple(versions) in (B04_VERSIONS,B09_VERSIONS,B10_VERSIONS,B05_DEMO_VERSIONS,CRON_VERSIONS,B11_VERSIONS),
+    require(isinstance(versions,(list,tuple)) and tuple(versions) in (B04_VERSIONS,B09_VERSIONS,B10_VERSIONS,B05_DEMO_VERSIONS,CRON_VERSIONS,B11_VERSIONS,B14_VERSIONS),
             "Unknown or incomplete migration lineage; update reviewed schema verifier before remote apply.")
-    return {B04_VERSIONS:"B04",B09_VERSIONS:"B09",B10_VERSIONS:"B10",B05_DEMO_VERSIONS:"B05_DEMO",CRON_VERSIONS:"CRON",B11_VERSIONS:"B11"}[tuple(versions)]
+    return {B04_VERSIONS:"B04",B09_VERSIONS:"B09",B10_VERSIONS:"B10",B05_DEMO_VERSIONS:"B05_DEMO",CRON_VERSIONS:"CRON",B11_VERSIONS:"B11",B14_VERSIONS:"B14"}[tuple(versions)]
 
 
 def sql_scalar(value):
@@ -867,6 +870,108 @@ def b11_schema_query():
       ) as b11_reward_checks"""
 
 
+B14_KEYS = (('public.school_events', 'p', ('id',), '', ()), ('public.school_events', 'f', ('family_id',), 'public.families', ('id',)), ('public.school_events', 'f', ('created_by', 'creator_kind'), 'public.profiles', ('id', 'kind')), ('public.school_event_participants', 'p', ('school_event_id', 'child_profile_id'), '', ()), ('public.school_event_participants', 'f', ('school_event_id',), 'public.school_events', ('id',)), ('public.school_event_participants', 'f', ('child_profile_id', 'child_kind'), 'public.profiles', ('id', 'kind')))
+B14_COLUMNS = (('public.school_events', 'id', 'pg_catalog.uuid', True, None), ('public.school_events', 'family_id', 'pg_catalog.uuid', True, None), ('public.school_events', 'created_by', 'pg_catalog.uuid', True, None), ('public.school_events', 'creator_kind', 'pg_catalog.text', True, None), ('public.school_events', 'title', 'pg_catalog.text', True, None), ('public.school_events', 'event_type', 'pg_catalog.text', True, None), ('public.school_events', 'description', 'pg_catalog.text', False, None), ('public.school_events', 'event_date', 'pg_catalog.date', True, None), ('public.school_events', 'event_time', 'pg_catalog.time', False, None), ('public.school_events', 'version', 'pg_catalog.int8', True, '1'), ('public.school_events', 'created_at', 'pg_catalog.timestamptz', True, 'clock_timestamp()'), ('public.school_events', 'updated_at', 'pg_catalog.timestamptz', True, 'clock_timestamp()'), ('public.school_events', 'cancelled_at', 'pg_catalog.timestamptz', False, None), ('public.school_event_participants', 'school_event_id', 'pg_catalog.uuid', True, None), ('public.school_event_participants', 'child_profile_id', 'pg_catalog.uuid', True, None), ('public.school_event_participants', 'child_kind', 'pg_catalog.text', False, "'child'::text"))
+# Exact grouping: confirm PG17 canonical deparse before publishing.
+B14_CHECKS = (('public.school_events', "(creator_kind=ANY(ARRAY['guardian'::text,'child'::text]))"), ('public.school_events', '((length(private.profile_name_trim(title))>=1)AND(length(private.profile_name_trim(title))<=120)AND(title=private.profile_name_trim(title)))'), ('public.school_events', "(event_type=ANY(ARRAY['exam'::text,'assignment'::text,'presentation'::text,'trip'::text,'other'::text]))"), ('public.school_events', '((descriptionISNULL)OR((length(description)>=1)AND(length(description)<=1000)AND(description=private.profile_name_trim(description))))'), ('public.school_events', "((event_date>='0001-01-01'::date)AND(event_date<='9999-12-31'::date))"), ('public.school_events', "((event_timeISNULL)OR((event_time<'24:00:00'::timewithouttimezone)AND(EXTRACT(secondFROMevent_time)=(0)::numeric)))"), ('public.school_events', '(version>0)'), ('public.school_events', '((updated_at>=created_at)AND((cancelled_atISNULL)OR(cancelled_at=updated_at)))'))
+B14_RPC_CONTRACT = (('private.guard_school_event_update()', 'v', 'pg_catalog.trigger', True, False, '37c544552caf8fd82a29291704c38fa1c7ddb679ad71e2a345b667589ffbaa6b'), ('private.guard_school_event_participant_change()', 'v', 'pg_catalog.trigger', True, False, '5fa31b9b4e5de6910dfbf0c4994abcebcaa29449e3397bfa35de1869361d522d'), ('private.school_event_participants_valid(uuid)', 's', 'pg_catalog.bool', True, False, '161d3bc8e68c3f0138080d431e0c4f0f6f6a8f78034544d1c3bf15f2f3a5be9a'), ('private.check_school_event_participants()', 'v', 'pg_catalog.trigger', True, False, '530ef6894e248e1eb0dfcba11f10ff5e40d795b82f29f42bde66fc217e9696e4'), ('private.school_event_scope(uuid)', 's', 'pg_catalog.bool', True, False, 'f48faffde16aee48b9b7be7682585662658a621251f35bc382ea753fa64b6ff9'), ('private.lock_school_family(uuid)', 'v', 'pg_catalog.bool', True, False, 'ff7dfa09a2f4401230fc31fffff587e81b3c3421158d976093aed614d5276f74'), ('private.school_event_snapshot(public.school_events,uuid,boolean)', 's', 'pg_catalog.jsonb', True, False, 'a411acf3c3d11e84cb0470590fc0f234a677dc5f18890d8a35474696413e7221'), ('public.list_school_events(uuid,uuid,date,date,integer,date,uuid)', 's', 'pg_catalog.jsonb', True, True, '7fbd142381141a3d09e7049950f7f44d718db0eefff0d135268052f2a1b46e24'), ('public.save_school_event(uuid,uuid,text,text,text,text,date,time,uuid[])', 'v', 'pg_catalog.jsonb', True, True, '2483bfb4651ae1ca8a277f1deb8f175719372a9840b9d22fae3d2029f8df3e8c'), ('public.cancel_school_event(uuid,uuid,text)', 'v', 'pg_catalog.jsonb', True, True, '6f0924d4cf8945591d76d7cab369c23859b44fd0d8dec2047560439a6b6b19a2'))
+B14_SCHEMA_OK = {name:True for name in ('b14_school_tables_protected', 'b14_school_keys', 'b14_school_functions_restricted', 'b14_school_triggers', 'b14_school_indexes', 'b14_school_columns', 'b14_school_checks')}
+
+def b14_schema_query():
+    return f""",
+      not exists (
+        select 1 from (values ('public.school_events'),('public.school_event_participants')) expected(rel)
+        left join pg_catalog.pg_class c on c.oid=pg_catalog.to_regclass(expected.rel)
+        where c.oid is null or not c.relrowsecurity or c.relkind<>'r'
+          or pg_catalog.pg_get_userbyid(c.relowner)<>'postgres'
+          or pg_catalog.has_table_privilege('anon',c.oid,'SELECT,INSERT,UPDATE,DELETE,TRUNCATE,REFERENCES,TRIGGER')
+          or pg_catalog.has_table_privilege('authenticated',c.oid,'SELECT,INSERT,UPDATE,DELETE,TRUNCATE,REFERENCES,TRIGGER')
+          or pg_catalog.has_table_privilege('supabase_auth_admin',c.oid,'SELECT,INSERT,UPDATE,DELETE,TRUNCATE,REFERENCES,TRIGGER')
+          or exists(select 1 from pg_catalog.pg_policy p where p.polrelid=c.oid)
+          or exists(select 1 from pg_catalog.pg_attribute a where a.attrelid=c.oid and a.attnum>0 and not a.attisdropped
+            and (pg_catalog.has_column_privilege('anon',c.oid,a.attnum,'SELECT,INSERT,UPDATE,REFERENCES')
+              or pg_catalog.has_column_privilege('authenticated',c.oid,a.attnum,'SELECT,INSERT,UPDATE,REFERENCES')
+              or pg_catalog.has_column_privilege('supabase_auth_admin',c.oid,a.attnum,'SELECT,INSERT,UPDATE,REFERENCES')
+              or exists(select 1 from pg_catalog.aclexplode(a.attacl) acl where acl.grantee=0)))
+          or exists(select 1 from pg_catalog.aclexplode(coalesce(c.relacl,pg_catalog.acldefault('r',c.relowner))) acl where acl.grantee=0)
+      ) as b14_school_tables_protected,
+      not exists (
+        select 1 from (values {sql_rows(B14_KEYS)}) expected(rel,kind,cols,ref,refcols)
+        where not exists (
+          select 1 from pg_catalog.pg_constraint c where c.conrelid=pg_catalog.to_regclass(expected.rel)
+            and c.contype::text=expected.kind and c.convalidated and not c.condeferrable
+            and array(select a.attname::text from unnest(c.conkey) with ordinality k(n,ord)
+                      join pg_catalog.pg_attribute a on a.attrelid=c.conrelid and a.attnum=k.n order by k.ord)=expected.cols
+            and (expected.kind<>'f' or (c.confrelid=pg_catalog.to_regclass(nullif(expected.ref,''))
+              and c.confdeltype='a' and c.confupdtype='a'
+              and array(select a.attname::text from unnest(c.confkey) with ordinality k(n,ord)
+                        join pg_catalog.pg_attribute a on a.attrelid=c.confrelid and a.attnum=k.n order by k.ord)=expected.refcols))
+        )
+      ) as b14_school_keys,
+      not exists (
+        select 1 from (values {sql_rows(B14_RPC_CONTRACT)}) expected(signature,volatility,return_type,definer,authenticated,source_sha)
+        left join pg_catalog.pg_proc p on p.oid=pg_catalog.to_regprocedure(expected.signature)
+        where p.oid is null or p.prosecdef is distinct from expected.definer
+          or p.provolatile::text is distinct from expected.volatility
+          or pg_catalog.pg_get_userbyid(p.proowner) is distinct from 'postgres'
+          or p.prorettype is distinct from pg_catalog.to_regtype(expected.return_type)
+          or p.pronargdefaults is distinct from case when expected.signature like 'public.list_school_events(%' then 3 else 0 end
+          or (expected.signature like 'public.list_school_events(%' and regexp_replace(pg_catalog.pg_get_expr(p.proargdefaults,0),'[[:space:]]','','g') is distinct from '100,NULL::date,NULL::uuid')
+          or p.proconfig is distinct from array['search_path=""']::text[]
+          or pg_catalog.has_function_privilege('authenticated',p.oid,'EXECUTE') is distinct from expected.authenticated
+          or pg_catalog.has_function_privilege('anon',p.oid,'EXECUTE')
+          or pg_catalog.has_function_privilege('supabase_auth_admin',p.oid,'EXECUTE')
+          or exists(select 1 from pg_catalog.aclexplode(coalesce(p.proacl,pg_catalog.acldefault('f',p.proowner))) a
+                    where a.grantee=0 and a.privilege_type='EXECUTE')
+          or pg_catalog.encode(pg_catalog.sha256(pg_catalog.convert_to(p.prosrc,'UTF8')),'hex') is distinct from expected.source_sha
+      ) as b14_school_functions_restricted,
+      not exists (
+        select 1 from (values
+          ('public.school_events','guard_school_event_update','private.guard_school_event_update()',27,false),
+          ('public.school_event_participants','guard_school_event_participant_change','private.guard_school_event_participant_change()',31,false),
+          ('public.school_events','school_event_requires_participants','private.check_school_event_participants()',21,true),
+          ('public.school_event_participants','school_event_participants_consistency','private.check_school_event_participants()',29,true)
+        ) expected(rel,name,signature,kind,deferred)
+        where not exists(select 1 from pg_catalog.pg_trigger t
+          where t.tgrelid=pg_catalog.to_regclass(expected.rel) and t.tgname=expected.name
+            and t.tgfoid=pg_catalog.to_regprocedure(expected.signature)
+            and t.tgtype=expected.kind and t.tgenabled='O' and not t.tgisinternal
+            and t.tgdeferrable=expected.deferred and t.tginitdeferred=expected.deferred
+            and (t.tgconstraint<>0)=expected.deferred
+            and t.tgqual is null and t.tgnargs=0 and cardinality(t.tgattr::smallint[])=0)
+      ) as b14_school_triggers,
+      not exists (
+        select 1 from (values
+          ('public.school_events','school_events_family_date',array['family_id','event_date','id']::text[],'(cancelled_atISNULL)'),
+          ('public.school_event_participants','school_event_participants_child',array['child_profile_id','school_event_id']::text[],'')
+        ) expected(rel,name,cols,predicate)
+        where not exists(select 1 from pg_catalog.pg_index i join pg_catalog.pg_class c on c.oid=i.indexrelid
+          join pg_catalog.pg_am am on am.oid=c.relam
+          where i.indrelid=pg_catalog.to_regclass(expected.rel) and c.relname=expected.name
+            and i.indisvalid and i.indisready and i.indislive and not i.indisunique and am.amname='btree'
+            and i.indnkeyatts=cardinality(expected.cols) and i.indnatts=cardinality(expected.cols)
+            and i.indoption::text=case cardinality(expected.cols) when 3 then '0 0 0' else '0 0' end
+            and array(select replace(pg_catalog.pg_get_indexdef(i.indexrelid,n,true),'"','') from generate_series(1,cardinality(expected.cols)) n)=expected.cols
+            and regexp_replace(coalesce(pg_catalog.pg_get_expr(i.indpred,i.indrelid,false),''),'[[:space:]]','','g')=expected.predicate)
+      ) as b14_school_indexes,
+      not exists (
+        select 1 from (values {sql_rows(B14_COLUMNS)}) expected(rel,col,typ,not_null,default_expr)
+        left join pg_catalog.pg_attribute a on a.attrelid=pg_catalog.to_regclass(expected.rel)
+          and a.attname=expected.col and a.attnum>0 and not a.attisdropped
+        left join pg_catalog.pg_attrdef d on d.adrelid=a.attrelid and d.adnum=a.attnum
+        where a.attnum is null or a.atttypid is distinct from pg_catalog.to_regtype(expected.typ)
+          or a.attnotnull is distinct from expected.not_null
+          or pg_catalog.pg_get_expr(d.adbin,d.adrelid,true) is distinct from expected.default_expr
+          or a.attgenerated is distinct from case when expected.rel='public.school_event_participants' and expected.col='child_kind' then 's'::"char" else ''::"char" end
+      ) and (select count(*) from pg_catalog.pg_attribute a where a.attrelid in (pg_catalog.to_regclass('public.school_events'),pg_catalog.to_regclass('public.school_event_participants')) and a.attnum>0 and not a.attisdropped)=16 as b14_school_columns,
+      not exists (
+        select 1 from (values {sql_rows(B14_CHECKS)}) expected(rel,predicate)
+        where not exists(select 1 from pg_catalog.pg_constraint c where c.conrelid=pg_catalog.to_regclass(expected.rel)
+          and c.contype='c' and c.convalidated
+          and regexp_replace(pg_catalog.pg_get_expr(c.conbin,c.conrelid,false),'[[:space:]]','','g')=expected.predicate)
+      ) as b14_school_checks"""
+
+
 def schema_query(versions):
     tier=schema_tier(versions)
     base = f"""select
@@ -939,11 +1044,12 @@ def schema_query(versions):
         select 1 from auth.users u left join private.demo_auth_origins o on o.auth_user_id=u.id
         where u.deleted_at is null and u.is_anonymous is true and o.origin is distinct from 'anonymous'
       ) as demo_existing_anonymous_marked"""
-    return (base + (b09_schema_query() if tier in ("B09","B10","B05_DEMO","CRON","B11") else "")
-            + (b10_schema_query(tier=="B11") if tier in ("B10","B05_DEMO","CRON","B11") else "")
-            + (b05_demo_schema_query() if tier in ("B05_DEMO","CRON","B11") else "")
-            + (cron_schema_query() if tier in ("CRON","B11") else "")
-            + (b11_schema_query() if tier=="B11" else ""))
+    return (base + (b09_schema_query() if tier in ("B09","B10","B05_DEMO","CRON","B11","B14") else "")
+            + (b10_schema_query(tier in ("B11","B14")) if tier in ("B10","B05_DEMO","CRON","B11","B14") else "")
+            + (b05_demo_schema_query() if tier in ("B05_DEMO","CRON","B11","B14") else "")
+            + (cron_schema_query() if tier in ("CRON","B11","B14") else "")
+            + (b11_schema_query() if tier in ("B11","B14") else "")
+            + (b14_schema_query() if tier=="B14" else ""))
 
 
 SCHEMA_OK = {"public_tables_protected": True, "private_tables_protected": True,
@@ -990,11 +1096,12 @@ CRON_SCHEMA_OK = {name: True for name in (
 
 def expected_schema(versions):
     tier=schema_tier(versions)
-    return {**SCHEMA_OK, **(B09_SCHEMA_OK if tier in ("B09","B10","B05_DEMO","CRON","B11") else {}),
-            **(B10_SCHEMA_OK if tier in ("B10","B05_DEMO","CRON","B11") else {}),
-            **(B05_DEMO_SCHEMA_OK if tier in ("B05_DEMO","CRON","B11") else {}),
-            **(CRON_SCHEMA_OK if tier in ("CRON","B11") else {}),
-            **(B11_SCHEMA_OK if tier=="B11" else {})}
+    return {**SCHEMA_OK, **(B09_SCHEMA_OK if tier in ("B09","B10","B05_DEMO","CRON","B11","B14") else {}),
+            **(B10_SCHEMA_OK if tier in ("B10","B05_DEMO","CRON","B11","B14") else {}),
+            **(B05_DEMO_SCHEMA_OK if tier in ("B05_DEMO","CRON","B11","B14") else {}),
+            **(CRON_SCHEMA_OK if tier in ("CRON","B11","B14") else {}),
+            **(B11_SCHEMA_OK if tier in ("B11","B14") else {}),
+            **(B14_SCHEMA_OK if tier=="B14" else {})}
 
 
 
@@ -1005,13 +1112,13 @@ def verify_schema(token, versions):
             and set(payload[0]) == set(expected) and all(v is True for v in payload[0].values()),
             "Read-only remote schema/privilege validation failed; do not deploy.")
     print("Expected B04-B08 tables, RLS, grants, restricted RPCs, readiness signature and restricted demo Auth hook verified.")
-    if schema_tier(versions) in ("B09","B10","B05_DEMO","CRON","B11"):
+    if schema_tier(versions) in ("B09","B10","B05_DEMO","CRON","B11","B14"):
         print("B09 RPC-only tables, private overlap tables, scoped RPCs, columns, keys, constraints and indexes verified.")
-    if schema_tier(versions) in ("B10","B05_DEMO","CRON","B11"):
+    if schema_tier(versions) in ("B10","B05_DEMO","CRON","B11","B14"):
         print("B10 wallet, immutable credit and attempt provenance tables, scoped policies, RPCs, physical constraints, indexes and triggers verified.")
-    if schema_tier(versions) in ("B05_DEMO","CRON","B11"):
+    if schema_tier(versions) in ("B05_DEMO","CRON","B11","B14"):
         print("B05 restricted demo invitation enrollment, exact issue contract and attempt-window index verified.")
-    if schema_tier(versions) in ("CRON","B11"):
+    if schema_tier(versions) in ("CRON","B11","B14"):
         print("Private prospective task-generation scheduler schema verified; Cron activation remains separate.")
     # Aggregate-only inventory. No email, auth UID, metadata, or pairing code is
     # returned. Unenrolled adults remain blocked; enrollment is a separate
@@ -1137,8 +1244,8 @@ def self_test():
     except ModuleNotFoundError:
         pass
     else:
-        assert all(len(parse_sql(schema_query(v)))==1 for v in (B04_VERSIONS,B09_VERSIONS,B10_VERSIONS,B05_DEMO_VERSIONS,CRON_VERSIONS,B11_VERSIONS))
-        print("All six exact generated schema verifier queries parsed.")
+        assert all(len(parse_sql(schema_query(v)))==1 for v in (B04_VERSIONS,B09_VERSIONS,B10_VERSIONS,B05_DEMO_VERSIONS,CRON_VERSIONS,B11_VERSIONS,B14_VERSIONS))
+        print("All seven exact generated schema verifier queries parsed.")
     for bad in ([], versions[:-1], list(reversed(versions)), versions+["20261228210000"], list(B09_VERSIONS)+["20261228210000"], list(B10_VERSIONS[:-1]), list(B10_VERSIONS)+["20261228214000"], list(B05_DEMO_VERSIONS)+["20261228215000"], list(CRON_VERSIONS)+["20261228216000"], list(B11_VERSIONS)+["20261228216000"]):
         rejects(schema_tier,bad)
         with patch(__name__+".management") as api:
@@ -1213,6 +1320,19 @@ def self_test():
             rejects(verify_schema,"fixture",B11_VERSIONS)
         with patch(__name__+".management",return_value=[{k:v for k,v in b11_expected.items() if k!=name}]):
             rejects(verify_schema,"fixture",B11_VERSIONS)
+    assert schema_tier(B14_VERSIONS)=="B14"
+    assert all(name in schema_query(B14_VERSIONS) for name in B14_SCHEMA_OK)
+    assert not any(name in schema_query(B11_VERSIONS) for name in B14_SCHEMA_OK)
+    b14_expected=expected_schema(B14_VERSIONS)
+    with patch(__name__+".management",side_effect=[[b14_expected],[inventory]]) as api:
+        verify_schema("fixture",B14_VERSIONS)
+        assert api.call_count==2
+    for name in B14_SCHEMA_OK:
+        with patch(__name__+".management",return_value=[{**b14_expected,name:False}]):
+            rejects(verify_schema,"fixture",B14_VERSIONS)
+        with patch(__name__+".management",return_value=[{k:v for k,v in b14_expected.items() if k!=name}]):
+            rejects(verify_schema,"fixture",B14_VERSIONS)
+    assert expected_suffix(B14_VERSION,list(B14_VERSIONS))==[B14_VERSION]
     assert expected_suffix(B11_VERSION,list(B11_VERSIONS))==[B11_VERSION]
     assert expected_suffix(CRON_VERSION,list(CRON_VERSIONS))==[CRON_VERSION]
     # Exercise the actual shared dry-run routine and callback ordering offline,

@@ -13,3 +13,5 @@ export * from './application/task-group';
 export * from './application/task-completion';
 
 export * from './application/reward';
+
+export * from './application/school-event';

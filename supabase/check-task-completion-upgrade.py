@@ -11,6 +11,8 @@ UPGRADE_VERSION = "20261228212000"
 # The v7 migration is conditional on the exact Cron prefix being integrated.
 B11_VERSION = "20261228215000"
 B11_MIGRATION = "20261228215000_rewards_redemptions.sql"
+B14_VERSION = "20261228220000"
+B14_MIGRATION = "20261228220000_school_events.sql"
 
 LEGACY_HISTORY = """
 begin;
@@ -75,6 +77,38 @@ begin
  if public.get_points_history(kid) is distinct from legacy or public.get_points_movements(kid) is distinct from movements
  then raise exception 'guardian and child see different upgraded histories'; end if;
 end $b11$;
+reset role;
+rollback;
+"""
+
+B14_EVENT_CHECK = """
+begin;
+set local role authenticated;
+do $b14$
+declare fam uuid; kid uuid; event_id uuid:='31000000-0000-4000-8000-000000000014';
+ saved jsonb; replay jsonb; listing jsonb; hist jsonb;
+begin
+ perform set_config('request.jwt.claim.sub','31000000-0000-4000-8000-000000000001',true);
+ select id into strict fam from public.families where name='B10 upgrade family';
+ select id into strict kid from public.profiles where display_name='B10 upgrade child';
+ hist:=public.get_points_movements(kid);
+ saved:=public.save_school_event(fam,event_id,null,'Upgrade event','exam',null,'2027-01-01',null,array[kid]);
+ if saved->>'ok' is distinct from 'true' or saved->'data'->>'version' is distinct from '1'
+ then raise exception 'B14 event creation with populated family failed'; end if;
+ replay:=public.save_school_event(fam,event_id,null,'Upgrade event','exam',null,'2027-01-01',null,array[kid]);
+ if replay is distinct from saved then raise exception 'B14 create replay changed event'; end if;
+ listing:=public.list_school_events(fam,kid,'2027-01-01','2027-01-01');
+ if listing->>'ok' is distinct from 'true'
+ or jsonb_array_length(listing->'data'->'events') is distinct from 1
+ or listing->'data'->'events'->0->>'id' is distinct from event_id::text
+ then raise exception 'B14 event absent in populated family'; end if;
+ if public.cancel_school_event(fam,event_id,'1')->>'ok' is distinct from 'true'
+ then raise exception 'B14 event cancellation failed'; end if;
+ listing:=public.list_school_events(fam,kid,'2027-01-01','2027-01-01');
+ if listing->>'ok' is distinct from 'true' or jsonb_array_length(listing->'data'->'events') is distinct from 0
+ then raise exception 'B14 cancelled event remained visible'; end if;
+ if public.get_points_movements(kid) is distinct from hist then raise exception 'B14 event changed points history'; end if;
+end $b14$;
 reset role;
 rollback;
 """
@@ -320,7 +354,8 @@ def main():
     require((status.get("API_URL") or status.get("api_url")) in ("http://127.0.0.1:54321","http://localhost:54321"),"Unexpected local API target")
     require(Path("supabase/migrations/"+BEFORE_VERSION+"_confirmation_provenance.sql").is_file()
         and Path("supabase/migrations/"+UPGRADE_VERSION+"_task_attempts_returns.sql").is_file()
-        and Path("supabase/migrations/"+B11_MIGRATION).is_file(),"Expected migration files missing")
+        and Path("supabase/migrations/"+B11_MIGRATION).is_file()
+        and Path("supabase/migrations/"+B14_MIGRATION).is_file(),"Expected migration files missing")
     run_stage(["supabase","db","reset","--local","--version",BEFORE_VERSION],"Legacy migration reset")
     require(db("select to_regclass('public.task_attempt_submissions') is null;","Legacy schema check")=="t","Upgrade schema is already present")
     db(LEGACY_FIXTURE,"Legacy RPC fixture")
@@ -331,6 +366,7 @@ def main():
     run_stage(["supabase","migration","up","--local"],"Apply pending migrations without reset")
     require(db("select exists(select 1 from supabase_migrations.schema_migrations where version='"+UPGRADE_VERSION+"');","Upgrade history check")=="t","Upgrade migration not applied")
     require(db("select exists(select 1 from supabase_migrations.schema_migrations where version='"+B11_VERSION+"');","B11 upgrade history check")=="t","B11 migration not applied")
+    require(db("select exists(select 1 from supabase_migrations.schema_migrations where version='"+B14_VERSION+"');","B14 upgrade history check")=="t","B14 migration not applied")
     after=json.loads(db(SNAPSHOT,"Upgraded snapshot"))
     submissions=json.loads(db(SUBMISSIONS,"Backfilled submissions"))
     verify_upgrade(before,after,submissions)
@@ -343,6 +379,9 @@ def main():
     db(PROFILE_NAME_CHECK,"Profile name validation and legacy projections")
     db(B11_REDEMPTION_CHECK,"B11 populated signed ledger and legacy history")
     require(json.loads(db(SNAPSHOT,"B11 fixture rollback snapshot"))==replayed,"B11 rollback changed populated fixture")
+    db(B14_EVENT_CHECK,"B14 populated B10/B11 family school event/replay/cancel")
+    require(json.loads(db(SNAPSHOT,"B14 fixture rollback snapshot"))==replayed,"B14 rollback changed populated fixture")
+    print("B14 populated legacy family, task/points history and event replay/cancel: PASS")
     print("B11 populated B10 credits, legacy credit history and signed debit/replay: PASS")
     print("B10 populated migration upgrade and legacy RPC compatibility: PASS")
     print("B10 ECMAScript profile names, legacy actor provenance and name-specific trigger: PASS")
