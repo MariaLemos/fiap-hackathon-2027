@@ -101,8 +101,11 @@ jobs:
           test -z "${SUPABASE_DB_URL:-}"
           test ! -e supabase/.temp/project-ref
           test ! -e supabase/.temp/pooler-url
+          python3 scripts/prepare-local-db-port.py --self-test
+          python3 scripts/prepare-local-db-port.py prepare
           printf 'CRESCEDIA_INVITE_TRANSPORT=mailpit-local\n' > supabase/functions/.env
           supabase start -x studio,imgproxy,storage-api,realtime,logflare,vector,supavisor > /tmp/client-supabase-start.log
+          python3 scripts/prepare-local-db-port.py verify
       - name: Export local public client configuration
         run: python3 supabase/export-local-client-env.py --platform web
       - name: Build Next.js and export Android JavaScript bundle
@@ -234,8 +237,11 @@ jobs:
           supabase --version
       - name: Start disposable local stack
         run: |
+          python3 scripts/prepare-local-db-port.py --self-test
+          python3 scripts/prepare-local-db-port.py prepare
           printf 'CRESCEDIA_INVITE_TRANSPORT=mailpit-local\n' > supabase/functions/.env
           supabase start -x studio,imgproxy,storage-api,realtime,logflare,vector,supavisor > /tmp/local-supabase-start.log
+          python3 scripts/prepare-local-db-port.py verify
       - name: Verify exact B09 catalog and hosted verifier on disposable prefix
         run: |
           supabase db reset --local --version 20261228200000
