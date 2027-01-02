@@ -75,6 +75,10 @@ B05_DEMO_SCHEMA=B10_SCHEMA | git_blob_manifest((
     ("6f4ced96f0100c6783709257fa146c4ebe604bee",
      "20261228213000_demo_invitation_limits.sql"),
 ))
+CRON_SCHEMA=B05_DEMO_SCHEMA | git_blob_manifest((
+    ("3410aab7622055b972d90174c6885ec49630190f",
+     "20261228214000_task_generation_cron.sql"),
+))
 SHARED_VERIFIER=git_blob_manifest((
     ("a410c930c878be1bdbf0ac53f7ce89507bec6ddd",
      "scripts/preflight-supabase-demo.py"),
@@ -99,8 +103,12 @@ B05_DEMO_VERIFIER=SHARED_VERIFIER | git_blob_manifest((
     ("3ecff735d4e3287ecc63dad3f00b7c2960ae650e",
      "scripts/apply-supabase-demo.py"),
 ))
+CRON_VERIFIER=SHARED_VERIFIER | git_blob_manifest((
+    ("6467e17fdae765b5882e2aa6ce3ce4902472bdd6",
+     "scripts/apply-supabase-demo.py"),
+))
 SCHEMA_CONTRACTS=((B04_SCHEMA,B04_VERIFIER),(B09_SCHEMA,B09_VERIFIER),(B10_SCHEMA,B10_VERIFIER),
-                  (B05_DEMO_SCHEMA,B05_DEMO_VERIFIER))
+                  (B05_DEMO_SCHEMA,B05_DEMO_VERIFIER),(CRON_SCHEMA,CRON_VERIFIER))
 
 def identity(run):
     require(type(run.get("id")) is int and type(run.get("run_attempt")) is int
@@ -516,6 +524,28 @@ def self_test():
     schema={**B05_DEMO_SCHEMA,"20261228213000_demo_invitation_limits.sql":"1"*40}
     reject(lambda:gate(env,event,fetch))
     schema={**B05_DEMO_SCHEMA,"20261228214000_task_materialization_cron.sql":"1"*40}
+    reject(lambda:gate(env,event,fetch))
+    # Cron is exact B05+214000, with its own exact verified hosted schema
+    # contract. An earlier backend/changed verifier cannot publish this checkout.
+    schema,verifier=CRON_SCHEMA,CRON_VERIFIER
+    assert len(schema)==17 and set(schema)-set(B05_DEMO_SCHEMA)=={"20261228214000_task_generation_cron.sql"}
+    assert gate(env,event,fetch)==sha
+    assert gate(env,{"action":"completed","workflow_run":b},fetch)==sha
+    reject(lambda:gate(env,event,stale_backend))
+    for old in (B04_VERIFIER,B09_VERIFIER,B10_VERIFIER,B05_DEMO_VERIFIER):
+        verifier=old
+        reject(lambda:gate(env,event,fetch))
+    verifier=CRON_VERIFIER
+    for ref in (sha,older):
+        reject(lambda:gate(env,event,lambda p:{"type":"file","sha":B05_DEMO_VERIFIER["scripts/apply-supabase-demo.py"]}
+                if p.startswith("/contents/scripts/apply-supabase-demo.py?") and p.endswith(ref) else fetch(p)))
+    schema=B05_DEMO_SCHEMA
+    reject(lambda:gate(env,event,fetch))
+    schema={**B10_SCHEMA,"20261228214000_task_generation_cron.sql":CRON_SCHEMA["20261228214000_task_generation_cron.sql"]}
+    reject(lambda:gate(env,event,fetch))
+    schema={**CRON_SCHEMA,"20261228214000_task_generation_cron.sql":"1"*40}
+    reject(lambda:gate(env,event,fetch))
+    schema={**CRON_SCHEMA,"20261228215000_unreviewed.sql":"1"*40}
     reject(lambda:gate(env,event,fetch))
     # A known prefix, extra future suffix or same-count changed blob is not a supported schema.
     schema=BASE_SCHEMA

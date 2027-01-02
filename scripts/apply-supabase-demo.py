@@ -161,6 +161,8 @@ B10_SUFFIX = ("20261228210000", "20261228211000", "20261228212000")
 B10_VERSIONS = B09_VERSIONS + B10_SUFFIX
 B05_DEMO_VERSION = "20261228213000"
 B05_DEMO_VERSIONS = B10_VERSIONS + (B05_DEMO_VERSION,)
+CRON_VERSION = "20261228214000"
+CRON_VERSIONS = B05_DEMO_VERSIONS + (CRON_VERSION,)
 # SHA256 of the exact reviewed PL/pgSQL source in the demo-only migration.
 B05_DEMO_ISSUE_SOURCE_SHA256 = (
     "52fa0bee7c029c3ff50afed1a7d00031"
@@ -314,9 +316,9 @@ def values(items):
 
 
 def schema_tier(versions):
-    require(isinstance(versions,(list,tuple)) and tuple(versions) in (B04_VERSIONS,B09_VERSIONS,B10_VERSIONS,B05_DEMO_VERSIONS),
+    require(isinstance(versions,(list,tuple)) and tuple(versions) in (B04_VERSIONS,B09_VERSIONS,B10_VERSIONS,B05_DEMO_VERSIONS,CRON_VERSIONS),
             "Unknown or incomplete migration lineage; update reviewed schema verifier before remote apply.")
-    return {B04_VERSIONS:"B04",B09_VERSIONS:"B09",B10_VERSIONS:"B10",B05_DEMO_VERSIONS:"B05_DEMO"}[tuple(versions)]
+    return {B04_VERSIONS:"B04",B09_VERSIONS:"B09",B10_VERSIONS:"B10",B05_DEMO_VERSIONS:"B05_DEMO",CRON_VERSIONS:"CRON"}[tuple(versions)]
 
 
 def sql_scalar(value):
@@ -619,6 +621,74 @@ def b05_demo_schema_query():
       ) as b05_demo_invite_audit_index"""
 
 
+def cron_schema_query():
+    # Activation is separate: this tier verifies the scheduler schema only,
+    # never requires or activates pg_cron on a published backend.
+    return """,
+      exists(
+        select 1 from pg_catalog.pg_class c where c.oid=pg_catalog.to_regclass('private.task_generation_schedule')
+        and c.relrowsecurity and c.relkind='r' and pg_catalog.pg_get_userbyid(c.relowner)='postgres'
+        and not pg_catalog.has_table_privilege('anon',c.oid,'SELECT,INSERT,UPDATE,DELETE,TRUNCATE,REFERENCES,TRIGGER')
+        and not pg_catalog.has_table_privilege('authenticated',c.oid,'SELECT,INSERT,UPDATE,DELETE,TRUNCATE,REFERENCES,TRIGGER')
+        and not pg_catalog.has_table_privilege('supabase_auth_admin',c.oid,'SELECT,INSERT,UPDATE,DELETE,TRUNCATE,REFERENCES,TRIGGER')
+        and not pg_catalog.has_table_privilege('service_role',c.oid,'SELECT,INSERT,UPDATE,DELETE,TRUNCATE,REFERENCES,TRIGGER')
+        and not exists(select 1 from pg_catalog.aclexplode(coalesce(c.relacl,pg_catalog.acldefault('r',c.relowner))) a where a.grantee=0)
+      ) as cron_state_protected,
+      not exists(
+        select 1 from (values
+          ('run_task_generation_at(timestamptz,integer)','v','pg_catalog.jsonb',array['search_path=""','lock_timeout=2s']::text[]),
+          ('run_task_generation()','v','pg_catalog.jsonb',array['search_path=""']::text[]),
+          ('task_generation_overlap_covered(uuid,date)','s','pg_catalog.bool',array['search_path=""']::text[])
+        ) expected(signature,volatility,return_type,settings)
+        left join pg_catalog.pg_proc p on p.oid=pg_catalog.to_regprocedure('private.'||expected.signature)
+        where p.oid is null or not p.prosecdef or p.provolatile::text is distinct from expected.volatility
+          or pg_catalog.pg_get_userbyid(p.proowner) is distinct from 'postgres'
+          or p.prorettype is distinct from pg_catalog.to_regtype(expected.return_type)
+          or (p.proconfig @> expected.settings and cardinality(p.proconfig)=cardinality(expected.settings)) is not true
+          or pg_catalog.has_function_privilege('authenticated',p.oid,'EXECUTE')
+          or pg_catalog.has_function_privilege('anon',p.oid,'EXECUTE')
+          or pg_catalog.has_function_privilege('supabase_auth_admin',p.oid,'EXECUTE')
+          or pg_catalog.has_function_privilege('service_role',p.oid,'EXECUTE')
+          or exists(select 1 from pg_catalog.aclexplode(coalesce(p.proacl,pg_catalog.acldefault('f',p.proowner))) a
+                    where a.grantee=0 and a.privilege_type='EXECUTE')
+      ) as cron_functions_restricted,
+      not exists(
+        select 1 from (values
+          ('family_id','pg_catalog.uuid',true,null::text),
+          ('last_attempt_at','pg_catalog.timestamptz',true,null),
+          ('last_successful_local_date','pg_catalog.date',false,null),
+          ('last_result','pg_catalog.text',true,null),
+          ('last_generated','pg_catalog.int4',true,'0')
+        ) expected(name,type_name,not_null,default_expr)
+        left join pg_catalog.pg_attribute a on a.attrelid=pg_catalog.to_regclass('private.task_generation_schedule')
+          and a.attname=expected.name and a.attnum>0 and not a.attisdropped
+        left join pg_catalog.pg_attrdef d on d.adrelid=a.attrelid and d.adnum=a.attnum
+        where a.attnum is null or a.atttypid is distinct from pg_catalog.to_regtype(expected.type_name)
+          or a.attnotnull is distinct from expected.not_null
+          or pg_catalog.pg_get_expr(d.adbin,d.adrelid,true) is distinct from expected.default_expr
+      ) and exists(
+        select 1 from pg_catalog.pg_constraint c
+        where c.conrelid=pg_catalog.to_regclass('private.task_generation_schedule') and c.contype='p' and c.convalidated
+          and array(select a.attname::text from unnest(c.conkey) with ordinality k(n,ord) join pg_catalog.pg_attribute a on a.attrelid=c.conrelid and a.attnum=k.n order by k.ord)=array['family_id']
+      ) and exists(
+        select 1 from pg_catalog.pg_constraint c
+        where c.conrelid=pg_catalog.to_regclass('private.task_generation_schedule') and c.contype='f' and c.convalidated
+          and c.confrelid=pg_catalog.to_regclass('public.families') and c.confdeltype='c'
+          and array(select a.attname::text from unnest(c.conkey) with ordinality k(n,ord) join pg_catalog.pg_attribute a on a.attrelid=c.conrelid and a.attnum=k.n order by k.ord)=array['family_id']
+          and array(select a.attname::text from unnest(c.confkey) with ordinality k(n,ord) join pg_catalog.pg_attribute a on a.attrelid=c.confrelid and a.attnum=k.n order by k.ord)=array['id']
+      ) and not exists(
+        select 1 from (values
+          ('task_generation_schedule_last_result_check','last_result=anyarray[''success'',''overlap_conflict'',''busy'',''failed'']'),
+          ('task_generation_schedule_last_generated_check','last_generated>=0')
+        ) expected(name,predicate)
+        where not exists(select 1 from pg_catalog.pg_constraint c
+          where c.conrelid=pg_catalog.to_regclass('private.task_generation_schedule') and c.conname=expected.name
+            and c.contype='c' and c.convalidated
+            and lower(regexp_replace(replace(replace(pg_catalog.pg_get_expr(c.conbin,c.conrelid,true),'::text[]',''),'::text',''),'[[:space:]()"]','','g'))=expected.predicate)
+      ) as cron_state_shape,
+      (select count(*)=1 and bool_and(singleton and horizon_days=30) from private.task_generation_policy) as cron_policy_exact"""
+
+
 def schema_query(versions):
     tier=schema_tier(versions)
     base = f"""select
@@ -691,9 +761,10 @@ def schema_query(versions):
         select 1 from auth.users u left join private.demo_auth_origins o on o.auth_user_id=u.id
         where u.deleted_at is null and u.is_anonymous is true and o.origin is distinct from 'anonymous'
       ) as demo_existing_anonymous_marked"""
-    return (base + (b09_schema_query() if tier in ("B09","B10","B05_DEMO") else "")
-            + (b10_schema_query() if tier in ("B10","B05_DEMO") else "")
-            + (b05_demo_schema_query() if tier=="B05_DEMO" else ""))
+    return (base + (b09_schema_query() if tier in ("B09","B10","B05_DEMO","CRON") else "")
+            + (b10_schema_query() if tier in ("B10","B05_DEMO","CRON") else "")
+            + (b05_demo_schema_query() if tier in ("B05_DEMO","CRON") else "")
+            + (cron_schema_query() if tier=="CRON" else ""))
 
 
 SCHEMA_OK = {"public_tables_protected": True, "private_tables_protected": True,
@@ -731,11 +802,19 @@ B05_DEMO_SCHEMA_OK = {name: True for name in (
 )}
 
 
+CRON_SCHEMA_OK = {name: True for name in (
+    "cron_state_protected",
+    "cron_functions_restricted",
+    "cron_state_shape",
+    "cron_policy_exact",
+)}
+
 def expected_schema(versions):
     tier=schema_tier(versions)
-    return {**SCHEMA_OK, **(B09_SCHEMA_OK if tier in ("B09","B10","B05_DEMO") else {}),
-            **(B10_SCHEMA_OK if tier in ("B10","B05_DEMO") else {}),
-            **(B05_DEMO_SCHEMA_OK if tier=="B05_DEMO" else {})}
+    return {**SCHEMA_OK, **(B09_SCHEMA_OK if tier in ("B09","B10","B05_DEMO","CRON") else {}),
+            **(B10_SCHEMA_OK if tier in ("B10","B05_DEMO","CRON") else {}),
+            **(B05_DEMO_SCHEMA_OK if tier in ("B05_DEMO","CRON") else {}),
+            **(CRON_SCHEMA_OK if tier=="CRON" else {})}
 
 
 
@@ -746,12 +825,14 @@ def verify_schema(token, versions):
             and set(payload[0]) == set(expected) and all(v is True for v in payload[0].values()),
             "Read-only remote schema/privilege validation failed; do not deploy.")
     print("Expected B04-B08 tables, RLS, grants, restricted RPCs, readiness signature and restricted demo Auth hook verified.")
-    if schema_tier(versions) in ("B09","B10","B05_DEMO"):
+    if schema_tier(versions) in ("B09","B10","B05_DEMO","CRON"):
         print("B09 RPC-only tables, private overlap tables, scoped RPCs, columns, keys, constraints and indexes verified.")
-    if schema_tier(versions) in ("B10","B05_DEMO"):
+    if schema_tier(versions) in ("B10","B05_DEMO","CRON"):
         print("B10 wallet, immutable credit and attempt provenance tables, scoped policies, RPCs, physical constraints, indexes and triggers verified.")
-    if schema_tier(versions)=="B05_DEMO":
+    if schema_tier(versions) in ("B05_DEMO","CRON"):
         print("B05 restricted demo invitation enrollment, exact issue contract and attempt-window index verified.")
+    if schema_tier(versions)=="CRON":
+        print("Private prospective task-generation scheduler schema verified; Cron activation remains separate.")
     # Aggregate-only inventory. No email, auth UID, metadata, or pairing code is
     # returned. Unenrolled adults remain blocked; enrollment is a separate
     # operator decision. This is not a readback of hosted Auth settings.
@@ -860,7 +941,9 @@ def self_test():
         with patch(__name__+".management",return_value=[{**SCHEMA_OK,name:False}]):
             rejects(verify_schema,"fixture",versions)
     assert schema_tier(versions)=="B04" and schema_tier(list(B09_VERSIONS))=="B09" and schema_tier(B10_VERSIONS)=="B10"
-    assert schema_tier(B05_DEMO_VERSIONS)=="B05_DEMO"
+    assert schema_tier(B05_DEMO_VERSIONS)=="B05_DEMO" and schema_tier(CRON_VERSIONS)=="CRON"
+    assert not any(name in schema_query(B05_DEMO_VERSIONS) for name in CRON_SCHEMA_OK)
+    assert all(name in schema_query(CRON_VERSIONS) for name in (*B09_SCHEMA_OK,*B10_SCHEMA_OK,*B05_DEMO_SCHEMA_OK,*CRON_SCHEMA_OK))
     assert not any(name in schema_query(B10_VERSIONS) for name in B05_DEMO_SCHEMA_OK)
     assert all(name in schema_query(B05_DEMO_VERSIONS) for name in (*B09_SCHEMA_OK,*B10_SCHEMA_OK,*B05_DEMO_SCHEMA_OK))
     assert not any(name in schema_query(B09_VERSIONS) for name in B10_SCHEMA_OK)
@@ -874,9 +957,9 @@ def self_test():
     except ModuleNotFoundError:
         pass
     else:
-        assert all(len(parse_sql(schema_query(v)))==1 for v in (B04_VERSIONS,B09_VERSIONS,B10_VERSIONS,B05_DEMO_VERSIONS))
-        print("All four exact generated schema verifier queries parsed.")
-    for bad in ([], versions[:-1], list(reversed(versions)), versions+["20261228210000"], list(B09_VERSIONS)+["20261228210000"], list(B10_VERSIONS[:-1]), list(B10_VERSIONS)+["20261228214000"], list(B05_DEMO_VERSIONS)+["20261228215000"]):
+        assert all(len(parse_sql(schema_query(v)))==1 for v in (B04_VERSIONS,B09_VERSIONS,B10_VERSIONS,B05_DEMO_VERSIONS,CRON_VERSIONS))
+        print("All five exact generated schema verifier queries parsed.")
+    for bad in ([], versions[:-1], list(reversed(versions)), versions+["20261228210000"], list(B09_VERSIONS)+["20261228210000"], list(B10_VERSIONS[:-1]), list(B10_VERSIONS)+["20261228214000"], list(B05_DEMO_VERSIONS)+["20261228215000"], list(CRON_VERSIONS)+["20261228215000"]):
         rejects(schema_tier,bad)
         with patch(__name__+".management") as api:
             rejects(verify_schema,"fixture",bad)
@@ -925,6 +1008,20 @@ def self_test():
         rejects(verify_schema,"fixture",B10_VERSIONS)
     assert expected_suffix(B05_DEMO_VERSION,list(B05_DEMO_VERSIONS))==[B05_DEMO_VERSION]
     assert expected_suffix(",".join(B10_SUFFIX),list(B10_VERSIONS))==list(B10_SUFFIX)
+    cron_expected=expected_schema(CRON_VERSIONS)
+    with patch(__name__+".management",side_effect=[[cron_expected],[inventory]]) as api:
+        verify_schema("fixture",CRON_VERSIONS)
+        assert api.call_count==2 and all(c.args[3]["read_only"] is True for c in api.call_args_list)
+    for name in CRON_SCHEMA_OK:
+        with patch(__name__+".management",return_value=[{**cron_expected,name:False}]):
+            rejects(verify_schema,"fixture",CRON_VERSIONS)
+        with patch(__name__+".management",return_value=[{k:v for k,v in cron_expected.items() if k!=name}]):
+            rejects(verify_schema,"fixture",CRON_VERSIONS)
+    with patch(__name__+".management",return_value=[cron_expected]):
+        rejects(verify_schema,"fixture",B05_DEMO_VERSIONS)
+    with patch(__name__+".management",return_value=[b05_demo_expected]):
+        rejects(verify_schema,"fixture",CRON_VERSIONS)
+    assert expected_suffix(CRON_VERSION,list(CRON_VERSIONS))==[CRON_VERSION]
     # Exercise the actual shared dry-run routine and callback ordering offline,
     # including malformed plan refusal before any apply callback can execute.
     with TemporaryDirectory() as source_dir:

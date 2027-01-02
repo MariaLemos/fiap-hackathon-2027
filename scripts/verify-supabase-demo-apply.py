@@ -142,14 +142,14 @@ def verify_schema_source():
     except ImportError:
         print("Schema SQL parser unavailable in this environment; runtime check still required.")
         return
-    queries = [module.schema_query(versions) for versions in (module.B04_VERSIONS, module.B09_VERSIONS, module.B10_VERSIONS, module.B05_DEMO_VERSIONS)]
-    if len(set(queries)) != 4:
-        raise ValueError("Distinct exact B04, B09, B10 and B05 demo schema validation queries required")
+    queries = [module.schema_query(versions) for versions in (module.B04_VERSIONS, module.B09_VERSIONS, module.B10_VERSIONS, module.B05_DEMO_VERSIONS, module.CRON_VERSIONS)]
+    if len(set(queries)) != 5:
+        raise ValueError("Distinct exact B04, B09, B10, B05 demo and Cron schema validation queries required")
     for query in queries:
         statements = parse_sql(query)
         if len(statements) != 1 or type(statements[0].stmt).__name__ != "SelectStmt":
             raise ValueError("Remote schema validation must be one read-only SELECT per migration lineage")
-    print("All four exact B04, B09, B10 and B05 demo schema validation SQL queries parsed as a single SELECT.")
+    print("All five exact B04, B09, B10, B05 demo and Cron schema validation SQL queries parsed as a single SELECT.")
 
 
 def self_test():
