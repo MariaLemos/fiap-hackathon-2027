@@ -1,9 +1,9 @@
 'use client';
-import type { ReactNode } from 'react';
-import { orderedOccurrences,weeklyCounts,type ChildWeek,type OccurrenceSummary } from '@hackathon/core';
+import type { WeeklyTaskActionRenderer } from './task-card';
+import { orderedOccurrences,weeklyCounts,type ChildWeek } from '@hackathon/core';
 import { useRoutineWide,RoutineCountRow,RoutineCountCard,RoutineText,AccessNotice } from '@hackathon/ui';
 import { Calendar } from './calendar';
-export function WeekContent({week,childNames,childName,renderTaskAction}:{week:ChildWeek;childNames?:ReadonlyMap<string,string>;childName?:string;renderTaskAction?:(task:OccurrenceSummary)=>ReactNode}){
+export function WeekContent({week,childNames,childName,renderTaskAction}:{week:ChildWeek;childNames?:ReadonlyMap<string,string>;childName?:string;renderTaskAction?:WeeklyTaskActionRenderer}){
  const wide=useRoutineWide(),counts=weeklyCounts(week.occurrences),items=orderedOccurrences(week.occurrences);
  return <>
   <RoutineCountRow>

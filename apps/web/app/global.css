@@ -38,3 +38,11 @@ main { display: flex; min-height: 100dvh; }
 }
 
 .route-link.section-action { display:flex; width:100%; justify-content:center; align-items:center; text-align:center; text-decoration:none; }
+
+.route-link.brand-home-link { justify-content:center; align-items:center; text-decoration:none; }
+
+/* Weekly scroll remains native and operable; style only this horizontal strip. */
+[data-testid="routine-calendar-scroll"] { scrollbar-width:thin; scrollbar-color:#5040B0 #F0EBFB; }
+[data-testid="routine-calendar-scroll"]::-webkit-scrollbar { height:8px; }
+[data-testid="routine-calendar-scroll"]::-webkit-scrollbar-track { background:#F0EBFB; border-radius:8px; }
+[data-testid="routine-calendar-scroll"]::-webkit-scrollbar-thumb { background:#5040B0; border-radius:8px; }

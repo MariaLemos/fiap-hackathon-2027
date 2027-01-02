@@ -64,6 +64,8 @@ test('lista vários filhos e solicita o perfil correto, cadastro só envia callb
   expect(open).toHaveBeenCalledWith('fixture-b');
   expect(screen.queryByLabelText('Nome da criança')).toBeNull();
   await fireEvent.press(screen.getByText('Adicionar criança'));
+  expect(screen.getByTestId('family-child-dialog')).toBeTruthy();
+  expect(screen.queryByRole('button',{name:'Configurações'})).toBeNull();
   await fireEvent.changeText(screen.getByLabelText('Nome da criança'),'Rascunho de teste');
   await fireEvent.press(screen.getByText('Cancelar'));
   expect(screen.queryByLabelText('Nome da criança')).toBeNull();expect(submit).not.toHaveBeenCalled();
@@ -72,6 +74,8 @@ test('lista vários filhos e solicita o perfil correto, cadastro só envia callb
   await fireEvent.changeText(screen.getByLabelText('Nome da criança'),'Criança C');
   await fireEvent.press(screen.getByText('Cadastrar criança'));
   expect(submit).toHaveBeenCalledTimes(1);
+  expect(screen.getByTestId('family-child-dialog')).toBeTruthy();
+  await fireEvent.press(screen.getByRole('button',{name:'Cancelar'}));
   expect(screen.queryByRole('button',{name:'Acesso de Criança C'})).toBeNull();
   await fireEvent.press(screen.getByRole('button',{name:'Configurações'}));expect(settings).toHaveBeenCalledTimes(1);
   await fireEvent.press(screen.getByRole('button',{name:'Sair da conta'}));expect(signOut).toHaveBeenCalledTimes(1);

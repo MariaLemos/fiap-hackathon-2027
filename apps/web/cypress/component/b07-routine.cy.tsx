@@ -146,6 +146,28 @@ describe('B07 seleção semanal mantém foco de teclado durante mudanças de esc
   cy.get('button[aria-label="Criança A"]').should('exist');
   cy.get('button[aria-label="Toda a família"]').should('have.attr','aria-pressed','true');
   cy.contains('Rotina de '+id(2)).should('exist');cy.contains('Rotina de '+id(3)).should('exist');
+  // Real rendered weekly header, not a CSS-only expectation. Keep controls
+  // compact on desktop; wrap the link without crowding the child selector.
+  cy.get('body').invoke('css','margin','0');
+  for(const width of [1280,360,320]){
+   cy.viewport(width,width===1280?900:640);
+   cy.get('[data-testid="routine-week-date-control"]').should(group=>{
+    const doc=group[0].ownerDocument;
+    const rect=(id:string)=>{const node=doc.querySelector('[data-testid="'+id+'"]');if(!node)throw Error('Missing '+id);return node.getBoundingClientRect();};
+    const date=rect('routine-week-date-control'),prev=rect('routine-week-prev'),range=rect('routine-week-range'),next=rect('routine-week-next');
+    expect(date.left).to.be.at.least(0);expect(date.right).to.be.at.most(width);
+    if(width===1280){expect(date.width).to.be.at.least(200);expect(date.width).to.be.at.most(260);}
+    expect(prev.width).to.be.at.least(48);expect(prev.height).to.be.at.least(48);expect(next.width).to.be.at.least(48);expect(next.height).to.be.at.least(48);
+    expect(prev.right).to.be.at.most(range.left);expect(range.right).to.be.at.most(next.left);
+    expect(Math.abs((prev.top+prev.bottom-range.top-range.bottom)/2)).to.be.at.most(2);
+    expect(Math.abs((next.top+next.bottom-range.top-range.bottom)/2)).to.be.at.most(2);
+    const scope=rect('routine-week-scope-actions'),selector=rect('routine-week-child-selector'),manage=rect('routine-week-manage-tasks');
+    expect(manage.height).to.be.at.least(48);expect(manage.left).to.be.at.least(scope.left-1);expect(manage.right).to.be.at.most(scope.right+1);
+    if(width===1280){expect(manage.left).to.be.at.least(selector.right-1);expect(Math.abs(manage.right-scope.right)).to.be.at.most(2);expect(Math.abs((selector.top+selector.bottom-manage.top-manage.bottom)/2)).to.be.at.most(2);}
+    else expect(manage.top).to.be.at.least(selector.bottom-1);
+   });
+   cy.get('body').should(body=>expect(body[0].scrollWidth).to.be.at.most(width));
+  }
   select('Criança A');
   cy.contains('Rotina de '+id(2)).should('exist');cy.get('button[aria-label="Criança A"]').should('be.focused');
   cy.get('[data-testid="routine-week-prev"]').click();

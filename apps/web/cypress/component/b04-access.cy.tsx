@@ -74,10 +74,11 @@ describe('B04 — componentes de acesso familiar com fixtures explícitas', () =
     function FamilyFixture({familyName='Família exemplo'}:{familyName?:string}){
       const [expanded,setExpanded]=React.useState(false);
       const [name,setName]=React.useState('');
+      const [avatar,setAvatar]=React.useState<NonNullable<React.ComponentProps<typeof FamilyOverviewView>['avatarKey']>>('star');
       return <UIProvider><main><FamilyOverviewView logo={logo} familyName={familyName} guardianName="Responsável exemplo"
         children={[{id:'a',displayName:'Criança A'},{id:'b',displayName:'Criança B'},{id:'c',displayName:'Criança com nome mais comprido para validar a quebra de linha'}]}
-        childName={{value:name,onChange:setName}} onSubmit={noop} onOpenPairing={open} onSignOut={noop}
-        childFormOpen={expanded} onOpenChildForm={()=>setExpanded(true)} onCancelChildForm={()=>{setName('');setExpanded(false);}} onWeek={noop} onSettings={noop}/>
+        childName={{value:name,onChange:setName}} avatarKey={avatar} onAvatarChange={setAvatar} onSubmit={noop} onOpenPairing={open} onSignOut={noop}
+        childFormOpen={expanded} onOpenChildForm={()=>setExpanded(true)} onCancelChildForm={()=>{setName('');setAvatar('star');setExpanded(false);}} onWeek={noop} onSettings={noop}/>
       </main></UIProvider>;
     }
     mount(<FamilyFixture/>);
@@ -115,9 +116,24 @@ describe('B04 — componentes de acesso familiar com fixtures explícitas', () =
     cy.get('@open').should('have.been.calledOnceWith','b');
     cy.get('[data-testid="family-add-child"]').should('have.attr','aria-expanded','false');
     cy.get('input[aria-label="Nome da criança"]').should('not.exist');
-    cy.get('[data-testid="family-add-child"]').click().should('have.attr','aria-expanded','true');
+    cy.get('[data-testid="family-profiles-panel"]').then(panel=>{
+      const before=panel[0].getBoundingClientRect();
+      cy.get('[data-testid="family-add-child"]').click().should('have.attr','aria-expanded','true');
+      cy.get('[data-testid="family-profiles-panel"]').should(after=>expect(after[0].getBoundingClientRect().height).to.eq(before.height));
+    });
+    cy.get('[role="dialog"][aria-modal="true"]').should('have.attr','aria-label','Adicionar criança').should(dialog=>{
+      const rect=dialog[0].getBoundingClientRect();
+      expect(Math.abs(rect.left+rect.width/2-640)).to.be.at.most(2);
+      expect(Math.abs(rect.top+rect.height/2-450)).to.be.at.most(2);
+      expect(rect.width).to.be.at.most(440);
+    });
+    cy.get('[data-testid="family-add-child"]').closest('[inert]').should('exist');
+    cy.get('[data-testid="child-avatar-selector"]').should('be.visible');cy.screenshot('b04-modal-fixture-1280');
     cy.get('input[aria-label="Nome da criança"]').should('be.focused').type('Rascunho de teste');
-    cy.contains('button','Cancelar').click();
+    cy.get('[data-testid="family-child-submit"]').focus().should('be.focused');
+    cy.press(Cypress.Keyboard.Keys.TAB);
+    cy.get('[data-testid="family-child-close"]').should('be.focused');
+    cy.press(Cypress.Keyboard.Keys.ESC);
     cy.get('input[aria-label="Nome da criança"]').should('not.exist');
     cy.get('[data-testid="family-add-child"]').should('be.focused').should('have.attr','aria-expanded','false');
     cy.get('[data-testid="family-add-child"]').click();
@@ -126,6 +142,24 @@ describe('B04 — componentes de acesso familiar com fixtures explícitas', () =
     cy.injectAxe();cy.checkA11y('main');cy.screenshot('b04-fixture-familia');
     cy.viewport(320,640);geometry(false);cy.get('body').then(body=>expect(body[0].scrollWidth).to.be.at.most(320));
     cy.checkA11y('main');cy.screenshot('b04-fixture-familia-320');
+    for(const width of [320,360]){
+      cy.viewport(width,640);
+      cy.get('[data-testid="family-add-child"]').click();
+      cy.get('[role="dialog"]').should(dialog=>{
+        const rect=dialog[0].getBoundingClientRect();
+        expect(rect.left).to.be.at.least(0);expect(rect.right).to.be.at.most(width);
+        expect(rect.top).to.be.at.least(0);expect(Math.abs(rect.bottom-640)).to.be.at.most(2);
+        expect(dialog[0].scrollWidth).to.be.at.most(dialog[0].clientWidth+1);
+      });
+      cy.get('input[aria-label="Nome da criança"]').should('be.focused');
+      cy.get('[data-testid="family-child-close"]').should(close=>expect(close[0].getBoundingClientRect().height).to.be.at.least(48));
+      cy.checkA11y('main');
+      if(width===320){cy.get('[data-testid="child-avatar-selector"]').should('exist');cy.screenshot('b04-modal-fixture-320');}
+      cy.get('[data-testid="family-child-close"]').click();
+      cy.get('[role="dialog"]').should('not.exist');
+      cy.get('[data-testid="family-add-child"]').should('be.focused');
+    }
+    cy.viewport(320,640);
     mount(<FamilyFixture familyName="silva e sobrenome bastante comprido para testar a quebra"/>);
     cy.get('[data-testid="family-overview-title"]').should('have.text','Família Silva e sobrenome bastante comprido para testar a quebra');
     geometry(false);cy.get('body').then(body=>expect(body[0].scrollWidth).to.be.at.most(320));

@@ -107,13 +107,38 @@ describe('B10 — conclusão real e saldo sem duplicação',()=>{
    cy.get('[data-testid="guardian-completion-'+guardianId+'"]').should('not.exist');
    cy.get('[data-testid="routine-confirmation-'+guardianId+'"]').should('contain.text','Confirmado por Responsável B10 (responsável)');
    if(previousWeek)button('Semana atual').click();
-   cy.get('[data-testid="guardian-completion-'+directId+'"]').click();
-   cy.get('[data-testid="guardian-completion-confirm-'+directId+'"]').within(()=>{cy.contains('Confirmar conclusão?').should('exist');cy.contains('button',/^Cancelar$/).click();});
+   for(const width of [1280,320,360]){
+    cy.viewport(width,width===1280?900:640);
+    cy.get('[data-testid="routine-week-task-'+directId+'"]').should(card=>{
+     const rect=card[0].getBoundingClientRect(),button=card.find('[data-testid="guardian-completion-'+directId+'"]')[0],title=card.find('[data-testid="routine-task-title-'+directId+'"]')[0];
+     expect(card[0].scrollWidth).to.be.at.most(card[0].clientWidth+1);
+     expect(getComputedStyle(card[0]).borderTopWidth).not.to.eq('0px');
+     expect(button.textContent?.trim()).to.eq('');
+     const action=button.getBoundingClientRect(),heading=title.getBoundingClientRect();
+     expect(action.width).to.be.at.least(48);expect(action.height).to.be.at.least(48);
+     expect(action.left).to.be.at.least(heading.right-1);expect(action.right).to.be.at.most(rect.right);
+     expect(Math.abs((action.top+action.bottom-heading.top-heading.bottom)/2)).to.be.at.most(2);
+    });
+    cy.get('[data-testid="routine-calendar-scroll"]').should(scroll=>{
+     expect(scroll[0].scrollWidth).to.be.greaterThan(scroll[0].clientWidth);
+     expect(getComputedStyle(scroll[0]).scrollbarWidth).to.eq('thin');
+    });
+    cy.get('body').should(body=>expect(body[0].scrollWidth).to.be.at.most(width));
+   }
+   cy.viewport(1280,900);
+   cy.get('[data-testid="guardian-completion-'+directId+'"]').should('have.attr','aria-label').and('include','Concluir pela criança');
+   cy.get('[data-testid="guardian-completion-'+directId+'"]').focus().should('be.focused');
+   cy.press(Cypress.Keyboard.Keys.ENTER);
+   cy.get('[data-testid="guardian-completion-confirm-'+directId+'"]').within(()=>{cy.contains('Confirmar conclusão?').should('exist');cy.contains('button',/^Cancelar$/).focus();});
+   cy.press(Cypress.Keyboard.Keys.ENTER);
+   cy.get('[data-testid="guardian-completion-'+directId+'"]').should('be.focused');
    cy.then(()=>expect(directCalls).to.eq(0));balance(8);
-   cy.get('[data-testid="guardian-completion-'+directId+'"]').click();
-   cy.get('[data-testid="guardian-completion-confirm-'+directId+'"]').within(()=>cy.contains('button',/^Confirmar$/).click());
+   cy.press(Cypress.Keyboard.Keys.ENTER);
+   cy.get('[data-testid="guardian-completion-submit-'+directId+'"]').should('be.focused');
+   cy.press(Cypress.Keyboard.Keys.ENTER);
    cy.wait('@direct').its('response.body').should(result=>{expect(result.ok).to.eq(true);expect(result.data.id).to.eq(directId);expect(result.data.status).to.eq('completed');});balance(15);
    cy.get('[data-testid="guardian-completion-'+directId+'"]').should('not.exist');
+   cy.get('[data-testid="routine-task-title-'+directId+'"]').should('be.focused');
    cy.get('[data-testid="routine-confirmation-'+directId+'"]').should('contain.text','Confirmado por Responsável B10 (responsável)');cy.then(()=>expect(directCalls).to.eq(1));
    cy.get('[data-testid="guardian-batch-approval"]').contains('button','Selecionar atividades (2)').click();
    cy.get('[data-testid="batch-select-'+batchId+'"]').click();cy.get('[data-testid="batch-select-'+batchZeroId+'"]').click();

@@ -1,7 +1,8 @@
 import React from 'react';
+import { Text } from 'react-native';
 import { render, screen, fireEvent } from '@testing-library/react-native';
 import { UIProvider, brand,Button } from '@hackathon/ui';
-import { HomeScreen,useAppNavigation } from '@hackathon/presentation';
+import { HomeScreen,useAppNavigation,FamilyAccessProvider,useFamilyAccess } from '@hackathon/presentation';
 import { MobileNavigation } from '../navigation';
 
 const mockPush=jest.fn(),mockDismissTo=jest.fn(),mockReplace=jest.fn(),mockBack=jest.fn();
@@ -17,7 +18,10 @@ jest.mock('expo-router',()=>{
 });
 
 test('home preserves visible, full-height primary links through the actual Expo Slot',async()=>{
- await render(<UIProvider><MobileNavigation><HomeScreen/></MobileNavigation></UIProvider>);
+ await render(<UIProvider><MobileNavigation><FamilyAccessProvider port={null} deviceLabel="Fixture"><HomeScreen/></FamilyAccessProvider></MobileNavigation></UIProvider>);
+ const logo=screen.getByRole('link',{name:'CresceDia, voltar à tela inicial'});
+ expect(logo).toHaveStyle({minHeight:48,minWidth:48,backgroundColor:'transparent'});
+ await fireEvent.press(logo);expect(mockPush).toHaveBeenLastCalledWith('/');
  for(const [label,href] of [['Sou responsável','/entrar'],['Sou criança','/parear']]){
   const link=screen.getByLabelText(label);
   expect(link).toHaveStyle({backgroundColor:brand.primary,minHeight:48,opacity:1,alignItems:'center',justifyContent:'center'});
@@ -26,7 +30,7 @@ test('home preserves visible, full-height primary links through the actual Expo 
   await fireEvent.press(link);
   expect(mockPush).toHaveBeenLastCalledWith(href);
  }
- expect(mockPush).toHaveBeenCalledTimes(2);
+ expect(mockPush).toHaveBeenCalledTimes(3);
 });
 
 
@@ -37,4 +41,22 @@ test('retorno do editor usa dismissTo da pilha conhecida, não replace/back gen�
  expect(mockDismissTo).toHaveBeenCalledTimes(1);
  expect(mockDismissTo).toHaveBeenCalledWith('/adulto/semana');
  expect(mockReplace).not.toHaveBeenCalled();expect(mockBack).not.toHaveBeenCalled();
+});
+
+const logoProfile={id:'00000000-0000-4000-8000-000000000011',displayName:'Perfil exemplo',avatarKey:null};
+const logoFamily={id:'00000000-0000-4000-8000-000000000012',name:'Família exemplo'};
+test.each([
+ [{kind:'signed-out'},'/'],
+ [{kind:'unbound-guardian'},'/adulto/familia'],
+ [{kind:'guardian',profile:logoProfile,families:[{...logoFamily,timezone:'America/Sao_Paulo',children:[]}]},'/adulto/familia'],
+ [{kind:'child',profile:logoProfile,family:logoFamily},'/crianca'],
+ [{kind:'revoked'},'/parear'],
+])('logo retorna à área autorizada para %p',async(context,destination)=>{
+ const port={subscribeIdentityChange:()=>()=>{},getContext:async()=>({ok:true,data:context})};
+ function Fixture(){const {logo}=useAppNavigation(),{state}=useFamilyAccess();return <>{logo}<Text>{state.status}</Text></>;}
+ await render(<UIProvider><MobileNavigation><FamilyAccessProvider port={port} deviceLabel="Fixture"><Fixture/></FamilyAccessProvider></MobileNavigation></UIProvider>);
+ await screen.findByText('ready');
+ const link=screen.getByRole('link',{name:'CresceDia, voltar à tela inicial'});
+ expect(link).toHaveStyle({minHeight:48,minWidth:48,backgroundColor:'transparent'});
+ await fireEvent.press(link);expect(mockPush).toHaveBeenLastCalledWith(destination);
 });

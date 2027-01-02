@@ -46,6 +46,9 @@ describe('B07 — rotina diária e semana local por criança',()=>{
   cy.contains('Tarefas de Família B07').should('exist');input('Título').should('not.exist');
   cy.contains('Rascunho abandonado').should('not.exist');
   cy.go('back');cy.location('pathname').should('eq','/adulto/semana');
+  cy.get('[data-testid="brand-home-link"]').should('have.attr','href','/adulto/familia');
+  cy.get('[data-testid="brand-home-link"]').click();cy.location('pathname').should('eq','/adulto/familia');
+  button('Painel semanal').click();cy.location('pathname').should('eq','/adulto/semana');
   button('Voltar para família').click();cy.get('[data-testid="family-signout"]').click();
   cy.location('pathname',{timeout:20000}).should('eq','/entrar');
   cy.task('b04Fixture',{action:'issue',email,password,childName:childA},{log:false,timeout:60000}).then(({code})=>{

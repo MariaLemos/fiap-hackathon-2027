@@ -1,10 +1,11 @@
 import { brand,routineTone } from './tokens';
 
-export type NavigationLinkTone = 'agenda'|'rewards'|'home'|'section-action';
+export type NavigationLinkTone = 'agenda'|'rewards'|'home'|'section-action'|'logo';
 
 /** Real links, not command buttons. Retain the established platform layout and tones. */
 export function navigationLinkStyle(tone:NavigationLinkTone|undefined,platform:'web'|'native'){
  const home=tone==='home',section=tone==='section-action',shortcut=tone==='agenda'||tone==='rewards';
+ if(tone==='logo')return {minWidth:48,minHeight:48,paddingHorizontal:0,paddingVertical:0,borderRadius:8,borderWidth:0,borderColor:'transparent',backgroundColor:'transparent'};
  const web=platform==='web';
  const backgroundColor=home?brand.primary:section?brand.lavender:tone==='agenda'?routineTone.mint:tone==='rewards'?routineTone.honey:brand.surface;
  return {

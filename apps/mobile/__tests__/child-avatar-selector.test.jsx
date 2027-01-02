@@ -18,11 +18,11 @@ test('ícone escolhido segue com cadastro real do formulário, erro preserva, ca
   </UIProvider>;
  }
  await render(<Fixture/>);
- expect(screen.getByText('Escolhido: Estrela')).toBeTruthy();
+ expect(screen.queryByText('Escolhido: Estrela')).toBeNull();
  expect(screen.getByRole('button',{name:'Estrela',selected:true})).toBeTruthy();
  for(const name of ['Coração','Livro','Esportes','Lua','Gato','Borboleta','Coroa'])expect(screen.getByRole('button',{name,selected:false})).toBeTruthy();
  await fireEvent.press(screen.getByRole('button',{name:'Gato'}));
- expect(screen.getByText('Escolhido: Gato')).toBeTruthy();
+ expect(screen.queryByText('Escolhido: Gato')).toBeNull();
  expect(screen.getByRole('button',{name:'Gato',selected:true})).toBeTruthy();
  expect(screen.getByRole('button',{name:'Estrela',selected:false})).toBeTruthy();
  await fireEvent.changeText(screen.getByLabelText('Nome da criança'),'Criança A');

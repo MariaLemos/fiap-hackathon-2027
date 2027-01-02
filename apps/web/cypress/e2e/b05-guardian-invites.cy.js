@@ -152,7 +152,57 @@ describe('B05 — convite real local e responsáveis equivalentes',()=>{
     cy.contains('Perfis das crianças',{timeout:20000}).should('be.visible');
     button('Adicionar criança').click();input('Nome da criança').type('Criança B05');button('Cadastrar criança').click();button('Acesso de Criança B05').should('be.visible');
     phase('real-invite');
-    cy.get('[data-testid="family-settings"]').click();cy.get('a[aria-label="Gerenciar responsáveis"]').click();
+    cy.get('[data-testid="family-settings"]').click();
+    for(const width of [1280,360,320]){
+      cy.viewport(width,width===1280?900:640);
+      cy.get('[data-testid="settings-actions"]').should(group=>{
+        const doc=group[0].ownerDocument;
+        const rect=selector=>{const node=doc.querySelector(selector);if(!node)throw Error('Missing '+selector);return node.getBoundingClientRect();};
+        const actions=group[0].getBoundingClientRect(),footer=rect('[data-testid="settings-footer"]'),manage=rect('a[aria-label="Gerenciar responsáveis"]'),invite=rect('a[aria-label="Aceitar convite"]'),back=rect('a[aria-label="Voltar à área principal"]');
+        expect(footer.top).to.be.greaterThan(actions.bottom);expect(manage.height).to.be.at.least(48);expect(invite.height).to.be.at.least(48);expect(back.height).to.be.at.least(48);
+        for(const r of [manage,invite,back]){expect(r.left).to.be.at.least(0);expect(r.right).to.be.at.most(width);}
+        if(width>=768){expect(Math.abs(manage.top-invite.top)).to.be.at.most(2);expect(manage.right).to.be.lessThan(invite.left);expect(Math.abs(manage.width-invite.width)).to.be.at.most(2);expect(back.width/footer.width).to.be.within(.45,.52);}
+        else{expect(invite.top).to.be.greaterThan(manage.bottom);expect(Math.abs(manage.width-invite.width)).to.be.at.most(2);expect(Math.abs(back.width-footer.width)).to.be.at.most(2);}
+      });
+      cy.get('body').should(body=>expect(body[0].scrollWidth).to.be.at.most(width));
+    }
+    cy.viewport(1280,900);cy.get('a[aria-label="Gerenciar responsáveis"]').click();
+    cy.contains('Responsáveis de Família B05',{timeout:20000}).should('be.visible');
+    const checkInviteLayout=width=>{
+      cy.get('[data-testid="invite-email"]').should(field=>{
+        const node=field[0],doc=node.ownerDocument,send=doc.querySelector('[data-testid="invite-send"]');
+        if(!send)throw Error('Enviar convite ausente');
+        const a=node.getBoundingClientRect(),b=send.getBoundingClientRect();
+        expect(a.left).to.be.at.least(0);expect(a.right).to.be.at.most(width);expect(b.left).to.be.at.least(0);expect(b.right).to.be.at.most(width);
+        expect(a.height).to.be.at.least(48);expect(b.height).to.be.at.least(48);expect(b.width).to.be.at.least(48);
+        if(width>=768){expect(a.width).to.be.at.most(561);expect(b.width).to.be.at.most(220);expect(a.right).to.be.lessThan(b.left);expect(Math.abs((a.top+a.bottom-b.top-b.bottom)/2)).to.be.at.most(2);}
+        else{expect(b.top).to.be.greaterThan(a.bottom);expect(Math.abs(b.left-a.left)).to.be.at.most(2);expect(Math.abs(b.right-a.right)).to.be.at.most(2);}
+        if(node.getAttribute('aria-invalid')==='true'){
+          const error=doc.getElementById(node.getAttribute('aria-describedby'));
+          expect(error?.textContent).to.contain('Informe um e-mail válido.');
+          expect(error?.getBoundingClientRect().top).to.be.at.least(Math.max(a.bottom,b.bottom)-1);
+        }
+      });
+      cy.get('[data-testid="coordination-lists"]').should(lists=>{
+        const doc=lists[0].ownerDocument;
+        const rect=id=>{const node=doc.querySelector('[data-testid="'+id+'"]');if(!node)throw Error('Missing '+id);return node.getBoundingClientRect();};
+        const cards=lists[0].getBoundingClientRect(),footer=rect('coordination-footer-actions'),refresh=rect('coordination-refresh'),back=rect('coordination-back');
+        expect(footer.top).to.be.at.least(cards.bottom-1);
+        expect(refresh.height).to.be.at.least(48);expect(back.height).to.be.at.least(48);
+        expect(refresh.left).to.be.at.least(footer.left-1);expect(back.right).to.be.at.most(footer.right+1);
+        if(width>=768){expect(Math.abs(refresh.top-back.top)).to.be.at.most(2);expect(refresh.right).to.be.lessThan(back.left);expect(Math.abs(refresh.width-back.width)).to.be.at.most(2);expect(Math.abs(refresh.width*2+(back.left-refresh.right)-footer.width)).to.be.at.most(3);}
+        else{expect(back.top).to.be.greaterThan(refresh.bottom);expect(Math.abs(refresh.width-back.width)).to.be.at.most(2);expect(Math.abs(refresh.left-back.left)).to.be.at.most(2);}
+      });
+      cy.get('body').should(body=>expect(body[0].scrollWidth).to.be.at.most(width));
+    };
+    checkInviteLayout(1280);
+    // Local validation only: no invitation RPC is sent for an empty address.
+    button('Enviar convite').click();input('E-mail do novo responsável').should('have.attr','aria-invalid','true');
+    for(const width of [1280,360,320]){cy.viewport(width,width===1280?900:640);checkInviteLayout(width);}
+    cy.viewport(1280,900);
+    button('Voltar para configurações').click();
+    cy.location('pathname').should('eq','/adulto/configuracoes');
+    cy.get('a[aria-label="Gerenciar responsáveis"]').click();
     cy.contains('Responsáveis de Família B05',{timeout:20000}).should('be.visible');
     input('E-mail do novo responsável').type(guest);button('Enviar convite').click();
     cy.contains('Convite enviado.',{timeout:20000}).should('be.visible');
@@ -228,6 +278,9 @@ describe('B05 — convite real local e responsáveis equivalentes',()=>{
     cy.contains('Responsável convidado (você)').scrollIntoView();
     cy.contains('Responsável convidado (você)').should('be.visible');
     cy.get('main').should('be.visible');cy.injectAxe();cy.checkA11y('main');
+    cy.get('[data-testid="brand-home-link"]').should('have.attr','href','/adulto/familia');
+    cy.get('[data-testid="brand-home-link"]').click();cy.location('pathname').should('eq','/adulto/familia');
+    button('Acesso de Irmão B05').should('be.visible');
     phase('real-done');
   });
 });

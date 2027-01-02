@@ -56,7 +56,11 @@ test('responsável confirma aprovação e conclusão direta de ocorrências corr
  await press('Aprovar Leitura exemplo de Criança exemplo');await press('Cancelar');expect(approveTask).not.toHaveBeenCalled();
  await press('Aprovar Leitura exemplo de Criança exemplo');await press('Confirmar');await waitFor(()=>expect(approveTask).toHaveBeenCalledWith({occurrenceId:taskId}));
  expect(await screen.findByText('3 pontos')).toBeTruthy();
- expect(within(await screen.findByTestId('routine-confirmation-'+taskId)).getByText('Confirmado por Responsável dois (responsável)')).toBeTruthy();await press('Concluir pela criança Arrumar exemplo de Criança exemplo');await press('Confirmar');
+ expect(within(await screen.findByTestId('routine-confirmation-'+taskId)).getByText('Confirmado por Responsável dois (responsável)')).toBeTruthy();const directCard=await screen.findByTestId('routine-week-task-'+id(5));
+ const direct=within(directCard).getByRole('button',{name:'Concluir pela criança Arrumar exemplo de Criança exemplo'});
+ expect(within(directCard).queryByText('Concluir pela criança')).toBeNull();
+ expect(direct).toBeEnabled();await fireEvent.press(direct);expect(completeForChild).not.toHaveBeenCalled();
+ await press('Confirmar');
  await waitFor(()=>expect(completeForChild).toHaveBeenCalledWith({occurrenceId:id(5)}));expect(await screen.findByText('6 pontos')).toBeTruthy();
  expect(screen.queryByRole('button',{name:'Aprovar Leitura exemplo de Criança exemplo'})).toBeNull();expect(screen.queryByRole('button',{name:'Concluir pela criança Arrumar exemplo de Criança exemplo'})).toBeNull();
 });
