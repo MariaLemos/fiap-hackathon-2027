@@ -10,6 +10,7 @@ from pathlib import Path
 import re
 import subprocess
 import sys
+import fixture_calendar as calendar
 
 fixture_path=Path(__file__).resolve().with_name("check-family-access.py")
 spec=importlib.util.spec_from_file_location("local_family_fixture",fixture_path)
@@ -35,6 +36,24 @@ def find_child(token,name):
     matches=[child for family in context["families"] for child in family["children"] if child["displayName"]==name]
     require(len(matches)==1)
     return matches[0]["id"]
+
+def server_epoch():
+    value=subprocess.check_output(["docker","exec","-i","supabase_db_crescedia-local","psql","-X","-qAt","-U","postgres","-d","postgres","-v","ON_ERROR_STOP=1"],
+        input="select floor(extract(epoch from clock_timestamp()))::bigint;\n",text=True,stderr=subprocess.DEVNULL,timeout=15).strip()
+    require(re.fullmatch(r"[0-9]{1,12}",value))
+    return int(value)
+
+def check_calendar(token, child_name, manifest):
+    calendar.validate(manifest)
+    context=fixture.ok(token,"access_context")
+    require(context.get("kind")=="guardian" and len(context["families"])==1)
+    family=context["families"][0]
+    if family["timezone"]!=manifest["timezone"]:
+        raise calendar.CalendarError("fixture_calendar_mismatch")
+    matches=[child for child in family["children"] if child["displayName"]==child_name]
+    require(len(matches)==1)
+    actual=fixture.ok(token,"get_child_week",{"p_family_id":family["id"],"p_child_id":matches[0]["id"]})
+    return calendar.verify(manifest,server_epoch(),actual)
 
 def main():
     require(os.environ.get("GITHUB_ACTIONS")=="true" or os.environ.get("CRESCEDIA_B04_LOCAL_FIXTURE")=="1")
@@ -66,8 +85,13 @@ def main():
         return {"ok":True}
     password=payload.get("password")
     require(isinstance(password,str) and 8<=len(password)<=128 and "\n" not in password and "\r" not in password)
+    if action=="calendar-check":
+        require(set(payload)=={"action","email","password","childName","calendar"} and calendar.stable_email(email))
+        return {"ok":True,"calendar":check_calendar(login(email,password),label(payload["childName"]),payload["calendar"])}
     if action=="prepare":
-        require(set(payload)=={"action","email","password","familyName","guardianName","children"})
+        keys={"action","email","password","familyName","guardianName","children"}
+        require(set(payload)==keys or (set(payload)==keys|{"stableCalendar"} and
+            payload["stableCalendar"] is True and calendar.stable_email(email)))
         family_name=label(payload["familyName"])
         guardian_name=label(payload["guardianName"])
         children=payload["children"]
@@ -78,11 +102,15 @@ def main():
         require(code==200 and isinstance(signup,dict) and not signup.get("access_token"))
         fixture.confirm_mail(email)
         token=login(email,password)
-        ctx=fixture.ok(token,"create_family",{"p_name":family_name,"p_guardian_name":guardian_name,"p_timezone":"America/Sao_Paulo"})
+        pinned=calendar.select(server_epoch()) if payload.get("stableCalendar") else None
+        ctx=fixture.ok(token,"create_family",{"p_name":family_name,"p_guardian_name":guardian_name,"p_timezone":pinned["timezone"] if pinned else "America/Sao_Paulo"})
         require(ctx["kind"]=="guardian" and len(ctx["families"])==1)
         family_id=ctx["families"][0]["id"]
         summaries=[fixture.ok(token,"create_child",{"p_family_id":family_id,"p_display_name":name}) for name in names]
-        return {"ok":True,"familyId":family_id,"children":summaries}
+        result={"ok":True,"familyId":family_id,"children":summaries}
+        if pinned:
+            result["calendar"]=check_calendar(token,names[0],pinned)
+        return result
     if action=="issue":
         require(set(payload)=={"action","email","password","childName"})
         token=login(email,password)
@@ -104,6 +132,10 @@ def main():
 if __name__=="__main__":
     try:
         print(json.dumps(main(),ensure_ascii=False))
+    except calendar.CalendarError as error:
+        code=str(error)
+        print(json.dumps({"ok":False,"error":code if code in calendar.ERRORS else "fixture_calendar_invalid"}))
+        sys.exit(1)
     except Exception:
         print(json.dumps({"ok":False,"error":"local_fixture_operation_failed"}))
         sys.exit(1)

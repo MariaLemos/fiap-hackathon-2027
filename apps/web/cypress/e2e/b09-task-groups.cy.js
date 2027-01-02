@@ -12,12 +12,14 @@ describe('B09 — escolhas reais e ordem flexível',()=>{
   button('Novo grupo de escolhas').should('be.enabled').click();input('Título do grupo').type(title);
   if(mode==='reorder')button('Escolher a ordem').click();
   titles.forEach(task=>button(task).click());
-  button(childA).click();input('Data inicial').invoke('val').should('match',/^\d{4}-\d{2}-\d{2}$/);
-  button('Salvar grupo').click();cy.wait('@saveGroup').its('response.body.ok').should('eq',true);
+  button(childA).click();input('Data inicial').invoke('val').should(value=>expect(value).to.eq(calendar.localDate));
+  button('Salvar grupo').click();cy.wait('@saveGroup').its('response.body').should(result=>{expect(result.ok).to.eq(true);expect(result.data.startsOn).to.eq(calendar.localDate);});
   cy.contains(title,{timeout:20000}).should('exist');button('Novo grupo de escolhas').should('exist');
  }
+ let calendar;
+ const checkCalendar=()=>cy.then(()=>cy.task('b04Fixture',{action:'calendar-check',email,password,childName:childA,calendar},{log:false,timeout:60000})).then(result=>expect(result.calendar).to.deep.equal(calendar));
  it('responsável cria grupos; criança escolhe uma opção e reordena pendentes; reconsulta preserva',()=>{
-  cy.task('b04Fixture',{action:'prepare',email,password,familyName:'Família B09',guardianName:'Responsável B09',children:[childA,childB]},{log:false,timeout:60000});
+  cy.task('b04Fixture',{action:'prepare',email,password,familyName:'Família B09',guardianName:'Responsável B09',children:[childA,childB],stableCalendar:true},{log:false,timeout:60000}).then(result=>{calendar=result.calendar;expect(calendar.localDate).to.match(/^\d{4}-\d{2}-\d{2}$/);});
   cy.viewport(1280,900);cy.visit('/entrar');input('E-mail').type(email,{log:false});input('Senha').type(password,{log:false});cy.contains('button','Entrar').click();
   cy.location('pathname',{timeout:20000}).should('eq','/adulto/familia');
   cy.visit('/adulto/grupos');cy.contains('Escolhas e atividades flexíveis',{timeout:20000}).should('exist');
@@ -59,5 +61,6 @@ describe('B09 — escolhas reais e ordem flexível',()=>{
   cy.contains('Eu escolho').scrollIntoView().should('be.visible');
   cy.injectAxe();cy.checkA11y('main');cy.screenshot('b09-escolhas-320');
   cy.viewport(1280,900);cy.document().then(doc=>doc.fonts.ready);cy.get('[data-testid="child-choices-section"]').should('exist');cy.contains('Eu escolho').scrollIntoView().should('be.visible');cy.screenshot('b09-escolhas-1280');
+  checkCalendar();
  });
 });
