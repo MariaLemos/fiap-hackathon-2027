@@ -181,6 +181,34 @@ def self_test():
                                                  "event": "workflow_dispatch", "conclusion": "failure"})
             f[history]["total_count"] += 1
         reject(f=f)
+    # Each scenario begins with the entire valid fixture. Change precisely
+    # one response on its second read; the final guard, not the initial gate,
+    # must be responsible for rejecting it.
+    def reject_on_second_read(path, updated):
+        nonlocal count
+        reads = {}
+        def fetch(read_path):
+            reads[read_path] = reads.get(read_path, 0) + 1
+            if read_path == path and reads[read_path] == 2:
+                return deepcopy(updated)
+            return deepcopy(fixture[read_path])
+        try:
+            verify(env, payload, fetch)
+        except ValueError:
+            assert reads.get(path) == 2, "failed before the final revalidation"
+            assert reads.get(jobs_path) == 1, "failed before inspecting source jobs"
+            count += 1
+            return
+        raise AssertionError("missing final revalidation: " + path)
+
+    reject_on_second_read("/branches/main", {"protected": True, "commit": {"sha": tree}})
+    reject_on_second_read("/actions/runs/42", {**event, "run_attempt": 3})
+    newer_history = deepcopy(fixture[history])
+    newer_history["workflow_runs"].append({**event, "id": 43, "run_number": 8,
+                                            "event": "workflow_dispatch", "status": "in_progress",
+                                            "conclusion": None})
+    newer_history["total_count"] += 1
+    reject_on_second_read(history, newer_history)
     print(f"Native rehearsal contract: positive + {count} negative cases passed; fixture only.")
 
 
