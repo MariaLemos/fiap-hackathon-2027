@@ -1,0 +1,154 @@
+{
+  "schema": 1,
+  "repo": "MariaLemos/fiap-hackathon-2027",
+  "project": "zoaxysnhxpksiwcyrpco",
+  "activation_parent": "4946fa7f425f96eae090cc644935c06f9f480d1d",
+  "migration_approval_ref": "approval-4df5125da7ef8916791d0a2de74d5e59f47473292520c6128565a2a0c6f1bc10",
+  "workflow_approval_ref": "approval-cd89cc0a998fa85c9008c7fb145ae694ada41ae5f13c63f671beab3789d797d4",
+  "expected_prefix": [
+    {
+      "name": "20261227223500_private_backend_schema.sql",
+      "blob": "d14f925ef3889d8fe2e25ccde34b87cbc38c62cb",
+      "sha256": "e55ff6e2a03492640b7be593f284faa3267182cbf2cab01e2bfd94f3448443cc"
+    },
+    {
+      "name": "20261228011500_backend_readiness.sql",
+      "blob": "c7effb2e6e54b6b01df00b4d66c78be505e175b7",
+      "sha256": "527c4d47b6ae868b79991cc9c6945dfadf3b249494745906c6b2d9605bacbfdf"
+    },
+    {
+      "name": "20261228031000_family_access.sql",
+      "blob": "b82a233874ceaa4710c52948c1ef8ea066bf8a93",
+      "sha256": "c3a8e1b9c6fcd56cfd536654d793de06cc610d545cd72ba3c37772315110cc89"
+    },
+    {
+      "name": "20261228140000_family_mutation_lock.sql",
+      "blob": "c49b6a9d1755102c80f6cf742e7f39db43ebc833",
+      "sha256": "dbae433538907cab7550150ac6e37ec484ecdf53313fc763b5d539f051bf6a8f"
+    },
+    {
+      "name": "20261228150000_task_definition.sql",
+      "blob": "a57dce79e4af2181e838157c313ea406f0869e35",
+      "sha256": "8b1ad834a4060e0b20317d9586026083c454f290b7e6d232cefc8eb98db68b7d"
+    },
+    {
+      "name": "20261228160000_guardian_invites.sql",
+      "blob": "1157776d4a79bcaf182be8dfab31021a54f81113",
+      "sha256": "ce20df8de5c4910dde75311bf48cf0fc09d33968328fc7ff18326a1c8eb003bf"
+    },
+    {
+      "name": "20261228170000_my_day_week.sql",
+      "blob": "850d4fbe87c97be5539a79e8842b43c215bc2c15",
+      "sha256": "4f1502f9617873e53e26ea17c0b3492a03da10930081a042b1485f0951159713"
+    },
+    {
+      "name": "20261228180000_guided_task.sql",
+      "blob": "9f8109941d847c6a1412c6c92fe997033e1050bb",
+      "sha256": "85e2586af89f1d85eddc42286ef321c65e669c55546f134d8240bafeeea608ef"
+    },
+    {
+      "name": "20261228190000_task_definition_json_contract.sql",
+      "blob": "e1ae0d13c864a7d54a1e93604b1fe14c5dddd972",
+      "sha256": "8d2878b3bb8dc333e8acd3dc68f83204ccf05a348143e9adbe9f310f3e8a0cec"
+    },
+    {
+      "name": "20261228195000_child_avatar.sql",
+      "blob": "c6209a5bdf17b41241d7240384ce1a8cb871cda3",
+      "sha256": "a4f5ef562821e374499ec66ea688af41f4899992d0eced05d532cf3e2941b3a8"
+    },
+    {
+      "name": "20261228195900_demo_auth_registration.sql",
+      "blob": "e9d87aef94d0d53f473cf788658b2d89ead5f0a8",
+      "sha256": "e65f6e2c0014ae81482f6a3ce71bafbf4f4ee614d8e60cbaa94a32f54733b857"
+    },
+    {
+      "name": "20261228200000_task_choices.sql",
+      "blob": "6efde6b49ecd0a6a9b197570bd8d2c172d2f1741",
+      "sha256": "ad8c405eadad9f1315a615955a0f1efc61f21fc306e22d5b5180b84426a8492e"
+    },
+    {
+      "name": "20261228210000_task_completion_points.sql",
+      "blob": "d4e88abc7cb245a2fd46569f35e2b9df91711722",
+      "sha256": "627b0c526adc6936df747c3505686e5cd2a03b3fb5b8e19daa8347dfeb743441"
+    },
+    {
+      "name": "20261228211000_confirmation_provenance.sql",
+      "blob": "ae2f27f65544cc152e8c4a8375f8a5d1110704a5",
+      "sha256": "a529113aad5a5b8829b7abafd2d534c4a1fb38626c1545e402914d06c0c7569b"
+    },
+    {
+      "name": "20261228212000_task_attempts_returns.sql",
+      "blob": "75569e3a280dc45803f5cab0af579da0a4b50732",
+      "sha256": "36600fac6c373936566b9932733c5d63c4f2f4fecf688e3bfe9f30d1931066ac"
+    },
+    {
+      "name": "20261228213000_demo_invitation_limits.sql",
+      "blob": "6f4ced96f0100c6783709257fa146c4ebe604bee",
+      "sha256": "d2d30457126a1b7e988020f6514721ac51646ef73289b09199eb230d0aa86054"
+    },
+    {
+      "name": "20261228214000_task_generation_cron.sql",
+      "blob": "3410aab7622055b972d90174c6885ec49630190f",
+      "sha256": "96689deaf16bbacae8002c3c6af8f1c4991ca193ce145d68adee2fcdce87d106"
+    },
+    {
+      "name": "20261228215000_rewards_redemptions.sql",
+      "blob": "9ed2c588583bae373b8025d2eaa3faf6972ebbbc",
+      "sha256": "6879955d7e39acca9ae6b5ffcb98cb730f2ef15ebb8905a51748023a83ad2dbd"
+    }
+  ],
+  "approved_suffix": [
+    {
+      "name": "20261228220000_school_events.sql",
+      "blob": "61ef0b09583f74d02b7cbd488f6cf463d24f1ffc",
+      "sha256": "c82ce9e5d4b5e926220b2a87a29297c5a80bd755cdafba5a95039c7df7fdb20b"
+    }
+  ],
+  "candidate_delta": [
+    {
+      "path": ".github/workflows/supabase-demo-auto-apply.yml",
+      "mode": "100644",
+      "blob": "a56c121ed6eaf535a0abf0493eaaef45df5769af"
+    },
+    {
+      "path": ".github/workflows/vercel-demo-auto-release.yml",
+      "mode": "100644",
+      "blob": "4a07ce1b1c2a846eccfba8c8f0344ec70870b7a5"
+    },
+    {
+      "path": "scripts/auto-apply-supabase-demo.py",
+      "mode": "100644",
+      "blob": "9b4b8ff78dd49098dbb6c578760433703203b476"
+    },
+    {
+      "path": "scripts/auto-preview-vercel-demo.py",
+      "mode": "100644",
+      "blob": "3655ec3426d5108edc04c2a3797d6f90b2c01a8b"
+    },
+    {
+      "path": "scripts/auto-release-vercel-demo.py",
+      "mode": "100644",
+      "blob": "92227f1bc228164c97231f648d04ab0c99193847"
+    },
+    {
+      "path": "scripts/check-preflight.py",
+      "mode": "100644",
+      "blob": "043e9899571dd530316cebe83847657c4c23252e"
+    },
+    {
+      "path": "scripts/verify-migration-authorization-manifest.py",
+      "mode": "100644",
+      "blob": "50e3fd850d3b3fe49a9e450a0ea405267405b0fb"
+    },
+    {
+      "path": "scripts/verify-supabase-auto-apply.py",
+      "mode": "100644",
+      "blob": "e5b6ed63c9e8413872ecdc857f955947866ffe6f"
+    },
+    {
+      "path": "scripts/verify-vercel-auto-release.py",
+      "mode": "100644",
+      "blob": "0a57e919ed711628e1993dbc79755e0b8ef3ad92"
+    }
+  ]
+}

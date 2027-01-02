@@ -8,23 +8,26 @@ WORKFLOW=ROOT/".github/workflows/vercel-demo-auto-release.yml"
 EXPECTED=yaml.load(r'''name: Vercel automatic main release
 on:
   workflow_run:
-    workflows: ["Foundation validation", "Supabase demo migration apply (manual)"]
+    workflows: ["Foundation validation", "Supabase demo migration apply (manual)", "Supabase demo migration apply (protected native)"]
     types: [completed]
 permissions: {}
 jobs:
   prepare:
-    if: ${{ github.event.workflow_run.conclusion == 'success' && github.event.workflow_run.head_branch == 'main' && github.event.workflow_run.head_repository.full_name == github.repository && github.ref == 'refs/heads/main' && github.ref_protected && (github.event.workflow_run.event == 'push' || github.event.workflow_run.event == 'workflow_dispatch') }}
+    if: ${{ github.event.workflow_run.conclusion == 'success' && github.event.workflow_run.head_branch == 'main' && github.event.workflow_run.head_repository.full_name == github.repository && github.ref == 'refs/heads/main' && github.ref_protected && (github.event.workflow_run.event == 'push' || github.event.workflow_run.event == 'workflow_dispatch' || (github.event.workflow_run.event == 'workflow_run' && github.event.workflow_run.name == 'Supabase demo migration apply (protected native)')) }}
     runs-on: ubuntu-latest
     timeout-minutes: 5
     permissions:
       contents: read
       actions: read
+    outputs:
+      release-ready: ${{ steps.gate.outputs.release-ready }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
         with:
           ref: ${{ github.sha }}
           persist-credentials: false
       - name: Verify exact current main Foundation and separately validated backend
+        id: gate
         env:
           REF_PROTECTED: ${{ github.ref_protected }}
           GH_READ_TOKEN: ${{ github.token }}
@@ -34,7 +37,7 @@ jobs:
         run: python3 scripts/auto-release-vercel-demo.py prepare
   build:
     needs: [prepare]
-    if: ${{ github.ref == 'refs/heads/main' && github.ref_protected && needs.prepare.result == 'success' }}
+    if: ${{ github.ref == 'refs/heads/main' && github.ref_protected && needs.prepare.result == 'success' && needs.prepare.outputs.release-ready == 'true' }}
     runs-on: ubuntu-latest
     timeout-minutes: 30
     permissions:
@@ -67,7 +70,7 @@ jobs:
           if-no-files-found: error
   publish:
     needs: [prepare, build]
-    if: ${{ github.ref == 'refs/heads/main' && github.ref_protected && needs.prepare.result == 'success' && needs.build.result == 'success' }}
+    if: ${{ github.ref == 'refs/heads/main' && github.ref_protected && needs.prepare.result == 'success' && needs.prepare.outputs.release-ready == 'true' && needs.build.result == 'success' }}
     environment: crescedia-vercel-production
     runs-on: ubuntu-latest
     timeout-minutes: 25
@@ -171,7 +174,13 @@ def self_test(workflow):
     reject(lambda c:c["jobs"]["build"]["steps"][1]["env"].update({"PRODUCTION_ENVIRONMENT_ID":"1"}))
     reject(lambda c:c["jobs"]["publish"]["steps"][3]["env"].pop("PRODUCTION_ENVIRONMENT_ID"))
     reject(lambda c:c["jobs"]["publish"]["steps"][-1]["env"].update({"PRODUCTION_ENVIRONMENT_ID":"1"}))
-    print("Automatic production exact workflow contract and 37 negative tests passed.")
+    reject(lambda c:c["on"]["workflow_run"]["workflows"].remove("Supabase demo migration apply (protected native)"))
+    reject(lambda c:c["jobs"]["prepare"].update({"if":"${{ github.event.workflow_run.conclusion == 'success' }}"}))
+    reject(lambda c:c["jobs"]["prepare"].pop("outputs"))
+    reject(lambda c:c["jobs"]["prepare"]["steps"][1].pop("id"))
+    reject(lambda c:c["jobs"]["build"].update({"if":"${{ needs.prepare.result == 'success' }}"}))
+    reject(lambda c:c["jobs"]["publish"].update({"if":"${{ needs.build.result == 'success' }}"}))
+    print("Automatic production exact workflow contract and 43 negative tests passed.")
 
 if __name__=="__main__":
     parser=argparse.ArgumentParser();parser.add_argument("--self-test",action="store_true");args=parser.parse_args()
