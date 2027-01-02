@@ -768,7 +768,7 @@ B11_RPC_CONTRACT = (
     ("public.archive_reward(uuid,uuid,text)","v","pg_catalog.jsonb",True,True,"8cf6230105ee0818f6314d96efb1590acc167005a2a6ab1667805e92f2625a7b"),
     ("public.list_reward_redemptions(uuid,uuid,integer,timestamptz,uuid)","s","pg_catalog.jsonb",True,True,"f8d0d56376b2210814745f7fdd403e1d707f1ac21459e6c0aa2e55955f5aa476"),
     ("public.redeem_reward(uuid,uuid,uuid,uuid,text,text)","v","pg_catalog.jsonb",True,True,"e1bc9d2d9b0d12f4e03c08ea1fd907c5f6c9600bfa88ac4fe24abfefeb166d11"),
-    ("public.fulfill_reward(uuid,uuid,uuid)","v","pg_catalog.jsonb",True,True,"3979dd23464c10749ceec3ace199f68815add003ad141e2eb60d00adca316b06"),
+    ("public.fulfill_reward(uuid,uuid,uuid)","v","pg_catalog.jsonb",True,True,"6185fdb31834919a1c7ff509ec46378adac7af6a80caf47bc8e082f91c6bc326"),
     ("public.get_points_movements(uuid,integer,timestamptz,uuid)","s","pg_catalog.jsonb",True,True,"70031c0f50db91a5a133c8b4f29f5508cd6c820fa7824c7519fc75035f768c2d"),
     ("public.get_points_history(uuid,integer,timestamptz,uuid)","s","pg_catalog.jsonb",True,True,"4667636fb5f5fdf6d52660dee9499787e809c72b758a3b629529bc70eb05b285"),
 )

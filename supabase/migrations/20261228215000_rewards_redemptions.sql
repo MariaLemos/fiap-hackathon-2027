@@ -266,7 +266,7 @@ end $$;
 
 create function public.fulfill_reward(p_family_id uuid,p_child_id uuid,p_redemption_id uuid) returns jsonb
 language plpgsql security definer set search_path='' as $$
-declare redemption public.reward_redemptions%rowtype; actor uuid; actor_name text;
+declare redemption public.reward_redemptions%rowtype; actor uuid; fulfiller_display_name text;
 begin
  if not private.lock_guardian_family(p_family_id) or not private.reward_child_scope(p_family_id,p_child_id)
  then return private.err('forbidden'); end if;
@@ -276,9 +276,9 @@ begin
  if redemption.status='fulfilled' then return private.ok(private.redemption_snapshot(redemption)); end if;
  actor:=private.active_profile();
  if actor is null or not coalesce(private.is_active_guardian(p_family_id),false) then return private.err('forbidden'); end if;
- select private.profile_name_for_display(p.display_name,p.kind) into actor_name from public.profiles p where p.id=actor and p.kind='guardian' and p.archived_at is null;
+ select private.profile_name_for_display(p.display_name,p.kind) into fulfiller_display_name from public.profiles p where p.id=actor and p.kind='guardian' and p.archived_at is null;
  if not found then return private.err('forbidden'); end if;
- update public.reward_redemptions set status='fulfilled',fulfilled_at=clock_timestamp(),fulfilled_by=actor,fulfilled_by_name=actor_name
+ update public.reward_redemptions set status='fulfilled',fulfilled_at=clock_timestamp(),fulfilled_by=actor,fulfilled_by_name=fulfiller_display_name
  where id=redemption.id returning * into redemption;
  return private.ok(private.redemption_snapshot(redemption));
 end $$;

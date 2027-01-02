@@ -80,7 +80,7 @@ CRON_SCHEMA=B05_DEMO_SCHEMA | git_blob_manifest((
      "20261228214000_task_generation_cron.sql"),
 ))
 B11_SCHEMA=CRON_SCHEMA | git_blob_manifest((
-    ("901bb497bba6c08fb9d89842fce6560770c00493",
+    ("9ed2c588583bae373b8025d2eaa3faf6972ebbbc",
      "20261228215000_rewards_redemptions.sql"),
 ))
 SHARED_VERIFIER=git_blob_manifest((
@@ -112,7 +112,7 @@ CRON_VERIFIER=SHARED_VERIFIER | git_blob_manifest((
      "scripts/apply-supabase-demo.py"),
 ))
 B11_VERIFIER=SHARED_VERIFIER | git_blob_manifest((
-    ("3c15fb02076ef081c310c4e0a818a29004413fbd",
+    ("e409741c75e382ee7bb83288c8994689ddd9da37",
      "scripts/apply-supabase-demo.py"),
 ))
 SCHEMA_CONTRACTS=((B04_SCHEMA,B04_VERIFIER),(B09_SCHEMA,B09_VERIFIER),(B10_SCHEMA,B10_VERIFIER),
