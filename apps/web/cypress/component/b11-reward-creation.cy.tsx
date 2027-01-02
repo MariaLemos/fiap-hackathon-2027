@@ -4,7 +4,12 @@ import {mount} from 'cypress/react';
 import 'cypress-axe';
 import {UIProvider,BrandText} from '@hackathon/ui';
 import {AccessRouteBoundary,FamilyAccessProvider,NavigationProvider,GuardianRewardsScreen} from '@hackathon/presentation';
-import type {Reward,Result,SaveRewardInput} from '@hackathon/core';
+import type {useFamilyAccess} from '@hackathon/presentation';
+
+type RewardPort=NonNullable<ReturnType<typeof useFamilyAccess>['rewards']>;
+type SaveRewardInput=Parameters<RewardPort['saveReward']>[0];
+type SaveRewardResult=Awaited<ReturnType<RewardPort['saveReward']>>;
+type Reward=Extract<SaveRewardResult,{ok:true}>['data'];
 
 const id=(n:number)=>'00000000-0000-4000-8000-'+String(n).padStart(12,'0');
 const familyId=id(1),profileId=id(2),offerId=id(3);
@@ -12,14 +17,14 @@ const familyId=id(1),profileId=id(2),offerId=id(3);
 describe('B11 — criação idempotente com resultado incerto (fixture explícita)',()=>{
  it('mantém a operação ao alternar abas; somente o mesmo UUID pode ser reenviado',()=>{
   cy.viewport(320,700);
-  let visible:Reward[]=[],serverOffer:Reward|undefined,release:((value:Result<Reward>)=>void)|undefined;
+  let visible:Reward[]=[],serverOffer:Reward|undefined,release:((value:SaveRewardResult)=>void)|undefined;
   const unavailable=async()=>({ok:false as const,error:'unavailable' as const});
-  const createId=cy.stub().returns(offerId).as('createId');
+  const createId=cy.stub().as('createId');createId.returns(offerId);
   const saveReward=cy.stub().as('saveReward').callsFake((input:SaveRewardInput)=>{
    if(!serverOffer){
     serverOffer={id:input.rewardId,familyId:input.familyId,title:input.title,description:input.description??null,
      iconKey:input.iconKey??null,cost:input.cost,version:'1',createdAt:'2027-01-01T03:00:00.123456Z',archivedAt:null};
-    return new Promise<Result<Reward>>(resolve=>{release=resolve;});
+    return new Promise<SaveRewardResult>(resolve=>{release=resolve;});
    }
    expect(input.rewardId).to.eq(serverOffer.id);
    expect(input.title).to.eq(serverOffer.title);
