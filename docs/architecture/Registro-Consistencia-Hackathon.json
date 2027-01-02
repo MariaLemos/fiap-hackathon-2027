@@ -2,7 +2,7 @@
   "schema": 1,
   "review_date": "2026-12-30",
   "review_status": "revisado_documentalmente",
-  "approval_scope": "ADR-020 GitHub Actions e entrega automatizada após autorização explícita de release aprovada por Maria; preservar decisões anteriores e preservar o gate de release. Restrição adicional confirmada por Maria: nenhum serviço/assinatura/plano pago; no máximo um domínio opcional mediante aprovação de nome e preço, nenhuma aquisição autorizada. ADR-021 segue proposta. Subdecisão de e-mail da ADR-021 aprovada por Maria: Brevo Free, SMTP no Supabase Auth e API REST HTTPS via Edge Functions para e-mails próprios. Subdecisão Mobile aprovada por Maria: execução/validação em emulador e aparelho físico, Maestro/GitHub Actions, código público e vídeo; sem distribuição pública, lojas ou cadastro de distribuição; APK de distribuição e EAS Build opcionais. Vercel Hobby acadêmico não comercial (CLI externa, HTTPS, sem auto-deploy) e Supabase local dev/CI isolado + um único projeto remoto Free exclusivo de demo se houver vaga: decisões já tomadas, reafirmadas por Maria em 27/12/2026 às 14h39 BRT, sem alterar outros projetos, plano pago/trial/cartão/domínio pago obrigatório; elegibilidade, provisionamento e gates pendentes. Apenas agendamento permanece proposta. Nenhuma ADR integral adicional. TIMER-01 aprovado por Maria em 29/12/2026 às 12h00 BRT: somente §2 do documento Pendencias-Tecnicas-Hackathon-Propostas.md, sem aprovação de outras propostas nem confirmação de implementação ou teste B08/B16. PREVIEW-01 aprovado por Maria em 30/12/2026 às 23h15 BRT: Preview Web automático para PR confiável do próprio repositório, URL distinta no Vercel Hobby e backend Supabase de demo compartilhado somente para validação sintética com Auth/RLS; sem promoção de entrega, migrations automáticas, forks, outros projetos ou gasto. Credencial automática do ambiente protegido requer escopo autorizado e leitura viva Hobby; autorização temporária manual anterior não se amplia ao fluxo automático. Aceite live pendente. B10.2 aprovado por Maria em 31/12/2026: aprovação individual e em lote com falhas independentes por ocorrência; devolução e nova tentativa preservam etapas já concluídas, autoria, datas e histórico; sem crédito duplicado. Validação operacional pendente.",
+  "approval_scope": "ADR-020 GitHub Actions e entrega automatizada após autorização explícita de release aprovada por Maria; preservar decisões anteriores e preservar o gate de release. Restrição adicional confirmada por Maria: nenhum serviço/assinatura/plano pago; no máximo um domínio opcional mediante aprovação de nome e preço, nenhuma aquisição autorizada. ADR-021 segue proposta. Subdecisão de e-mail da ADR-021 aprovada por Maria: Brevo Free, SMTP no Supabase Auth e API REST HTTPS via Edge Functions para e-mails próprios. Subdecisão Mobile aprovada por Maria: execução/validação em emulador e aparelho físico, Maestro/GitHub Actions, código público e vídeo; sem distribuição pública, lojas ou cadastro de distribuição; APK de distribuição e EAS Build opcionais. Vercel Hobby acadêmico não comercial (CLI externa, HTTPS, sem auto-deploy) e Supabase local dev/CI isolado + um único projeto remoto Free exclusivo de demo se houver vaga: decisões já tomadas, reafirmadas por Maria em 27/12/2026 às 14h39 BRT, sem alterar outros projetos, plano pago/trial/cartão/domínio pago obrigatório; elegibilidade, provisionamento e gates pendentes. Agendamento S1-04 aprovado posteriormente em 31/12/2026 às 20h59 BRT: Supabase Cron horário, janela local IANA de 30 dias (hoje+29), retomada prospectiva sem inventar ocorrências ou pontos passados; implementação/validação e ativação remota separadas, mudança de fuso pendente. Nenhuma ADR integral adicional. TIMER-01 aprovado por Maria em 29/12/2026 às 12h00 BRT: somente §2 do documento Pendencias-Tecnicas-Hackathon-Propostas.md, sem aprovação de outras propostas nem confirmação de implementação ou teste B08/B16. PREVIEW-01 aprovado por Maria em 30/12/2026 às 23h15 BRT: Preview Web automático para PR confiável do próprio repositório, URL distinta no Vercel Hobby e backend Supabase de demo compartilhado somente para validação sintética com Auth/RLS; sem promoção de entrega, migrations automáticas, forks, outros projetos ou gasto. Credencial automática do ambiente protegido requer escopo autorizado e leitura viva Hobby; autorização temporária manual anterior não se amplia ao fluxo automático. Aceite live pendente. B10.2 aprovado por Maria em 31/12/2026: aprovação individual e em lote com falhas independentes por ocorrência; devolução e nova tentativa preservam etapas já concluídas, autoria, datas e histórico; sem crédito duplicado. Validação operacional pendente.",
   "adr": [
     {
       "id": "ADR-001",
@@ -884,7 +884,7 @@
     {
       "id": "ADR-021",
       "title": "Ambientes, deploy e agendamento",
-      "status": "proposta com aprovação parcial de e-mail, Mobile, Web, ambientes e exceção Preview-01; mecanismo/parâmetros de agendamento pendentes",
+      "status": "proposta com aprovações parciais de e-mail, Mobile, Web, ambientes, Preview-01 e S1-04; ativação/validação operacional e mudança de fuso pendentes",
       "approved_parts": [
         {
           "id": "EMAIL-01",
@@ -915,6 +915,12 @@
           "date": "2026-12-30",
           "decision": "Maria, 23h15 BRT: Preview Web automático por PR confiável do próprio repositório, URL HTTPS distinta no Vercel Hobby já existente, backend Supabase de demo único compartilhado para contas/dados sintéticos autorizados sob Auth/RLS; URLs distintas não isolam bancos. Gates main protegida, SHA revisado, Foundation verde, lineage de migrations compatível/readiness remota; não promover entrega, aplicar migrations/seed/reset/Edge/config/Cron automaticamente, criar projetos, incluir forks, expor credenciais administrativas ou gastar.",
           "implementation": "Validar build HTTPS/permissões/aliases e Auth/RLS live antes de aceite. Credencial automática padrão de ambiente protegido, team-read Hobby e ativação de escopo autorizada. Token repo-level temporário anteriormente autorizado apenas para workflows manuais protegidos até 05/01/2027 00h BRT (03h UTC), sem ampliação automática; autorização explícita específica necessária para uso automático."
+        },
+        {
+          "id": "S1-04",
+          "date": "2026-12-31",
+          "decision": "Maria, 20h59 BRT: Supabase Cron horário, data local IANA da família e 30 dias inclusivos (hoje+29), retomada exclusivamente prospectiva, sem fabricar ocorrências/realizações/pontos passados.",
+          "implementation": "Validar localmente em PostgreSQL 17, incluindo pg_cron real e concorrência. Migração e ativação remota exigem autorização separada; não expor RPC administrativo nem contratar serviços."
         }
       ]
     }
@@ -927,12 +933,12 @@
     "ADR-005-Gerenciador-De-Pacotes-Hackathon.md": "92095cf22b4aebbfa7dc1d351e486b7b0884e4681ebc6d682f6b7f95254e9e84",
     "ADR-006-Arquitetura-Interna-Hackathon.md": "931105f7b27b082eac9b6a8835a7a9d36118c3976bd2a641bad65c8bf168a73b",
     "ADR-007-Identidade-Acesso-Familiar-Hackathon.md": "d6b0d243e4836e0eb06e4492ae4018b734c0ae301d375c54f606ca5d43ced3a0",
-    "ADR-008-Tarefas-Rotina-Hackathon.md": "09d4c4d822a88ba8b1ec883f532ffba6a80b24c1922e2816880015b378068e1f",
+    "ADR-008-Tarefas-Rotina-Hackathon.md": "4e25cfc9d4cadada9053cc1a4a705b47dc0622ed641c04587ceb1c03f8cf36dc",
     "ADR-009-Gamificacao-Hackathon.md": "3b95822e30df1dae437f91b7d414271ba5db09a83bb394381b98ac23d21a8710",
     "ADR-010-Agenda-Escolar-Hackathon.md": "fc9bf7e73f1d03955a79e6495ee3118faf308c942b3f4ee8437c718889455de0",
     "ADR-011-Acessibilidade-Personalizacao-Hackathon.md": "9cc2004e54a40f44d78a0cc856daeedac61c0c1b480dd24f9aed57950316bc6c",
     "ADR-012-Alertas-Notificacoes-Hackathon.md": "64dde129126f05408690da77dd4241eef17b89969cd14d7694073880da4a634f",
-    "ADR-013-Geracao-Ocorrencias-Hackathon.md": "39e8ab3799269b78998243f13aecc96582ca9b11b3e303b0641e9e3c3c8ef276",
+    "ADR-013-Geracao-Ocorrencias-Hackathon.md": "3e502e1f3b70990c31a3a332966fb7c80b049c317080567cb551896412f5c2cc",
     "ADR-014-Carteira-Historico-Pontos-Hackathon.md": "7343ed77d157a957a23b880e414c2004974641637257768ab111627c1e7ddb9d",
     "ADR-015-Gerenciamento-Estado-Hackathon.md": "be4abfa9793b8fbf16cde613dacfa2641b046c20fff60e099f769a448fb1d31a",
     "ADR-016-Design-System-Hackathon.md": "b24470b1336344a7a08a34031a0e8c655df94d7d893e06c5d0e37811223bada7",
@@ -941,7 +947,7 @@
     "ADR-019-Estrategia-Testes-Hackathon.md": "ddac3929f7b86ad1b6798a8c20cde005af463b75a40d3c6473dc0753efb70025",
     "Modelo-Relacional-Hackathon.md": "625666b3c29994283d1d362436d2f5a5952a3b70bbd5023d1a83d5a9667813c3",
     "Diretriz-Avaliacao-Decisoes-Tecnicas.md": "e84445b97e3786a301b94269ac8b2851d1fe2d9cc3b101acb9f63fd9010d13c5",
-    "Indice-Decisoes-e-Rastreabilidade-Hackathon.md": "224478a4ac959e8f0ba0af6e1bfefd6157c1e5ede7569f66ef274a3d11a14ce4",
+    "Indice-Decisoes-e-Rastreabilidade-Hackathon.md": "254a020ced71e32d18bf0a70b4c1b2dc1e29d2818249484f20d8a12c0e87067b",
     "verificar_documentacao_hackathon.py": "2bb0e0f2d332c8151f60add0f485a0512ce88f130e7b4b0b64a854fda144bde6",
     "ADR-020-CI-CD-Hackathon.md": "07b5ac21828f89e161389df7c60ea21a9eb851ee3e1770ef93c8045b8f858ac7"
   }

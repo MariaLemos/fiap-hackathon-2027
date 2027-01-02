@@ -20,6 +20,7 @@ jest.mock('expo-router',()=>{
 test('home preserves visible, full-height primary links through the actual Expo Slot',async()=>{
  await render(<UIProvider><MobileNavigation><FamilyAccessProvider port={null} deviceLabel="Fixture"><HomeScreen/></FamilyAccessProvider></MobileNavigation></UIProvider>);
  const logo=screen.getByRole('link',{name:'CresceDia, voltar à tela inicial'});
+ expect(logo).toHaveProp('testID','brand-home-link');
  expect(logo).toHaveStyle({minHeight:48,minWidth:48,backgroundColor:'transparent'});
  await fireEvent.press(logo);expect(mockPush).toHaveBeenLastCalledWith('/');
  for(const [label,href] of [['Sou responsável','/entrar'],['Sou criança','/parear']]){

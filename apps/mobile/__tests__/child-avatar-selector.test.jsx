@@ -18,6 +18,9 @@ test('ícone escolhido segue com cadastro real do formulário, erro preserva, ca
   </UIProvider>;
  }
  await render(<Fixture/>);
+ for(const [key,label] of [['star','Estrela'],['heart','Coração'],['book','Livro'],['sports','Esportes'],['sleep','Lua'],['cat','Gato'],['butterfly','Borboleta'],['crown','Coroa']]){
+  expect(screen.getByRole('button',{name:label})).toHaveProp('testID','child-avatar-'+key);
+ }
  expect(screen.queryByText('Escolhido: Estrela')).toBeNull();
  expect(screen.getByRole('button',{name:'Estrela',selected:true})).toBeTruthy();
  for(const name of ['Coração','Livro','Esportes','Lua','Gato','Borboleta','Coroa'])expect(screen.getByRole('button',{name,selected:false})).toBeTruthy();

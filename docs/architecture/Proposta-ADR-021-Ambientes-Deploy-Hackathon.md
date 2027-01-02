@@ -1,6 +1,6 @@
 # Proposta ADR-021 — Ambientes, deploy, agendamento e operação
 
-- **Status:** Proposto — aprovações parciais vigentes: e-mail, estratégia Mobile, hospedagem Web Vercel Hobby e Supabase local/CI + demo remoto Free exclusivo (reafirmados em 27/12/2026). Somente a estratégia de agendamento (mecanismo, horizonte e frequência) aguarda decisão. Não é ADR integralmente aceito.
+- **Status:** Proposto — aprovações parciais vigentes: e-mail, estratégia Mobile, hospedagem Web Vercel Hobby e Supabase local/CI + demo remoto Free exclusivo (reafirmados em 27/12/2026). Agendamento S1-04 (Supabase Cron horário, janela local inclusiva de 30 dias, retomada prospectiva sem inventar passado) aprovado em 31/12/2026 às 20h59 BRT. A validação e ativação operacional, e política de alteração de fuso, seguem pendentes. Não é promovido a ADR integralmente aceito por este registro.
 - **Data:** 26/12/2026 (America/Sao_Paulo).
 - **Relacionado:** ADR-001/002/003/004/005/007/010/012/013/014/015/016/018/019; ADR-020 aceito em 27/12/2026.
 - **Requisitos:** TC-01–04, PA-01/06, CR-01, CR-08, PA-09, ET-01/02.
@@ -83,7 +83,7 @@ O anúncio de 19/11/2026 sobre a expansão progressiva da verificação Android 
 | Vercel Cron ou endpoint dedicado | Integra ao host Web e permite chamadas HTTP | Acopla geração compartilhada ao Web e configurações/limites do provedor |
 | Gerar somente ao ler | Sem scheduler | Contraria geração antecipada e deixa família depender do primeiro acesso; descartada por requisito de ADR-013 |
 
-Proposta: Supabase Cron, função transacional idempotente no Postgres, job periódico (sugestão horário, valor inicial a validar), não exposta ao cliente. Extensão/registro de job versionados. Regra de criação imediata pelo servidor e recuperação on-demand autorizada/manual complementam — não substituem — a geração antecipada. Cron não concede pontos. Não criar scheduler paralelo.
+S1-04 aprovado: Supabase Cron, função transacional idempotente privada no Postgres, job horário. Extensão/registro de job em operação separada, sujeita a autorização específica. Regra de criação imediata pelo servidor e recuperação on-demand autorizada/manual complementam — não substituem — a geração antecipada. Cron não concede pontos. Não criar scheduler paralelo.
 
 ### E-mail transacional
 
@@ -108,7 +108,7 @@ Supabase Auth padrão tem serviço de teste, somente envia a endereços de membr
 
 ## Decisão proposta
 
-**Proposta ainda pendente:** mecanismo de agendamento (Supabase Cron/pg_cron como alternativa recomendada), frequência, horizonte e política de fuso/lacunas; o ADR-013 mantém geração antecipada/janela móvel/snapshots. **Subdecisões aprovadas:** Vercel Hobby acadêmico para Web e Supabase local dev/CI + remoto Free exclusivo de demo, conforme reafirmação de Maria; estratégia mobile sem distribuição pública, com execução/testes e demonstração em vídeo; Brevo Free e mecanismos de envio. Nenhuma configuração ou provisionamento executado. GitHub Actions orquestra validação e release controlado conforme ADR-020 já aceito. Sem produção real, sem hospedagem do backend no Next. Usar exclusivamente planos gratuitos elegíveis, sem ativar cobrança por excedente ou upgrade; conferir quotas e condições antes da configuração. Se a opção não for gratuita no cenário real, avaliar alternativa gratuita. A única despesa que Maria admite considerar é até um domínio próprio opcional após aprovar nome/preço; não houve autorização de compra.
+**S1-04 aprovado em 31/12/2026:** Supabase Cron horário, horizonte de 30 dias inclusivos (hoje local + 29), fuso IANA da família, sem fabricar ocorrência ou ponto passado. A política de mudança de fuso e a ativação/validação operacional permanecem separadas; ADR-013 mantém geração antecipada/janela móvel/snapshots. **Subdecisões aprovadas:** Vercel Hobby acadêmico para Web e Supabase local dev/CI + remoto Free exclusivo de demo, conforme reafirmação de Maria; estratégia mobile sem distribuição pública, com execução/testes e demonstração em vídeo; Brevo Free e mecanismos de envio. Nenhuma configuração ou provisionamento executado. GitHub Actions orquestra validação e release controlado conforme ADR-020 já aceito. Sem produção real, sem hospedagem do backend no Next. Usar exclusivamente planos gratuitos elegíveis, sem ativar cobrança por excedente ou upgrade; conferir quotas e condições antes da configuração. Se a opção não for gratuita no cenário real, avaliar alternativa gratuita. A única despesa que Maria admite considerar é até um domínio próprio opcional após aprovar nome/preço; não houve autorização de compra.
 
 ### Matriz de ambientes
 
@@ -141,11 +141,11 @@ Não conectar PRs de fork a staging/demo. CI local permanece efêmero e não gra
 5. Smoke de demo com usuários sintéticos e teste de funcionalidade crítico pós-release; se falhar, bloquear anúncio como entrega. Web versão anterior pode voltar se compatível; DB não reverter destrutivamente/automaticamente, criar correção forward e restaurar somente com autorização e backup validado. Preservar compatibilidade do app Mobile com o backend da demonstração.
 6. Registrar versão/commit, URL de demo Web após provisionamento e gate autorizados, instruções de execução Mobile, critérios e evidências em README. Link final e vídeo <=15 min, GitHub público, formato .docx/.txt ou zip conforme PDF; não colocar .env/README solto na plataforma. A publicação/entrega acadêmica será conferida por Maria ou usuário autorizado.
 
-### Agendamento operacional proposto
+### Agendamento operacional aprovado (S1-04; ativação pendente)
 
-- Uma função servidor `extend_occurrence_window` (ou wrapper privado) executa para famílias ativas; usa fuso IANA do perfil familiar, intervalo móvel de 30 dias iniciais, inclusive hoje + 29; gerar com unicidade do ADR-013 e snapshots; transação por família/unidade, batches determinísticos e evitar sobreposição. Proposta inicial execução horária (até 24/dia), cada execução idempotente e limitada; ajustar com dados medidos, não otimizar prematuramente.
+- Uma função servidor `extend_occurrence_window` (ou wrapper privado) executa para famílias ativas; usa fuso IANA do perfil familiar, intervalo móvel de 30 dias aprovado, inclusive hoje + 29; gerar com unicidade do ADR-013 e snapshots; transação por família/unidade, batches determinísticos e evitar sobreposição. Execução horária aprovada (até 24/dia), cada execução idempotente e limitada; ajustar com dados medidos, não otimizar prematuramente.
 - Cadastro/atribuição/edição de tarefa materializa imediatamente oportunidades futuras ainda elegíveis, em transação; não aguardar cron. Testes com clock/data de referência injetável, janela, DST/fuso, corrida entre cron e edição, reinstalação e retomada.
-- Registrar métricas/logs sem PII (quantidade, duração, falha), inspecionar cron.job_run_details; recuperação por reexecutar job/endpoint administrativo privado autorizado. Job em plano Free pausado não executa; antes de demo restaurar serviço e compensar janela. Detalhe de extensão de lacunas e mudança de fuso está no caderno técnico proposto; não fabricar realizações.
+- Registrar métricas/logs sem PII (quantidade, duração, falha), inspecionar cron.job_run_details; recuperação do job privado autorizado a partir da data local atual, sem preencher lacuna passada. Job em plano Free pausado não executa; antes de demo restaurar serviço e recuperar a janela prospectiva. Mudança de fuso permanece pendente; não fabricar ocorrências ou realizações.
 - Não expor funções privilegiadas para clientes, não usar service_role em app nem endpoint Cron público sem autenticação.
 
 ## Justificativa
@@ -154,7 +154,7 @@ Não conectar PRs de fork a staging/demo. CI local permanece efêmero e não gra
 
 ## Consequências
 
-- Positivas: deploy determinístico controlado, URL HTTPS Web no Vercel Hobby aprovado + código Mobile reproduzível e vídeo, separação de dados, potencial cron centralizado (pendente), pipeline auditável.
+- Positivas: deploy determinístico controlado, URL HTTPS Web no Vercel Hobby aprovado + código Mobile reproduzível e vídeo, separação de dados, cron centralizado aprovado (ativação/validação pendentes), pipeline auditável.
 - Negativas: projeto Free pode pausar; integração de execução Android e validação física a verificar; SMTP exige conta/remetente autorizados; usuários anônimos exigem proteção. A configuração não foi executada, não houve teste de disponibilidade, compatibilidade ou custo da conta.
 
 ## Verificação antes do aceite de implementação
@@ -162,13 +162,13 @@ Não conectar PRs de fork a staging/demo. CI local permanece efêmero e não gra
 - Web acessível HTTPS no Vercel Hobby, após checagem de elegibilidade, provisionamento autorizado e gates; uma tela renderizada com shell Next e Tamagui, sessão e cache corretos. Mobile executa em emulador e aparelho físico com o mesmo backend de demo, autenticação/isolamento e fluxo crítico verificados. APK de distribuição, download público e cadastro de loja não integram o aceite.
 - CI não pode resetar ou gravar no demo, keys públicas nunca autorizam acesso a família errada; acesso revogado falha inclusive payload Realtime; branch indevida não publica.
 - Duas contas de adulto verificadas, criar família, convite para e-mail não membro do projeto, parear criança, revogar dispositivo; não depender de e-mail default restrito.
-- Após aprovação do mecanismo e parâmetros de agendamento: Cron roda e reexecuta sem duplicação; janela cobre hoje e futuros; falha e recuperação testadas no ambiente isolado; confirmar estado Free 1–2 dias antes da demo.
+- Após a aprovação S1-04, validar: Cron roda e reexecuta sem duplicação; janela cobre hoje e futuros; falha e recuperação testadas no ambiente isolado; confirmar estado Free 1–2 dias antes da demo.
 - Release registra SHA e smoke, ausência de segredos, instruções de execução Mobile e doc de entrega. Nenhuma promessa de 100% conformidade ou SLA.
 - Estimativa anterior de implantação/operação 7–12 h precisa ser recalibrada após a fundação; distribuição pública deixa de ser atividade prevista, mas validação Android continua. Não somar duas vezes se já contabilizado no backlog.
 
 ## Impacto documental caso aprovado
 
-Criar ADR-021 integralmente aceito somente após aprovação de todas as partes, com dependência do ADR-020 já aceito; executar revisão cruzada e gate. Subdecisões de e-mail e estratégia Mobile aprovadas por Maria em 27/12/2026, e escolha de Vercel Hobby e Supabase local/CI + demo Free reafirmada em 27/12 às 14h39 BRT e esclarecida em 14h40 como decisão já tomada, registradas no índice/registro. Complemento Mobile já existente no ADR-003; não alterar ADRs aceitos sem impacto concreto ou promover cron, frequência, horizonte e fuso/lacunas. O modelo continua proposto e ajustes físicos futuros requerem revisão semântica e gate. Não há implementação concluída por este registro.
+Criar ADR-021 integralmente aceito somente após aprovação de todas as partes, com dependência do ADR-020 já aceito; executar revisão cruzada e gate. Subdecisões de e-mail e estratégia Mobile aprovadas por Maria em 27/12/2026, e escolha de Vercel Hobby e Supabase local/CI + demo Free reafirmada em 27/12 às 14h39 BRT e esclarecida em 14h40 como decisão já tomada, registradas no índice/registro. Complemento Mobile já existente no ADR-003; não alterar ADRs aceitos sem impacto concreto ou promover a ativação remota de Cron sem autorização específica. O modelo continua proposto e ajustes físicos futuros requerem revisão semântica e gate. Não há implementação concluída por este registro.
 
 ## Referências consultadas em 26/12/2026
 

@@ -8,5 +8,5 @@ import { accessDestination } from './access-scope/access-destination';
 export function BrandHomeLink({children}:PropsWithChildren){
  const {Link}=useAppNavigation(),{state}=useFamilyAccess();
  const to=state.status==='ready'?accessDestination('home',state.context)??routes.home:routes.home;
- return <Link to={to} label="CresceDia, voltar à tela inicial" tone="logo">{children}</Link>;
+ return <Link to={to} label="CresceDia, voltar à tela inicial" tone="logo" testID="brand-home-link">{children}</Link>;
 }
