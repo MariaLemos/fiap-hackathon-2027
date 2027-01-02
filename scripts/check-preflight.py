@@ -98,6 +98,18 @@ def task_id_supported(selector, source):
     return bool(match and ("field(" + chr(96) + "steps.${i}." + match[1] + chr(96)) in source)
 
 
+def reward_id_supported(selector, editor, field):
+    # Same Field component used by B09, but only explicit B11 field declarations
+    # with testPrefix="reward" and the actual ID expression are accepted.
+    if not selector.startswith("reward-") or "testID={testPrefix+'-'+name.replaceAll('.','-')}" not in field:
+        return False
+    for declaration in re.findall(r"<Field\b[^>]*?/>", editor, re.DOTALL):
+        name = re.search(r'\bname="([A-Za-z][A-Za-z0-9]*)"', declaration)
+        if name and 'testPrefix="reward"' in declaration and selector == "reward-" + name.group(1):
+            return True
+    return False
+
+
 def ui_test_sources(root):
     return "\n".join(
         path.read_text(encoding="utf-8")
@@ -330,6 +342,8 @@ def check_sources():
                        cwd=ROOT, check=True, env={}, timeout=20)
     static = explicit_test_ids(ui_test_sources(ROOT))
     task_source = task_editor_source(ROOT)
+    reward_editor = (ROOT / "packages/presentation/src/rewards/reward-editor.tsx").read_text(encoding="utf-8")
+    reward_field = (ROOT / "packages/presentation/src/task-groups/field.tsx").read_text(encoding="utf-8")
     smoke = (ROOT / "scripts/android-foundation-smoke.sh").read_text(encoding="utf-8")
     # Extract explicit -e KEY=value bindings from the invocation of each flow.
     commands = re.sub(r"\\\n\s*", " ", smoke).splitlines()
@@ -344,7 +358,8 @@ def check_sources():
         bindings = set(re.findall(r'''-e\s+["']?([A-Z][A-Z0-9_]*)=''', call[0]))
         if variables - bindings:
             raise ValueError(f"Unbound Maestro fixture variables: {path.name}: {sorted(variables - bindings)}")
-        missing = sorted(i for i in ids if i not in static and not task_id_supported(i, task_source))
+        missing = sorted(i for i in ids if i not in static and not task_id_supported(i, task_source)
+                         and not reward_id_supported(i, reward_editor, reward_field))
         if missing:
             raise ValueError(f"Unknown explicit testIDs: {path.name}: {missing}")
     print(f"Preflight: {len(files)} SQL sources, {len(workflow_docs)} workflows, {len(flows)} Maestro flows; explicit ID/env contracts consistent.")
@@ -367,6 +382,13 @@ def self_test():
     assert explicit_test_ids('<AccessField testID="guardian-email"/>') == {"guardian-email"}
     assert not task_id_supported("task-unknown", "field('title', 'Title')")
     assert task_id_supported("task-title", "field('title', 'Title')")
+    reward_editor = '<Field name="title" testPrefix="reward"/><Field name="cost" testPrefix="reward"/>'
+    reward_field = "testID={testPrefix+'-'+name.replaceAll('.','-')}"
+    assert reward_id_supported("reward-title", reward_editor, reward_field)
+    assert reward_id_supported("reward-cost", reward_editor, reward_field)
+    assert not reward_id_supported("reward-unknown", reward_editor, reward_field)
+    assert not reward_id_supported("reward-cost", reward_editor.replace('testPrefix="reward"','testPrefix="group"'), reward_field)
+    assert not reward_id_supported("reward-title", reward_editor, 'testID={name}')
     from tempfile import TemporaryDirectory
     with TemporaryDirectory() as directory:
         root = Path(directory)

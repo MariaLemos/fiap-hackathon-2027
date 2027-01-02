@@ -3,8 +3,8 @@ import { BrandText,Feedback,Surface,AccessPanel,RoutineColumns,RoutineFlex,useRo
 import { routes } from '../navigation';
 import { Shell } from './shell';
 import { NavLink } from './nav-link';
-export function SectionScreen({ section }: { section: 'agenda' | 'rewards' | 'settings' }) {
-  const titles = { agenda: 'Agenda escolar', rewards: 'Recompensas', settings: 'Configurações' };
+export function SectionScreen({ section }: { section: 'agenda' | 'settings' }) {
+  const titles = { agenda: 'Agenda escolar', settings: 'Configurações' };
   const wide=useRoutineWide(),settings=section==='settings';
   return <Shell><AccessPanel wide={settings}><BrandText title>{titles[section]}</BrandText>{settings?<>
     <Surface><RoutineColumns wide={wide} testID="settings-actions">

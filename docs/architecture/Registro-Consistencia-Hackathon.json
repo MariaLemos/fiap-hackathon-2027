@@ -878,7 +878,9 @@
     "ADR-003-Framework-Mobile-Hackathon.md",
     "ADR-008-Tarefas-Rotina-Hackathon.md",
     "ADR-015-Gerenciamento-Estado-Hackathon.md",
-    "Modelo-Relacional-Hackathon.md"
+    "Modelo-Relacional-Hackathon.md",
+    "ADR-009-Gamificacao-Hackathon.md",
+    "ADR-014-Carteira-Historico-Pontos-Hackathon.md"
   ],
   "pending_decisions": [
     {
@@ -934,12 +936,12 @@
     "ADR-006-Arquitetura-Interna-Hackathon.md": "931105f7b27b082eac9b6a8835a7a9d36118c3976bd2a641bad65c8bf168a73b",
     "ADR-007-Identidade-Acesso-Familiar-Hackathon.md": "d6b0d243e4836e0eb06e4492ae4018b734c0ae301d375c54f606ca5d43ced3a0",
     "ADR-008-Tarefas-Rotina-Hackathon.md": "4e25cfc9d4cadada9053cc1a4a705b47dc0622ed641c04587ceb1c03f8cf36dc",
-    "ADR-009-Gamificacao-Hackathon.md": "3b95822e30df1dae437f91b7d414271ba5db09a83bb394381b98ac23d21a8710",
+    "ADR-009-Gamificacao-Hackathon.md": "648917a37fedcd8bf308f3404cc02ee50879a9a931b5604e19ea317aee31e810",
     "ADR-010-Agenda-Escolar-Hackathon.md": "fc9bf7e73f1d03955a79e6495ee3118faf308c942b3f4ee8437c718889455de0",
     "ADR-011-Acessibilidade-Personalizacao-Hackathon.md": "9cc2004e54a40f44d78a0cc856daeedac61c0c1b480dd24f9aed57950316bc6c",
     "ADR-012-Alertas-Notificacoes-Hackathon.md": "64dde129126f05408690da77dd4241eef17b89969cd14d7694073880da4a634f",
     "ADR-013-Geracao-Ocorrencias-Hackathon.md": "3e502e1f3b70990c31a3a332966fb7c80b049c317080567cb551896412f5c2cc",
-    "ADR-014-Carteira-Historico-Pontos-Hackathon.md": "7343ed77d157a957a23b880e414c2004974641637257768ab111627c1e7ddb9d",
+    "ADR-014-Carteira-Historico-Pontos-Hackathon.md": "c5acc4c448cdd8cc754fb30781d9ca11817900a480de3bd342a426bc367eb28b",
     "ADR-015-Gerenciamento-Estado-Hackathon.md": "be4abfa9793b8fbf16cde613dacfa2641b046c20fff60e099f769a448fb1d31a",
     "ADR-016-Design-System-Hackathon.md": "b24470b1336344a7a08a34031a0e8c655df94d7d893e06c5d0e37811223bada7",
     "ADR-017-Formularios-Validacao-Hackathon.md": "93987dc5aa324fd19a785e2006434a03676f3d9c35712131047cf4228a09ee84",
@@ -947,7 +949,7 @@
     "ADR-019-Estrategia-Testes-Hackathon.md": "ddac3929f7b86ad1b6798a8c20cde005af463b75a40d3c6473dc0753efb70025",
     "Modelo-Relacional-Hackathon.md": "625666b3c29994283d1d362436d2f5a5952a3b70bbd5023d1a83d5a9667813c3",
     "Diretriz-Avaliacao-Decisoes-Tecnicas.md": "e84445b97e3786a301b94269ac8b2851d1fe2d9cc3b101acb9f63fd9010d13c5",
-    "Indice-Decisoes-e-Rastreabilidade-Hackathon.md": "254a020ced71e32d18bf0a70b4c1b2dc1e29d2818249484f20d8a12c0e87067b",
+    "Indice-Decisoes-e-Rastreabilidade-Hackathon.md": "f66041499c7bc88d0bd691e7915a367f24320a02aa198fc321748ba251d8795c",
     "verificar_documentacao_hackathon.py": "2bb0e0f2d332c8151f60add0f485a0512ce88f130e7b4b0b64a854fda144bde6",
     "ADR-020-CI-CD-Hackathon.md": "07b5ac21828f89e161389df7c60ea21a9eb851ee3e1770ef93c8045b8f858ac7"
   }

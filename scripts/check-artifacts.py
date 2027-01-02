@@ -10,13 +10,13 @@ from pathlib import Path
 
 SCREENSHOTS = {
     "maestro": {"b03-login-android", "b04-inicio", "b04-familia-android", "b04-crianca-android", "b04-revogado-android",
-                "b05-aceito", "b06-quick-form-android", "b06-tarefa-android", "b06-arquivado-android", "b07-meu-dia-android", "b07-semana-android", "b08-guiada-android", "b08-foco-android", "b09-escolha-android", "b09-ordem-android", "b10-concluida-android", "b10-carteira-android", "b10-lote-android"},
+                "b05-aceito", "b06-quick-form-android", "b06-tarefa-android", "b06-arquivado-android", "b07-meu-dia-android", "b07-semana-android", "b08-guiada-android", "b08-foco-android", "b09-escolha-android", "b09-ordem-android", "b10-concluida-android", "b10-carteira-android", "b10-lote-android", "b11-catalogo-android", "b11-confirmar-resgate-android", "b11-historico-android", "b11-entrega-android"},
     "cypress": {"b04-modal-fixture-1280", "b04-modal-fixture-320", "b04-configuracoes-fixture-1280", "b04-configuracoes-fixture-320", "b05-coordenacao-fixture-1280", "b05-coordenacao-fixture-320", "b03-login-320", "b03-login-1280", "b03-home-320", "b03-home-1280", "b03-entrada-crianca-320", "b04-familia-1280", "b04-familia-320", "b04-crianca-320",
                 "b04-revogado-320", "b06-quick-form-360", "b06-quick-form-360-bottom", "b06-quick-form-320", "b06-quick-form-320-bottom", "b06-lista-1280", "b06-lista-320", "b07-semana-1280", "b07-semana-320",
-                "b07-meu-dia-320", "b07-meu-dia-1280", "b08-guiada-320", "b08-guiada-1280", "b08-foco-320", "b08-foco-1280", "b09-grupos-1280", "b09-escolhas-320", "b09-escolhas-1280", "b10-concluida-320", "b10-aguardando-320", "b10-carteira-1280", "b10-devolvida-320", "b10-retomadas-anteriores-320", "b10-lote-1280"},
+                "b07-meu-dia-320", "b07-meu-dia-1280", "b08-guiada-320", "b08-guiada-1280", "b08-foco-320", "b08-foco-1280", "b09-grupos-1280", "b09-escolhas-320", "b09-escolhas-1280", "b10-concluida-320", "b10-aguardando-320", "b10-carteira-1280", "b10-devolvida-320", "b10-retomadas-anteriores-320", "b10-lote-1280", "b11-catalogo-1280", "b11-confirmar-resgate-320", "b11-historico-320", "b11-irmaos-isolados-360", "b11-entregue-arquivada-360"},
 }
-FLOWS = {"foundation", "b04-revoked", "b05-issue", "b05-accept", "b06-task-definition", "b07-routine", "b08-guided", "b09-choices", "b10-completion"}
-FLOW_DIRS = {"revoked": "b04-revoked", "b06": "b06-task-definition", "b07": "b07-routine", "b08": "b08-guided", "b09": "b09-choices", "b10": "b10-completion"}
+FLOWS = {"foundation", "b04-revoked", "b05-issue", "b05-accept", "b06-task-definition", "b07-routine", "b08-guided", "b09-choices", "b10-completion", "b11-rewards"}
+FLOW_DIRS = {"revoked": "b04-revoked", "b06": "b06-task-definition", "b07": "b07-routine", "b08": "b08-guided", "b09": "b09-choices", "b10": "b10-completion", "b11": "b11-rewards"}
 IDS = {"guardian-email", "guardian-password", "child-code", "invite-email", "accept-email",
        "accept-password", "accept-name", "accept-code", "invite-accept-submit", "task-title",
        "task-durationMinutes", "task-points", "task-scheduledTime",
@@ -24,7 +24,7 @@ IDS = {"guardian-email", "guardian-password", "child-code", "invite-email", "acc
        "task-steps-0-durationMinutes", "task-save-edit-shortcut",
        "family-profile-access-0", "family-profile-access-1", "family-settings", "family-signout",
        "routine-open-featured", "guided-start", "guided-timer-start", "guided-timer-pause",
-       "guided-timer-resume", "guided-focus-enter", "guided-focus-exit", "guided-step-done", "guided-clock-value", "guided-submit", "guided-resume", "guardian-batch-approval", "batch-review", "batch-confirm"}
+       "guided-timer-resume", "guided-focus-enter", "guided-focus-exit", "guided-step-done", "guided-clock-value", "guided-submit", "guided-resume", "guardian-batch-approval", "batch-review", "batch-confirm", "new-reward", "reward-editor", "reward-title", "reward-cost", "reward-editor-save", "family-rewards", "confirm-reward-redemption", "points-history-toggle", "confirm-reward-fulfillment-submit", "confirm-reward-archive-submit"}
 COMMANDS = {"defineVariablesCommand", "applyConfigurationCommand", "launchAppCommand",
             "assertConditionCommand", "tapOnElement", "inputTextCommand", "hideKeyboardCommand", "hideKeyboard",
             "scrollUntilVisibleCommand", "scrollUntilVisible", "extendedWaitUntilCommand", "extendedWaitUntil", "takeScreenshotCommand",
@@ -64,7 +64,7 @@ LABELS = {"Selecionar atividades (2)", "Selecionar até 50", "2 de 2 confirmaç�
           "Modo foco", "Etapas da atividade", "Precisa de ajuda?", "Peça ajuda a um responsável por perto.",
           "Concluída", "Iniciar relógio", "Pausar relógio", "Retomar relógio", "Entrar no foco",
           "Sair do foco", "Marcar etapa como feita", "Eu escolho", "Sua escolha", "ETAPA 1 DE 1",
-          "Tudo pronto?", "Atividade concluída!", "Aguardando confirmação", "Confirmar aprovação?", "Confirmar conclusão?", "Confirmar"}
+          "Tudo pronto?", "Atividade concluída!", "Aguardando confirmação", "Confirmar aprovação?", "Confirmar conclusão?", "Confirmar", "Gerenciar recompensas", "Catálogo da família", "Recompensas", "Meus pontos", "Confirmar resgate", "Resgatado por você", "Aguardando entrega", "Resgates", "Confirmar entrega", "Entregue", "Faltam 6 pontos.", "Nenhuma recompensa resgatada ainda.", "Catálogo", "Arquivar recompensa?", "Nenhuma recompensa cadastrada.", "Histórico de pontos"}
 CLASSES = {"android.view.View", "android.view.ViewGroup", "android.widget.TextView",
            "android.widget.EditText", "android.widget.Button", "android.widget.ImageView",
            "android.widget.ScrollView", "android.widget.HorizontalScrollView",
@@ -75,7 +75,7 @@ CLASSES = {"android.view.View", "android.view.ViewGroup", "android.widget.TextVi
            "TextView", "EditText", "View", "ViewGroup", "Button", "ScrollView"}
 BUTTON_IDS = {"family-profile-access-0", "family-profile-access-1", "family-settings", "family-signout", "invite-accept-submit", "task-save-edit-shortcut", "routine-open-featured", "guided-start", "guided-timer-start",
               "guided-timer-pause", "guided-timer-resume", "guided-focus-enter", "guided-focus-exit", "guided-step-done", "guided-submit",
-              "task-definition-edit", "task-definition-archive", "task-category-selector", "task-difficulty-selector", "task-date-toggle", "task-time-toggle", "task-repeat-toggle", "task-customize", "task-save-submit", "routine-week-new-task", "routine-week-manage-tasks"}
+              "task-definition-edit", "task-definition-archive", "task-category-selector", "task-difficulty-selector", "task-date-toggle", "task-time-toggle", "task-repeat-toggle", "task-customize", "task-save-submit", "routine-week-new-task", "routine-week-manage-tasks", "new-reward", "reward-editor-save", "family-rewards", "confirm-reward-redemption", "points-history-toggle", "confirm-reward-fulfillment-submit", "confirm-reward-archive-submit"}
 DYNAMIC_LABELS = {"Família Android": "[família fixture]",
                   "Tarefas de Família Android": "Tarefas de [família fixture]",
                   "Responsáveis de Família Android": "Responsáveis de [família fixture]",
@@ -103,7 +103,7 @@ DYNAMIC_LABELS = {"Família Android": "[família fixture]",
                   "Aprovar Organizar materiais de Criança Android A": "Aprovar [atividade aprovação fixture] de [criança fixture A]",
                   "Concluir pela criança Guardar mochila de Criança Android A": "Concluir pela criança [atividade assistida fixture] de [criança fixture A]",
                   "0 pontos": "[saldo fixture 0]", "3 pontos": "[saldo fixture 3]",
-                  "8 pontos": "[saldo fixture 8]", "15 pontos": "[saldo fixture 15]", "17 pontos": "[saldo fixture 17]"}
+                  "8 pontos": "[saldo fixture 8]", "15 pontos": "[saldo fixture 15]", "17 pontos": "[saldo fixture 17]", "Cinema em familia": "[recompensa fixture]", "Resgatar Cinema em familia": "Resgatar [recompensa fixture]", "Registrar entrega de Cinema em familia": "Registrar entrega de [recompensa fixture]", "Arquivar Cinema em familia": "Arquivar [recompensa fixture]", "6 pontos · Criança Android A": "[custo fixture] · [criança fixture A]", "6 pontos": "[custo fixture 6]", "11 pontos": "[saldo fixture 11]", "-6 pontos": "[débito fixture 6]", "+2 pontos": "[crédito fixture 2]"}
 
 
 # The bare synthetic title Organizar materiais is shared by B09 and B10;
@@ -441,10 +441,18 @@ def self_test():
         (b10/"b10-concluida-android.png").write_bytes(image)
         (b10/"b10-carteira-android.png").write_bytes(image)
         (b10/"b10-lote-android.png").write_bytes(image)
+        b11 = raw/"b11"; b11.mkdir()
+        (b11/"report.xml").write_text('<testsuites><testsuite tests="1" failures="0"><testcase name="secret-test-name" status="SUCCESS"/></testsuite></testsuites>')
+        (b11/"commands.json").write_text(json.dumps([
+            {"command":{"assertConditionCommand":{"condition":{"visible":{"textRegex":"-6 pontos"}}}},"metadata":{"status":"COMPLETED"}},
+            {"command":{"tapOnElement":{"selector":{"idRegex":"confirm-reward-fulfillment-submit","text":values[0]}}},"metadata":{"status":"COMPLETED"}},
+            {"command":{"inputTextCommand":{"text":values[3]}},"metadata":{"status":"COMPLETED"}}]))
+        for name in ("b11-catalogo-android.png", "b11-confirmar-resgate-android.png", "b11-historico-android.png", "b11-entrega-android.png", "b11-unapproved-secret.png"):
+            (b11/name).write_bytes(image)
         for name in ("b03-login-android.png","b04-familia-android.png","b06-quick-form-android.png","step-003-inputText-failed.png","b05-convite.png"):
             (raw/name).write_bytes(image)
         sanitize(raw,safe,"maestro")
-        assert {p.name for p in safe.iterdir()} == {"foundation.commands.json","foundation.report.xml","diagnostic-categories.json","b03-login-android.png","b04-familia-android.png","b06-quick-form-android.png","b05-accept.hierarchies.json", "b07-routine.report.xml", "b07-routine.commands.json", "b07-meu-dia-android.png", "b07-semana-android.png", "b08-guided.report.xml", "b08-guided.commands.json", "b08-guiada-android.png", "b08-foco-android.png", "b09-choices.report.xml", "b09-choices.commands.json", "b09-escolha-android.png", "b09-ordem-android.png", "b10-completion.report.xml", "b10-completion.commands.json", "b10-concluida-android.png", "b10-carteira-android.png", "b10-lote-android.png"}
+        assert {p.name for p in safe.iterdir()} == {"foundation.commands.json","foundation.report.xml","diagnostic-categories.json","b03-login-android.png","b04-familia-android.png","b06-quick-form-android.png","b05-accept.hierarchies.json", "b07-routine.report.xml", "b07-routine.commands.json", "b07-meu-dia-android.png", "b07-semana-android.png", "b08-guided.report.xml", "b08-guided.commands.json", "b08-guiada-android.png", "b08-foco-android.png", "b09-choices.report.xml", "b09-choices.commands.json", "b09-escolha-android.png", "b09-ordem-android.png", "b10-completion.report.xml", "b10-completion.commands.json", "b10-concluida-android.png", "b10-carteira-android.png", "b10-lote-android.png", "b11-rewards.report.xml", "b11-rewards.commands.json", "b11-catalogo-android.png", "b11-confirmar-resgate-android.png", "b11-historico-android.png", "b11-entrega-android.png"}
         for path in safe.iterdir():
             assert all(value.encode() not in path.read_bytes() for value in values)
         result = json.loads((safe/"foundation.commands.json").read_bytes())
@@ -479,6 +487,14 @@ def self_test():
         b10_trace = json.loads((safe/"b10-completion.commands.json").read_bytes())
         assert b10_trace[0]["selectorLabels"] == ["[saldo fixture 15]"]
         assert b10_trace[0]["status"] == "COMPLETED"
+        b11_trace = json.loads((safe/"b11-rewards.commands.json").read_bytes())
+        assert b11_trace[0]["selectorLabels"] == ["[débito fixture 6]"]
+        assert b11_trace[1]["selectorIds"] == ["confirm-reward-fulfillment-submit"]
+        assert safe_label("Resgatar Cinema em familia") == "Resgatar [recompensa fixture]"
+        assert safe_label("Resgatar "+values[0]) is None
+        assert safe_id("redeem-reward-"+values[3]) is None
+        assert hierarchy({"class":"android.widget.EditText","resourceId":"reward-title","text":values[3]})["editable"] is True
+        assert "label" not in hierarchy({"class":"android.widget.EditText","resourceId":"reward-title","text":values[3]})
         assert safe_label("Organizar materiais") == "[atividade fixture]"
         assert safe_label("2. Organizar materiais") == "2. [atividade flexível fixture 1]"
         assert safe_label("Aprovar Organizar materiais de Criança Android A") == "Aprovar [atividade aprovação fixture] de [criança fixture A]"
@@ -488,10 +504,10 @@ def self_test():
         assert clock_trace[1]["command"] == "evalScriptCommand" and clock_trace[2]["command"] == "assertTrueCommand"
         assert "FixturePassword-Example!" not in json.dumps(clock_trace)
         web = base/"web"; web.mkdir()
-        for name in ("b04-modal-fixture-1280.png","b04-modal-fixture-320.png","b04-configuracoes-fixture-1280.png","b04-configuracoes-fixture-320.png","b05-coordenacao-fixture-1280.png","b05-coordenacao-fixture-320.png","b03-login-320.png","b03-login-1280.png","b04-familia-1280.png","b06-quick-form-360.png","b06-quick-form-360-bottom.png","b06-quick-form-320.png","b06-quick-form-320-bottom.png","b06-lista-320.png","b05-aceite-erro-320.png","b05-coordenacao-1280.png","failed (failed).png","b07-semana-320.png","b07-meu-dia-1280.png","b07-login.png","b08-guiada-320.png","b08-foco-1280.png","b09-grupos-1280.png","b09-escolhas-320.png","b09-escolhas-1280.png","b10-concluida-320.png","b10-aguardando-320.png","b10-carteira-1280.png","b10-devolvida-320.png","b10-retomadas-anteriores-320.png","b10-lote-1280.png"):
+        for name in ("b04-modal-fixture-1280.png","b04-modal-fixture-320.png","b04-configuracoes-fixture-1280.png","b04-configuracoes-fixture-320.png","b05-coordenacao-fixture-1280.png","b05-coordenacao-fixture-320.png","b03-login-320.png","b03-login-1280.png","b04-familia-1280.png","b06-quick-form-360.png","b06-quick-form-360-bottom.png","b06-quick-form-320.png","b06-quick-form-320-bottom.png","b06-lista-320.png","b05-aceite-erro-320.png","b05-coordenacao-1280.png","failed (failed).png","b07-semana-320.png","b07-meu-dia-1280.png","b07-login.png","b08-guiada-320.png","b08-foco-1280.png","b09-grupos-1280.png","b09-escolhas-320.png","b09-escolhas-1280.png","b10-concluida-320.png","b10-aguardando-320.png","b10-carteira-1280.png","b10-devolvida-320.png","b10-retomadas-anteriores-320.png","b10-lote-1280.png", "b11-catalogo-1280.png", "b11-confirmar-resgate-320.png", "b11-historico-320.png", "b11-irmaos-isolados-360.png", "b11-entregue-arquivada-360.png", "b11-other-unapproved.png"):
             (web/name).write_bytes(image)
         sanitize(web,base/"web-safe","cypress")
-        assert {p.name for p in (base/"web-safe").iterdir()} == {"b04-modal-fixture-1280.png","b04-modal-fixture-320.png","b04-configuracoes-fixture-1280.png","b04-configuracoes-fixture-320.png","b05-coordenacao-fixture-1280.png","b05-coordenacao-fixture-320.png","b03-login-320.png","b03-login-1280.png","b04-familia-1280.png","b06-quick-form-360.png","b06-quick-form-360-bottom.png","b06-quick-form-320.png","b06-quick-form-320-bottom.png","b06-lista-320.png","b07-semana-320.png","b07-meu-dia-1280.png","b08-guiada-320.png","b08-foco-1280.png","b09-grupos-1280.png","b09-escolhas-320.png","b09-escolhas-1280.png","b10-concluida-320.png","b10-aguardando-320.png","b10-carteira-1280.png","b10-devolvida-320.png","b10-retomadas-anteriores-320.png","b10-lote-1280.png"}
+        assert {p.name for p in (base/"web-safe").iterdir()} == {"b04-modal-fixture-1280.png","b04-modal-fixture-320.png","b04-configuracoes-fixture-1280.png","b04-configuracoes-fixture-320.png","b05-coordenacao-fixture-1280.png","b05-coordenacao-fixture-320.png","b03-login-320.png","b03-login-1280.png","b04-familia-1280.png","b06-quick-form-360.png","b06-quick-form-360-bottom.png","b06-quick-form-320.png","b06-quick-form-320-bottom.png","b06-lista-320.png","b07-semana-320.png","b07-meu-dia-1280.png","b08-guiada-320.png","b08-foco-1280.png","b09-grupos-1280.png","b09-escolhas-320.png","b09-escolhas-1280.png","b10-concluida-320.png","b10-aguardando-320.png","b10-carteira-1280.png","b10-devolvida-320.png","b10-retomadas-anteriores-320.png","b10-lote-1280.png", "b11-catalogo-1280.png", "b11-confirmar-resgate-320.png", "b11-historico-320.png", "b11-irmaos-isolados-360.png", "b11-entregue-arquivada-360.png"}
         (raw/"secret.env").write_text(values[1])
         try:
             sanitize(raw,base/"blocked","maestro")

@@ -27,4 +27,7 @@ export { TaskGroupsScreen } from './task-groups/task-groups-screen';
 export { ChildChoicesSection } from './task-groups/child-choices-section';
 export { GroupEditor } from './task-groups/group-editor';
 export { GroupTemplateEditor } from './task-groups/group-template-editor';
+
+export { ChildRewardsScreen } from './rewards/child-rewards-screen';
+export { GuardianRewardsScreen } from './rewards/guardian-rewards-screen';
 export { BrandHomeLink } from './brand-home-link';

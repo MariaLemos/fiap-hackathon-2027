@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""CI-only populated B10.2 migration upgrade; never target a linked database."""
+"""CI-only populated B10.2/B11 migration upgrade; never target a linked database."""
 import json
 import os
 from pathlib import Path
@@ -7,6 +7,78 @@ import subprocess
 
 BEFORE_VERSION = "20261228211000"
 UPGRADE_VERSION = "20261228212000"
+# This B11 candidate extends the same populated upgrade; no additional reset.
+# The v7 migration is conditional on the exact Cron prefix being integrated.
+B11_VERSION = "20261228215000"
+B11_MIGRATION = "20261228215000_rewards_redemptions.sql"
+
+LEGACY_HISTORY = """
+begin;
+set local role authenticated;
+do $b11$ begin perform set_config('request.jwt.claim.sub','31000000-0000-4000-8000-000000000001',true); end $b11$;
+select public.get_points_history((select id from public.profiles where display_name='B10 upgrade child'));
+rollback;
+"""
+
+B11_REDEMPTION_CHECK = """
+begin;
+set local role authenticated;
+do $b11$
+declare fam uuid; kid uuid; offer uuid:='31000000-0000-4000-8000-000000000011';
+ op uuid:='31000000-0000-4000-8000-000000000012';
+ legacy jsonb; movements jsonb; redeemed jsonb; replay jsonb; debit jsonb; redemption_id uuid;
+ old_rows jsonb; new_rows jsonb;
+begin
+ perform set_config('request.jwt.claim.sub','31000000-0000-4000-8000-000000000001',true);
+ select id into strict fam from public.families where name='B10 upgrade family';
+ select id into strict kid from public.profiles where display_name='B10 upgrade child';
+ select jsonb_agg(to_jsonb(h) order by h.id) into old_rows from public.points_history_entries h where h.child_profile_id=kid;
+ if jsonb_array_length(old_rows) is distinct from 3 or exists(
+   select 1 from jsonb_array_elements(old_rows) h where h->'reward_redemption_id' is distinct from 'null'::jsonb
+   or (h->>'amount')::bigint<=0 or h->>'task_occurrence_id' is null)
+ then raise exception 'historic B10 ledger origin missing'; end if;
+ legacy:=public.get_points_history(kid);
+ movements:=public.get_points_movements(kid);
+ if legacy->>'ok' is distinct from 'true' or movements->>'ok' is distinct from 'true'
+   or jsonb_array_length(legacy->'data'->'entries') is distinct from 3
+   or (select jsonb_agg(v-'kind' order by n) from jsonb_array_elements(movements->'data'->'entries') with ordinality e(v,n))
+      is distinct from legacy->'data'->'entries'
+ then raise exception 'legacy history changed before redeemed reward'; end if;
+ if public.save_reward(fam,offer,null,'Upgrade reward',null,'star','4')->>'ok' is distinct from 'true'
+ then raise exception 'upgrade reward creation failed'; end if;
+ perform set_config('request.jwt.claim.sub','31000000-0000-4000-8000-000000000002',true);
+ redeemed:=public.redeem_reward(fam,kid,offer,op,'1','4');
+ if redeemed->>'ok' is distinct from 'true' or redeemed->'data'->>'balance' is distinct from '11'
+ then raise exception 'upgraded wallet debit failed'; end if;
+ redemption_id:=(redeemed->'data'->'redemption'->>'id')::uuid;
+ replay:=public.redeem_reward(fam,kid,offer,op,'1','4');
+ if replay is distinct from redeemed then raise exception 'upgraded redemption replay charged again'; end if;
+ if public.get_points_history() is distinct from legacy then raise exception 'B10 credit API changed after debit'; end if;
+ movements:=public.get_points_movements();
+ if movements->>'ok' is distinct from 'true'
+   or jsonb_array_length(movements->'data'->'entries') is distinct from 4
+   or (select sum((v->>'amount')::bigint) from jsonb_array_elements(movements->'data'->'entries') v) is distinct from 11
+   or (select jsonb_agg(v-'kind' order by n) from jsonb_array_elements(movements->'data'->'entries') with ordinality e(v,n)
+       where v->>'kind'='credit') is distinct from legacy->'data'->'entries'
+ then raise exception 'B11 signed history does not reconcile'; end if;
+ select v into strict debit from jsonb_array_elements(movements->'data'->'entries') v where v->>'kind'='debit';
+ if debit->>'redemptionId' is distinct from redemption_id::text
+   or debit->>'title' is distinct from 'Upgrade reward' or debit->>'amount' is distinct from '-4'
+   or debit->>'actorId' is distinct from kid::text or debit ? 'occurrenceId'
+   or debit->>'createdAt' is distinct from redeemed->'data'->'redemption'->>'redeemedAt'
+ then raise exception 'signed debit origin/provenance changed'; end if;
+ if public.get_points_wallet()->'data'->>'balance' is distinct from '11' then raise exception 'wallet differs from signed ledger'; end if;
+ select jsonb_agg(to_jsonb(h) order by h.id) into new_rows from public.points_history_entries h
+ where h.child_profile_id=kid and h.reward_redemption_id is null;
+ if new_rows is distinct from old_rows then raise exception 'B10 credit rows rewritten by B11'; end if;
+ perform set_config('request.jwt.claim.sub','31000000-0000-4000-8000-000000000001',true);
+ if public.get_points_history(kid) is distinct from legacy or public.get_points_movements(kid) is distinct from movements
+ then raise exception 'guardian and child see different upgraded histories'; end if;
+end $b11$;
+reset role;
+rollback;
+"""
+
 COMMAND = ["docker","exec","-i","supabase_db_crescedia-local","psql","-X","-qAt","-U","postgres","-d","postgres","-v","ON_ERROR_STOP=1"]
 
 # Fixed fictional identities, same role/JWT claim harness used by pgTAP.
@@ -247,22 +319,31 @@ def main():
     status=json.loads(run_stage(["supabase","status","-o","json"],"Local status"))
     require((status.get("API_URL") or status.get("api_url")) in ("http://127.0.0.1:54321","http://localhost:54321"),"Unexpected local API target")
     require(Path("supabase/migrations/"+BEFORE_VERSION+"_confirmation_provenance.sql").is_file()
-        and Path("supabase/migrations/"+UPGRADE_VERSION+"_task_attempts_returns.sql").is_file(),"Expected migration files missing")
+        and Path("supabase/migrations/"+UPGRADE_VERSION+"_task_attempts_returns.sql").is_file()
+        and Path("supabase/migrations/"+B11_MIGRATION).is_file(),"Expected migration files missing")
     run_stage(["supabase","db","reset","--local","--version",BEFORE_VERSION],"Legacy migration reset")
     require(db("select to_regclass('public.task_attempt_submissions') is null;","Legacy schema check")=="t","Upgrade schema is already present")
     db(LEGACY_FIXTURE,"Legacy RPC fixture")
     before=json.loads(db(SNAPSHOT,"Legacy snapshot"))
     verify_before(before)
+    history_before=json.loads(db(LEGACY_HISTORY,"Pre-upgrade B10 credit history"))
+    require(history_before.get("ok") is True and len(history_before.get("data",{}).get("entries",[]))==2,"Legacy credit history incomplete")
     run_stage(["supabase","migration","up","--local"],"Apply pending migrations without reset")
     require(db("select exists(select 1 from supabase_migrations.schema_migrations where version='"+UPGRADE_VERSION+"');","Upgrade history check")=="t","Upgrade migration not applied")
+    require(db("select exists(select 1 from supabase_migrations.schema_migrations where version='"+B11_VERSION+"');","B11 upgrade history check")=="t","B11 migration not applied")
     after=json.loads(db(SNAPSHOT,"Upgraded snapshot"))
     submissions=json.loads(db(SUBMISSIONS,"Backfilled submissions"))
     verify_upgrade(before,after,submissions)
+    require(all("reward_redemption_id" in e and e["reward_redemption_id"] is None for e in after["credits"]),"Historic credits have a debit origin")
+    require(json.loads(db(LEGACY_HISTORY,"Post-upgrade B10 credit history"))==history_before,"B10 credit API changed across upgrade")
     db(LEGACY_REPLAY,"Legacy RPC replay")
     replayed=json.loads(db(SNAPSHOT,"Replay snapshot"))
     require(replayed["wallet"]["balance"]==15 and len(replayed["credits"])==3 and len(replayed["approvals"])==3,"Legacy approval retry double-credited or lost history")
     require(json.loads(db(SUBMISSIONS,"Replay submissions"))==submissions,"Legacy approval rewrote submission history")
     db(PROFILE_NAME_CHECK,"Profile name validation and legacy projections")
+    db(B11_REDEMPTION_CHECK,"B11 populated signed ledger and legacy history")
+    require(json.loads(db(SNAPSHOT,"B11 fixture rollback snapshot"))==replayed,"B11 rollback changed populated fixture")
+    print("B11 populated B10 credits, legacy credit history and signed debit/replay: PASS")
     print("B10 populated migration upgrade and legacy RPC compatibility: PASS")
     print("B10 ECMAScript profile names, legacy actor provenance and name-specific trigger: PASS")
 

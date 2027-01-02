@@ -34,17 +34,17 @@ test('extrato inicia sob demanda, mantém valores inteiros exatos e recupera pá
  expect(screen.getAllByText('Confirmado por você').length).toBe(19);
  expect(screen.getByText('Confirmado por responsável')).toBeTruthy();
  expect(getPointsHistory).toHaveBeenCalledWith({childId:first.id,limit:20});
- await press('Ver mais créditos');
+ await press('Ver mais movimentações');
  expect(await screen.findByText('Não foi possível consultar o histórico de pontos.')).toBeTruthy();
  expect(screen.queryByText('Atividade 0')).toBeNull();
  expect(screen.getByText('9.007.199.254.740.993 pontos')).toBeTruthy();
- expect(screen.queryByText('Nenhum crédito de pontos registrado.')).toBeNull();
+ expect(screen.queryByText('Nenhuma movimentação de pontos registrada.')).toBeNull();
  const expected={childId:first.id,limit:20,before:{createdAt:time,id:page[19].id}};
  expect(getPointsHistory).toHaveBeenLastCalledWith(expected);
  unavailableNext=false;await press('Tentar histórico novamente');
  expect(await screen.findByText('Atividade antiga')).toBeTruthy();expect(screen.getByText('Atividade 0')).toBeTruthy();
  expect(getPointsHistory).toHaveBeenLastCalledWith(expected);
- expect(screen.queryByRole('button',{name:'Ver mais créditos'})).toBeNull();
+ expect(screen.queryByRole('button',{name:'Ver mais movimentações'})).toBeNull();
  await press('Histórico de pontos');expect(screen.queryByTestId('points-history-list')).toBeNull();
 });
 test('responsável consulta extrato somente da criança selecionada e não vê histórico anterior ao trocar perfil infantil',async()=>{
@@ -55,7 +55,7 @@ test('responsável consulta extrato somente da criança selecionada e não vê h
  expect(await screen.findByText('Crédito A')).toBeTruthy();expect(screen.getByText('Confirmado pela criança')).toBeTruthy();expect(screen.getByText('Confirmado por você')).toBeTruthy();
  await press('Criança B');await waitFor(()=>expect(screen.queryByText('Crédito A')).toBeNull());
  expect(screen.queryByTestId('points-history-list')).toBeNull();
- await press('Histórico de pontos');expect(await screen.findByText('Nenhum crédito de pontos registrado.')).toBeTruthy();
+ await press('Histórico de pontos');expect(await screen.findByText('Nenhuma movimentação de pontos registrada.')).toBeTruthy();
  expect(getPointsHistory).toHaveBeenLastCalledWith({childId:second.id,limit:20});
  expect(screen.queryByText('Aprovação A')).toBeNull();
 });

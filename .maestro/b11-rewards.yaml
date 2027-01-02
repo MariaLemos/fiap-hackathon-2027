@@ -1,0 +1,361 @@
+appId: com.hackathon2027.app
+---
+- launchApp
+- openLink: fiap-hackathon-2027://adulto/familia
+- extendedWaitUntil:
+    visible: Família Android
+    timeout: 20000
+- scrollUntilVisible:
+    element:
+      text: Gerenciar recompensas
+    direction: DOWN
+    timeout: 20000
+- tapOn: Gerenciar recompensas
+- extendedWaitUntil:
+    visible: Catálogo da família
+    timeout: 20000
+- scrollUntilVisible:
+    element:
+      id: new-reward
+    direction: DOWN
+    timeout: 20000
+- tapOn:
+    id: new-reward
+- extendedWaitUntil:
+    visible:
+      id: reward-editor
+    timeout: 20000
+- scrollUntilVisible:
+    element:
+      id: reward-title
+    direction: DOWN
+    timeout: 20000
+- tapOn:
+    id: reward-title
+- inputText: Cinema em familia
+- hideKeyboard
+- scrollUntilVisible:
+    element:
+      id: reward-cost
+    direction: DOWN
+    timeout: 20000
+- tapOn:
+    id: reward-cost
+- inputText: '6'
+- hideKeyboard
+- scrollUntilVisible:
+    element:
+      id: reward-editor-save
+    direction: DOWN
+    timeout: 20000
+- tapOn:
+    id: reward-editor-save
+- scrollUntilVisible:
+    element:
+      text: Cinema em familia
+    direction: DOWN
+    timeout: 20000
+- assertVisible: Cinema em familia
+- scrollUntilVisible:
+    element:
+      text: 6 pontos
+    direction: DOWN
+    timeout: 20000
+- assertVisible: 6 pontos
+- takeScreenshot: b11-catalogo-android
+- openLink: fiap-hackathon-2027://adulto/familia
+- extendedWaitUntil:
+    visible: Família Android
+    timeout: 20000
+- scrollUntilVisible:
+    element:
+      id: family-signout
+    direction: UP
+    timeout: 20000
+- tapOn:
+    id: family-signout
+- extendedWaitUntil:
+    visible: Bem-vindo de volta
+    timeout: 20000
+- openLink: fiap-hackathon-2027://parear
+- extendedWaitUntil:
+    visible: Vamos começar?
+    timeout: 20000
+- scrollUntilVisible:
+    element:
+      id: child-code
+    direction: DOWN
+    timeout: 20000
+- tapOn:
+    id: child-code
+- inputText: ${B11_CODE}
+- hideKeyboard
+- scrollUntilVisible:
+    element:
+      text: Entrar no meu perfil
+    direction: DOWN
+    timeout: 20000
+- tapOn: Entrar no meu perfil
+- extendedWaitUntil:
+    visible: Olá, Criança Android A!
+    timeout: 20000
+- openLink: fiap-hackathon-2027://crianca/recompensas
+- extendedWaitUntil:
+    visible: Meus pontos
+    timeout: 20000
+- scrollUntilVisible:
+    element:
+      text: 17 pontos
+    direction: DOWN
+    timeout: 20000
+- assertVisible: 17 pontos
+- scrollUntilVisible:
+    element:
+      text: Resgatar Cinema em familia
+    direction: DOWN
+    timeout: 20000
+- tapOn: Resgatar Cinema em familia
+- scrollUntilVisible:
+    element:
+      text: Confirmar resgate
+    direction: UP
+    timeout: 20000
+- scrollUntilVisible:
+    element:
+      text: 6 pontos · Criança Android A
+    direction: DOWN
+    timeout: 20000
+- assertVisible: 6 pontos · Criança Android A
+- takeScreenshot: b11-confirmar-resgate-android
+- scrollUntilVisible:
+    element:
+      id: confirm-reward-redemption
+    direction: DOWN
+    timeout: 20000
+- tapOn:
+    id: confirm-reward-redemption
+- scrollUntilVisible:
+    element:
+      text: 11 pontos
+    direction: UP
+    timeout: 20000
+- assertVisible: 11 pontos
+- scrollUntilVisible:
+    element:
+      id: points-history-toggle
+    direction: UP
+    timeout: 20000
+- tapOn:
+    id: points-history-toggle
+- scrollUntilVisible:
+    element:
+      text: -6 pontos
+    direction: DOWN
+    timeout: 20000
+- scrollUntilVisible:
+    element:
+      text: Resgatado por você
+    direction: DOWN
+    timeout: 20000
+- assertVisible: Resgatado por você
+- takeScreenshot: b11-historico-android
+- scrollUntilVisible:
+    element:
+      text: +2 pontos
+    direction: DOWN
+    timeout: 20000
+- assertVisible: +2 pontos
+- openLink: fiap-hackathon-2027://crianca
+- extendedWaitUntil:
+    visible: Olá, Criança Android A!
+    timeout: 20000
+- openLink: fiap-hackathon-2027://crianca/recompensas
+- extendedWaitUntil:
+    visible: Meus pontos
+    timeout: 20000
+- scrollUntilVisible:
+    element:
+      text: 11 pontos
+    direction: UP
+    timeout: 20000
+- assertVisible: 11 pontos
+- scrollUntilVisible:
+    element:
+      text: Aguardando entrega
+    direction: DOWN
+    timeout: 20000
+- assertVisible: Aguardando entrega
+- openLink: fiap-hackathon-2027://crianca
+- extendedWaitUntil:
+    visible: Olá, Criança Android A!
+    timeout: 20000
+- scrollUntilVisible:
+    element:
+      text: Sair do meu perfil
+    direction: DOWN
+    timeout: 20000
+- tapOn: Sair do meu perfil
+- extendedWaitUntil:
+    visible: Vamos começar?
+    timeout: 20000
+- openLink: fiap-hackathon-2027://entrar
+- extendedWaitUntil:
+    visible: Bem-vindo de volta
+    timeout: 20000
+- scrollUntilVisible:
+    element:
+      id: guardian-email
+    direction: DOWN
+    timeout: 20000
+- tapOn:
+    id: guardian-email
+- inputText: ${B04_EMAIL}
+- hideKeyboard
+- scrollUntilVisible:
+    element:
+      id: guardian-password
+    direction: DOWN
+    timeout: 20000
+- tapOn:
+    id: guardian-password
+- inputText: ${B04_PASSWORD}
+- hideKeyboard
+- scrollUntilVisible:
+    element:
+      text: Entrar
+    direction: DOWN
+    timeout: 20000
+- tapOn: Entrar
+- extendedWaitUntil:
+    visible: Família Android
+    timeout: 20000
+- scrollUntilVisible:
+    element:
+      text: Gerenciar recompensas
+    direction: DOWN
+    timeout: 20000
+- tapOn: Gerenciar recompensas
+- extendedWaitUntil:
+    visible: Catálogo da família
+    timeout: 20000
+- scrollUntilVisible:
+    element:
+      text: Resgates
+    direction: UP
+    timeout: 20000
+- tapOn: Resgates
+- scrollUntilVisible:
+    element:
+      text: Criança Android A
+    direction: DOWN
+    timeout: 20000
+- tapOn: Criança Android A
+- scrollUntilVisible:
+    element:
+      text: 11 pontos
+    direction: DOWN
+    timeout: 20000
+- assertVisible: 11 pontos
+- scrollUntilVisible:
+    element:
+      text: Registrar entrega de Cinema em familia
+    direction: DOWN
+    timeout: 20000
+- tapOn: Registrar entrega de Cinema em familia
+- scrollUntilVisible:
+    element:
+      text: Confirmar entrega
+    direction: UP
+    timeout: 20000
+- scrollUntilVisible:
+    element:
+      id: confirm-reward-fulfillment-submit
+    direction: DOWN
+    timeout: 20000
+- tapOn:
+    id: confirm-reward-fulfillment-submit
+- scrollUntilVisible:
+    element:
+      text: Entregue
+    direction: DOWN
+    timeout: 20000
+- assertVisible: Entregue
+- takeScreenshot: b11-entrega-android
+- scrollUntilVisible:
+    element:
+      text: Criança Android B
+    direction: UP
+    timeout: 20000
+- tapOn: Criança Android B
+- scrollUntilVisible:
+    element:
+      text: 0 pontos
+    direction: DOWN
+    timeout: 20000
+- assertVisible: 0 pontos
+- scrollUntilVisible:
+    element:
+      text: Faltam 6 pontos.
+    direction: DOWN
+    timeout: 20000
+- assertVisible: Faltam 6 pontos.
+- scrollUntilVisible:
+    element:
+      text: Nenhuma recompensa resgatada ainda.
+    direction: DOWN
+    timeout: 20000
+- assertVisible: Nenhuma recompensa resgatada ainda.
+- scrollUntilVisible:
+    element:
+      text: Catálogo
+    direction: UP
+    timeout: 20000
+- tapOn: Catálogo
+- scrollUntilVisible:
+    element:
+      text: Arquivar Cinema em familia
+    direction: DOWN
+    timeout: 20000
+- tapOn: Arquivar Cinema em familia
+- scrollUntilVisible:
+    element:
+      text: Arquivar recompensa?
+    direction: UP
+    timeout: 20000
+- scrollUntilVisible:
+    element:
+      id: confirm-reward-archive-submit
+    direction: DOWN
+    timeout: 20000
+- tapOn:
+    id: confirm-reward-archive-submit
+- scrollUntilVisible:
+    element:
+      text: Nenhuma recompensa cadastrada.
+    direction: DOWN
+    timeout: 20000
+- assertVisible: Nenhuma recompensa cadastrada.
+- scrollUntilVisible:
+    element:
+      text: Resgates
+    direction: UP
+    timeout: 20000
+- tapOn: Resgates
+- scrollUntilVisible:
+    element:
+      text: Criança Android A
+    direction: DOWN
+    timeout: 20000
+- tapOn: Criança Android A
+- scrollUntilVisible:
+    element:
+      text: 11 pontos
+    direction: DOWN
+    timeout: 20000
+- assertVisible: 11 pontos
+- scrollUntilVisible:
+    element:
+      text: Entregue
+    direction: DOWN
+    timeout: 20000
+- assertVisible: Entregue

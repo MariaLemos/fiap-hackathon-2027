@@ -34,12 +34,12 @@ export function PointsHistoryList({familyId,childId,profileId,timezone,onHardDen
  if(!allowed||!taskCompletion)return null;
  const entries=query.data?.pages.flatMap(page=>page.entries)??[];
  return <RoutineStack gap={8} testID="points-history-list">
-  <RoutineText size={14} color={brand.muted}>Pontos recebidos por atividades confirmadas.</RoutineText>
+  <RoutineText size={14} color={brand.muted}>Pontos recebidos por atividades e usados em recompensas.</RoutineText>
   {query.isError?<><AccessNotice kind="error">Não foi possível consultar o histórico de pontos.</AccessNotice>
    <Button variant="secondary" disabled={query.isFetching} onPress={()=>{void(query.isFetchNextPageError?query.fetchNextPage():query.refetch());}}>Tentar histórico novamente</Button></>:
    query.isPending?<AccessNotice kind="info">Consultando histórico de pontos…</AccessNotice>:<>
-    {entries.length===0?<RoutineText color={brand.muted}>Nenhum crédito de pontos registrado.</RoutineText>:entries.map(entry=><PointsHistoryEntry key={entry.id} entry={entry} childId={childId} profileId={profileId} timezone={timezone}/>)}
-    {query.hasNextPage&&<Button variant="secondary" disabled={query.isFetching} onPress={()=>{void query.fetchNextPage();}}>{query.isFetchingNextPage?'Carregando…':'Ver mais créditos'}</Button>}
+    {entries.length===0?<RoutineText color={brand.muted}>Nenhuma movimentação de pontos registrada.</RoutineText>:entries.map(entry=><PointsHistoryEntry key={entry.id} entry={entry} childId={childId} profileId={profileId} timezone={timezone}/>)}
+    {query.hasNextPage&&<Button variant="secondary" disabled={query.isFetching} onPress={()=>{void query.fetchNextPage();}}>{query.isFetchingNextPage?'Carregando…':'Ver mais movimentações'}</Button>}
     <Button variant="link" disabled={query.isFetching} onPress={()=>{void query.refetch();}}>Atualizar histórico</Button>
    </>}
  </RoutineStack>;

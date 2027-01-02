@@ -32,7 +32,7 @@ describe('B10 — conclusão real e saldo sem duplicação',()=>{
    status('Atividade concluída!');cy.get('[data-testid="guided-confirmation-provenance"]').should('contain.text','Confirmado por '+childA+' (criança)');cy.get('[data-testid="guided-submit"]').should('not.exist');
    cy.get('body').should(body=>expect(body[0].scrollWidth).to.be.at.most(320));cy.injectAxe();cy.checkA11y('main');cy.get('[data-testid="guided-completion-feedback"]').scrollIntoView().should('be.visible');cy.screenshot('b10-concluida-320');
    cy.visit('/crianca');balance(3);
-   cy.intercept('POST','**/rest/v1/rpc/get_points_history').as('history');
+   cy.intercept('POST','**/rest/v1/rpc/get_points_movements').as('history');
    cy.get('[data-testid="points-history-toggle"]').click();
    cy.wait('@history').its('response.body').should(result=>{expect(result.ok).to.eq(true);expect(result.data.entries.map(entry=>[entry.occurrenceId,entry.amount])).to.deep.equal([[selfId,'3']]);});
    cy.get('[data-testid="points-history-list"]').should('contain.text','Leitura autônoma').and('contain.text','+3 pontos').and('contain.text','Confirmado por você');
@@ -157,7 +157,7 @@ describe('B10 — conclusão real e saldo sem duplicação',()=>{
    cy.get('[data-testid="points-history-list"]').should('not.exist');
    cy.get('[data-testid="points-history-toggle"]').click();
    cy.wait('@history').its('response.body.data.entries').should('deep.equal',[]);
-   cy.get('[data-testid="points-history-list"]').should('contain.text','Nenhum crédito de pontos registrado.');
+   cy.get('[data-testid="points-history-list"]').should('contain.text','Nenhuma movimentação de pontos registrada.');
    button(childA).click();balance(17);cy.get('[data-testid="routine-count-completed"]').contains(previousWeek?/^4$/:/^5$/).should('exist');
    cy.injectAxe();cy.checkA11y('main');cy.get('[data-testid="points-wallet"]').scrollIntoView().should('be.visible');cy.screenshot('b10-carteira-1280');
    cy.reload();button(childA).click();balance(17);

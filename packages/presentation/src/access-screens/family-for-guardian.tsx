@@ -11,7 +11,7 @@ import { unavailable } from './access-screen-result';
 export function FamilyForGuardian({ family, guardianName, onChooseFamily }: {
   family: FamilySummary; guardianName: string; onChooseFamily?: () => void;
 }) {
-  const { port, refresh, signOut } = useFamilyAccess();
+  const { port, refresh, signOut, rewards } = useFamilyAccess();
   const navigation = useAppNavigation();
   const [childFormOpen,setChildFormOpen]=useState(false);
   const mutation = useMutation({ mutationFn: (input: Pick<CreateChildInput,"displayName"|"avatarKey">) =>
@@ -19,5 +19,5 @@ export function FamilyForGuardian({ family, guardianName, onChooseFamily }: {
   const form = useChildCreationForm({ execute: mutation.mutateAsync, onSuccess: () => { mutation.reset();setChildFormOpen(false); void refresh(); } });
   return <FamilyOverviewView logo={navigation.compactLogo??navigation.logo} familyName={family.name} guardianName={guardianName} children={family.children}
     {...form} childFormOpen={childFormOpen} onOpenChildForm={()=>setChildFormOpen(true)} onCancelChildForm={()=>{if(!form.pending){form.resetForm();setChildFormOpen(false);}}} onOpenPairing={id => navigation.push(routes.pairing(id))} onSignOut={() => { void signOut(); }}
-    todayPreview={<FamilyTodayPreview familyId={family.id}/>} onChooseFamily={onChooseFamily} onWeek={()=>navigation.push(routes.week)} onSettings={() => navigation.push(routes.settings)} />;
+    todayPreview={<FamilyTodayPreview familyId={family.id}/>} onChooseFamily={onChooseFamily} onWeek={()=>navigation.push(routes.week)} onRewards={rewards?()=>navigation.push(routes.guardianRewards):undefined} onSettings={() => navigation.push(routes.settings)} />;
 }

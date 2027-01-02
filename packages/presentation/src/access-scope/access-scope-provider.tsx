@@ -1,13 +1,15 @@
 'use client';
 import { useCallback,useEffect,useMemo,useRef,useState,type PropsWithChildren } from 'react';
 import { useQuery,useQueryClient } from '@tanstack/react-query';
-import { createFamilyAccessUseCases,createTaskDefinitionUseCases,createRoutineReadUseCases,createGuidedTaskUseCases,createTaskGroupUseCases,createTaskCompletionUseCases,type TaskCompletionPort,type TaskGroupPort,type GuidedTaskPort,type RoutineReadPort,type TaskDefinitionPort,type AccessContext,type AccessError,type FamilyAccessPort,type GuardianInvitePort } from '@hackathon/core';
+import { createFamilyAccessUseCases,createTaskDefinitionUseCases,createRoutineReadUseCases,createGuidedTaskUseCases,createTaskGroupUseCases,createTaskCompletionUseCases,createRewardUseCases,type RewardPort,type TaskCompletionPort,type TaskGroupPort,type GuidedTaskPort,type RoutineReadPort,type TaskDefinitionPort,type AccessContext,type AccessError,type FamilyAccessPort,type GuardianInvitePort } from '@hackathon/core';
 import type { TimerStore } from '../execution-timer';
 import type { GroupEditorMemory } from '../task-groups/editor-form';
 import type { TaskEditorMemory } from '../tasks/task-editor-form';
 import { restoreWeeklySelection,type WeeklySelectionMemory } from '../routine/weekly-selection-memory';
 import { ScopeContext,type AccessScopeState } from './access-context';
 import { isFreshAuthorization } from './authorization-freshness';
+import { createRewardIntentMemory } from '../rewards/redeem-intent';
+import { createRewardCreateMemory } from '../rewards/reward-create-intent';
 class AccessFailure extends Error { constructor(readonly code: AccessError) { super(code); } }
 const privateAuthorization=(context:AccessContext|null|undefined)=>context?.kind==='guardian'||context?.kind==='unbound-guardian'||context?.kind==='child';
 type AccessSnapshot = { context: AccessContext|null; startedAt: number; receivedAt: number; attempt: number };
@@ -22,27 +24,38 @@ export function AccessScopeProvider({ children, port: rawPort, deviceLabel, acti
   const guidedTask=useMemo(()=>rawPort&&'getMyTask' in rawPort?createGuidedTaskUseCases(rawPort as FamilyAccessPort & GuidedTaskPort):undefined,[rawPort]);
   const taskGroups=useMemo(()=>rawPort&&'getMyChoices' in rawPort?createTaskGroupUseCases(rawPort as FamilyAccessPort & TaskGroupPort):undefined,[rawPort]);
   const taskCompletion=useMemo(()=>rawPort&&'submitMyTask' in rawPort&&'approveTask' in rawPort&&'completeForChild' in rawPort&&'getPointsWallet' in rawPort&&'getPointsHistory' in rawPort?createTaskCompletionUseCases(rawPort as FamilyAccessPort & TaskCompletionPort):undefined,[rawPort]);
+  const rewards=useMemo(()=>rawPort&&['listRewards','saveReward','archiveReward','listRewardRedemptions','redeemReward','fulfillReward'].every(key=>typeof (rawPort as unknown as Record<string,unknown>)[key]==='function')?createRewardUseCases(rawPort as FamilyAccessPort & RewardPort):undefined,[rawPort]);
+  const rewardIntentMemory=useMemo(()=>createRewardIntentMemory(),[]);
+  const rewardCreateMemory=useMemo(()=>createRewardCreateMemory(),[]);
   const epochRef = useRef(0);
   // Only unsaved task form values; never persisted or rendered without current access.
   const taskEditorMemory = useRef<TaskEditorMemory | undefined>(undefined);
   const weeklySelectionMemory = useRef<WeeklySelectionMemory | undefined>(undefined);
   const groupEditorMemory = useRef<GroupEditorMemory | undefined>(undefined);
   const [epoch, setEpoch] = useState(0);
+  const [rewardReadyEpoch,setRewardReadyEpoch]=useState(-1);
   const signOutBusy = useRef(false);
   const [leaving, setLeaving] = useState(false);
   const [leavingError, setLeavingError] = useState<AccessError>();
   const [deniedChildRoute, setDeniedChildRoute] = useState(false);
-  const retireIdentity = useCallback(() => {
+  const retireIdentity = useCallback((suspendRewards=false) => {
     const next = ++epochRef.current;
     taskEditorMemory.current = undefined;
     weeklySelectionMemory.current = undefined;
     groupEditorMemory.current = undefined;
+    if(suspendRewards){
+      rewardIntentMemory.suspendIdentity(next);
+      rewardCreateMemory.suspendIdentity(next);
+    }else{
+      rewardIntentMemory.retireIdentity(next);
+      rewardCreateMemory.retireIdentity(next);
+    }
     setDeniedChildRoute(false);
     // A new scope cannot observe delayed queries from the retired identity.
     void queryClient.cancelQueries();
     queryClient.clear();
     setEpoch(next);
-  }, [queryClient]);
+  }, [queryClient,rewardIntentMemory,rewardCreateMemory]);
   const retireSession=useCallback(()=>{void timerStore?.clear().catch(()=>{});retireIdentity();},[timerStore,retireIdentity]);
   useEffect(() => port?.subscribeIdentityChange(retireSession), [port, retireSession]);
   const verificationSequence = useRef(0);
@@ -108,7 +121,7 @@ export function AccessScopeProvider({ children, port: rawPort, deviceLabel, acti
   }, [port, active, leaving, leavingError, queryClient]);
   const wasActive = useRef(active);
   useEffect(() => {
-    if (!active && wasActive.current) retireIdentity();
+    if (!active && wasActive.current) retireIdentity(true);
     if (active && !wasActive.current && port) void refresh();
     wasActive.current = active;
   }, [active, port, refresh, retireIdentity]);
@@ -163,10 +176,28 @@ export function AccessScopeProvider({ children, port: rawPort, deviceLabel, acti
       weeklySelectionMemory.current=undefined;
     }
   },[active,port,epoch,leaving,leavingError,state]);
+  useEffect(()=>{
+    if(state.status==='ready'&&state.context.kind==='guardian'&&rewards){
+      const {profile,families}=state.context;
+      rewardCreateMemory.reconcile({port:rewards,epoch,profileId:profile.id,familyIds:families.map(f=>f.id)});
+      rewardIntentMemory.reconcile({port:rewards,epoch,profileId:profile.id,role:'guardian',
+        scopes:families.map(f=>({familyId:f.id,childIds:f.children.map(c=>c.id)}))});
+      setRewardReadyEpoch(epoch);
+    }else if(state.status==='ready'&&state.context.kind==='child'&&rewards){
+      const {profile,family}=state.context;
+      rewardIntentMemory.reconcile({port:rewards,epoch,profileId:profile.id,role:'child',
+        scopes:[{familyId:family.id,childIds:[profile.id]}]});
+      rewardCreateMemory.retireIdentity(epoch);
+      setRewardReadyEpoch(epoch);
+    }else if(!rewards||(state.status==='error'&&state.error!=='unavailable')||state.status==='ready'){
+      rewardIntentMemory.retireIdentity(epoch);
+      rewardCreateMemory.retireIdentity(epoch);
+    }
+  },[state,rewards,epoch,rewardIntentMemory,rewardCreateMemory]);
   const recover = useCallback(async () => {
     if (leavingError) await signOut(); else await refresh();
   }, [leavingError, signOut, refresh]);
-  return <ScopeContext.Provider value={{ state, verifiedAt: query.data?.startedAt ?? 0, verifiedReceivedAt: query.data?.receivedAt ?? 0, verifiedAttempt: query.data?.attempt ?? 0, verifying:query.isFetching, latestVerificationAttempt, port, guardianInvites, taskDefinitions, routineRead, guidedTask, taskGroups, taskCompletion, timerStore, epoch, deviceLabel, active, refresh: recover, refreshForeground, signOut, taskEditorMemory, weeklySelectionMemory, groupEditorMemory, deniedChildRoute, setDeniedChildRoute }}>
+  return <ScopeContext.Provider value={{ state, verifiedAt: query.data?.startedAt ?? 0, verifiedReceivedAt: query.data?.receivedAt ?? 0, verifiedAttempt: query.data?.attempt ?? 0, verifying:query.isFetching, latestVerificationAttempt, port, guardianInvites, taskDefinitions, routineRead, guidedTask, taskGroups, taskCompletion, rewards, timerStore, epoch, deviceLabel, active, refresh: recover, refreshForeground, signOut, taskEditorMemory, weeklySelectionMemory, groupEditorMemory, rewardIntentMemory:rewardReadyEpoch===epoch&&state.status==='ready'?rewardIntentMemory:undefined, rewardCreateMemory:rewardReadyEpoch===epoch&&state.status==='ready'?rewardCreateMemory:undefined, deniedChildRoute, setDeniedChildRoute }}>
     {children}
   </ScopeContext.Provider>;
 }

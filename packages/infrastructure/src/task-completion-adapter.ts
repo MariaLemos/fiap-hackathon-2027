@@ -10,7 +10,7 @@ export type TaskCompletionRpcArguments = {
  return_task_attempt:{p_occurrence_id:string;p_attempt_id:string;p_feedback:string};
  resume_my_task_attempt:{p_occurrence_id:string;p_attempt_id:string};
  get_points_wallet: {p_child_id:string|null};
- get_points_history: {p_child_id:string|null;p_limit:number;p_before_created_at:string|null;p_before_id:string|null};
+ get_points_movements: {p_child_id:string|null;p_limit:number;p_before_created_at:string|null;p_before_id:string|null};
 };
 type CallCompletionRpc=<Name extends keyof TaskCompletionRpcArguments,T>(name:Name,args:TaskCompletionRpcArguments[Name],valid:(o:unknown)=>o is T)=>Promise<Result<T>>;
 const invalid=<T>():Promise<Result<T>>=>Promise.resolve({ok:false,error:'validation_error'});
@@ -43,7 +43,7 @@ export function createTaskCompletionRpcPort(call:CallCompletionRpc):TaskCompleti
    const childId=input.childId===undefined?null:canonicalOccurrenceId(input.childId);
    const limit=input.limit??50;
    if(childId===undefined||!Number.isInteger(limit)||limit<1||limit>100)return invalid();
-   return call('get_points_history',{p_child_id:childId,p_limit:limit,p_before_created_at:input.before?.createdAt??null,
+   return call('get_points_movements',{p_child_id:childId,p_limit:limit,p_before_created_at:input.before?.createdAt??null,
     p_before_id:input.before?.id??null},historyResult(childId,limit));
   }
  };

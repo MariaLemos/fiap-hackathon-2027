@@ -11,3 +11,5 @@ export * from './application/guided-task';
 export * from './application/task-group';
 
 export * from './application/task-completion';
+
+export * from './application/reward';
