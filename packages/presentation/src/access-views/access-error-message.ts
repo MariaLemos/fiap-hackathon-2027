@@ -9,6 +9,7 @@ export function accessErrorMessage(code: AccessError): string {
     case 'conflict': return 'Não foi possível concluir com essas informações. Revise e tente novamente.';
     case 'invalid_state': return 'Seu acesso mudou. Volte e tente novamente.';
     case 'invalid_code': return 'Esse código não permite entrar. Confira com seu responsável e peça um novo código se precisar.';
+    case 'insufficient_points': return 'Você ainda não tem pontos suficientes para essa recompensa.';
     case 'rate_limited': return 'Muitas tentativas. Aguarde antes de tentar novamente.';
     case 'unavailable': default: return 'Não foi possível concluir agora. Confira sua conexão e tente novamente.';
   }

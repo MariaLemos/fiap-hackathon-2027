@@ -1,0 +1,28 @@
+name: Supabase native autonomy rehearsal (read-only)
+
+on:
+  workflow_run:
+    workflows: ["Foundation validation"]
+    types: [completed]
+    branches: [main]
+
+permissions: {}
+
+jobs:
+  rehearse:
+    if: ${{ github.event.workflow_run.conclusion == 'success' && github.event.workflow_run.event == 'push' && github.event.workflow_run.head_branch == 'main' && github.event.workflow_run.head_repository.full_name == github.repository && github.ref == 'refs/heads/main' && github.ref_protected }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 3
+    permissions:
+      contents: read
+      actions: read
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          ref: ${{ github.sha }}
+          persist-credentials: false
+      - name: Prove exact native Foundation provenance without provider access
+        env:
+          GH_READ_TOKEN: ${{ github.token }}
+          REF_PROTECTED: ${{ github.ref_protected }}
+        run: python3 scripts/verify-native-autonomy-rehearsal.py

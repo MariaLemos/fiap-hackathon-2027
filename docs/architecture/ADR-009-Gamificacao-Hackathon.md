@@ -67,6 +67,16 @@ Os gatilhos de conquistas deverão ser definidos explicitamente e impedir a conc
 
 A estratégia de disponibilização, concessão e resgate dos bônus será detalhada posteriormente. Pontos, habilidades e conquistas permanecem independentes e nenhuma penalização será introduzida como mecanismo de motivação.
 
+## Contrato físico B11 — candidato de implementação
+
+CR-07, PA-05 e o auxílio de resgate pelo responsável (ADR-007) são atendidos pelo mesmo fluxo de recompensas pagas em pontos, independente de habilidades e conquistas. O catálogo familiar contém ofertas com título, descrição/ícone opcionais, custo positivo e versão; só o responsável ativo cadastra, edita e arquiva. Crianças veem o catálogo ativo de sua família e só resgatam para si; o responsável escolhe uma criança autorizada. Web e Mobile compartilham os casos de uso e componentes.
+
+Cada resgate mantém snapshot do título, preço, versão, ator real, criança e data; editar ou arquivar a oferta não altera o histórico. A entrega da experiência muda `redeemed` para `fulfilled` por responsável autorizado, sem novo débito, mantendo sua autoria e data. Não há fluxo de estorno/cancelamento nem experiência bônus nesta primeira fatia; B12/B13 continuam separados e devem preservar recompensas gratuitas sem débito. Não há compra monetária, penalidade ou acesso externo.
+
+Uma resposta perdida não justifica criar outro resgate: a confirmação explicita custo/versão, o cliente reutiliza a mesma chave de operação numa tentativa explícita e o servidor garante idempotência, conforme ADR-014. Arquivamento é lógico e não permite ressurreição por retry de cadastro. A chave local pendente não é persistida entre reinícios completos do aplicativo; não afirmar recuperação automaticamente após reinício.
+
+Esta seção registra o contrato do candidato local B11, não aprovação de políticas novas nem aceite funcional. A prova exige upgrade com dados B10, PostgreSQL 17 real, concorrência, isolamento familiar, fluxo Web/Mobile, revisão visual e homologação; ver ADR-014 e o contrato de release em `docs/implementation-vercel-auto-release.md`. Nenhuma configuração remota é autorizada por este documento.
+
 ## Nomenclatura aprovada das entidades
 
 | Entidade | Responsabilidade |

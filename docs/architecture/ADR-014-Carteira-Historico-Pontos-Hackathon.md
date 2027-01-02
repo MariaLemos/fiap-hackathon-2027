@@ -70,6 +70,18 @@ A ausência de linha atualizada deverá recusar o débito, sem criar um resgate 
 
 O modelo relacional propõe tipos, chaves, índices e operações RPC. Assinaturas e constraints definitivas, e eventual política de estorno, serão detalhadas/validadas na implementação. Alterações manuais do saldo ou exclusão de movimentações não fazem parte do fluxo normal.
 
+## Contrato físico B11 — candidato de implementação
+
+A migração aditiva B11 (`20261228215000_rewards_redemptions.sql`, candidata somente após integração do Cron 214000) conserva todos os créditos existentes: `task_occurrence_id` mantém sua unicidade, e as antigas linhas têm `reward_redemption_id IS NULL`. A restrição de origem exclusiva e sinal permite exclusivamente crédito positivo de ocorrência ou débito negativo de resgate. O débito referencia o resgate e a mesma criança; um resgate tem uma única movimentação. Não se altera a carteira histórica durante o upgrade.
+
+`redeem_reward` serializa família, oferta e carteira nessa ordem, revalida a autorização vigente e preço/versão, verifica saldo suficiente e grava carteira, snapshot do resgate e débito dentro da mesma transação. A chave UUID por criança é vinculada à família, oferta, ator, versão e custo originais; replays autorizados retornam o mesmo resgate e saldo atual, sem novo débito; parâmetros divergentes retornam conflito. A conclusão da entrega é idempotente, por responsável autorizado, sem movimentação adicional. Triggers protegem o snapshot e impedem alteração/exclusão do débito, ou criação de débito incompatível com resgate, criança, preço, ator e data. RLS e RPCs não concedem escrita direta ao cliente.
+
+O contrato antigo `get_points_history` permanece credit-only para versões B10 instaladas; a nova leitura `get_points_movements` inclui créditos e débitos, em ordem data/ID decrescente, com cursor exato e inteiros decimais em texto para não perder precisão no cliente. Só a identidade autorizada da criança ou seu responsável ativo podem ler o histórico. A interface B11 reconcilia saldo com movimentações assinadas; clientes antigos não exibem débitos e não representam o histórico completo. Atualizar clientes antes de homologar a fatia B11, sem remover prematuramente o RPC legado.
+
+**Prova obrigatória:** sem reset entre dados históricos e migration, comparar os IDs, ocorrência, ator, datas, valores e saldo de créditos reais B10; confirmar ausência de origem de resgate nesses créditos; executar resgate real, verificar débito único/saldo reconciliado, RPC legado sem débito e RPC novo completo, depois comprovar que novo crédito B10 continua válido. Cobrir concorrência criança/responsável e dois responsáveis sobre a mesma carteira, reversão de falha, autorização revogada, retry e isolamento. O verificador de catálogo deve provar a nova constraint, colunas/chaves, RLS/grants, funções e triggers sem relaxar as cinco linhagens anteriores.
+
+Validação local parcial não significa validação PostgreSQL 17, CI, publicação ou homologação. A autorização de migration remota é específica e posterior ao CI verde; o deploy não aplica schema. A eventual política de estorno e o bônus sem pontos permanecem fora da fatia B11. Nenhuma decisão aprovada nos ADR-009/014 é substituída.
+
 ## Justificativa
 
 1. A carteira permite consultar o saldo diretamente e facilita operações concorrentes por perfil infantil.

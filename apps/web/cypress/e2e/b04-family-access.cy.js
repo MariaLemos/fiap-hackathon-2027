@@ -113,7 +113,8 @@ describe('B04 — jornada real Web, Supabase local e segunda sessão autenticada
     cy.get('a[aria-label="Voltar à área principal"]').click();
     cy.location('pathname').should('eq','/crianca');
     cy.get('a[aria-label="Ver recompensas"]').click(); cy.location('pathname').should('eq','/crianca/recompensas');
-    cy.get('a[aria-label="Voltar à área principal"]').click();
+    cy.contains('button, [role="button"]', /^Voltar$/).should('be.visible').click();
+    cy.location('pathname').should('eq','/crianca');
     cy.visit('/crianca/tarefas/desconhecido'); cy.contains('Não foi possível carregar').should('be.visible');
     button('Voltar para Meu dia').click(); cy.location('pathname').should('eq','/crianca');
     cy.visit('/adulto/familia'); cy.location('pathname',{timeout:20000}).should('eq','/crianca');

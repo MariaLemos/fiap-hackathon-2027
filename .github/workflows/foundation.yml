@@ -101,8 +101,11 @@ jobs:
           test -z "${SUPABASE_DB_URL:-}"
           test ! -e supabase/.temp/project-ref
           test ! -e supabase/.temp/pooler-url
+          python3 scripts/prepare-local-db-port.py --self-test
+          python3 scripts/prepare-local-db-port.py prepare
           printf 'CRESCEDIA_INVITE_TRANSPORT=mailpit-local\n' > supabase/functions/.env
           supabase start -x studio,imgproxy,storage-api,realtime,logflare,vector,supavisor > /tmp/client-supabase-start.log
+          python3 scripts/prepare-local-db-port.py verify
       - name: Export local public client configuration
         run: python3 supabase/export-local-client-env.py --platform web
       - name: Build Next.js and export Android JavaScript bundle
@@ -234,8 +237,11 @@ jobs:
           supabase --version
       - name: Start disposable local stack
         run: |
+          python3 scripts/prepare-local-db-port.py --self-test
+          python3 scripts/prepare-local-db-port.py prepare
           printf 'CRESCEDIA_INVITE_TRANSPORT=mailpit-local\n' > supabase/functions/.env
           supabase start -x studio,imgproxy,storage-api,realtime,logflare,vector,supavisor > /tmp/local-supabase-start.log
+          python3 scripts/prepare-local-db-port.py verify
       - name: Verify exact B09 catalog and hosted verifier on disposable prefix
         run: |
           supabase db reset --local --version 20261228200000
@@ -251,8 +257,8 @@ jobs:
           done
       - name: Exercise local Auth/Mailpit, real family access, isolation and concurrent pairing
         run: python3 supabase/check-family-access.py
-      - name: Exercise restricted Auth hook and child admission on full B05 demo lineage
-        run: python3 supabase/check-demo-auth.py --stage auth-cron
+      - name: Exercise restricted Auth hook and child admission on full B11 lineage
+        run: python3 supabase/check-demo-auth.py --stage auth-b11
       - name: Real restricted demo invitation family, recipient and global last-slot races
         run: python3 supabase/check-demo-invitation-limits.py
       - name: Real guardian invitation Edge, Mailpit and membership race
@@ -263,6 +269,8 @@ jobs:
         run: python3 supabase/check-task-groups.py
       - name: Real completion credits, wallet and revocation races
         run: python3 supabase/check-task-completion.py
+      - name: Real reward redemption, debit rollback, fulfillment and contention
+        run: python3 supabase/check-reward-redemptions.py
       - name: Real private task-generation scheduler, guardian contention and Cron worker
         run: python3 supabase/check-task-generation-cron.py
       - name: Stop disposable local stack

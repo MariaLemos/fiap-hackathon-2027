@@ -43,14 +43,14 @@ describe('B10 — extrato de créditos: fixture explícita',()=>{
   cy.get('@history').should('have.been.calledOnceWith',{childId,limit:20});
   cy.get('body').should(body=>expect(body[0].scrollWidth).to.be.at.most(320));
   cy.get(first).should(card=>{const rect=card[0].getBoundingClientRect();expect(rect.left).to.be.at.least(0);expect(rect.right).to.be.at.most(320);expect(card[0].scrollWidth).to.be.at.most(card[0].clientWidth+1);});
-  cy.get(list).contains('button','Ver mais créditos').scrollIntoView().should('be.visible').click();
+  cy.get(list).contains('button','Ver mais movimentações').scrollIntoView().should('be.visible').click();
   cy.get(list).find('[role="alert"]').scrollIntoView().should('be.visible').and('contain.text','Não foi possível consultar o histórico de pontos.');
   cy.get(first).should('not.exist');cy.get('[data-testid="points-wallet-balance"]').should('have.text','9.007.199.254.740.993 pontos');
   cy.get('@history').should('have.been.calledWith',cursor);
   cy.then(()=>{fail=false;});
   cy.get(list).contains('button','Tentar histórico novamente').scrollIntoView().click();
   cy.get(list).contains('Crédito anterior').scrollIntoView().should('be.visible');
-  cy.get(list).contains('button','Ver mais créditos').should('not.exist');
+  cy.get(list).contains('button','Ver mais movimentações').should('not.exist');
   cy.then(()=>expect(history.lastCall.args[0]).to.deep.equal(cursor));
   cy.injectAxe();cy.checkA11y('main');
   cy.get(toggle).scrollIntoView().focus().should('be.focused');cy.press(Cypress.Keyboard.Keys.ENTER);

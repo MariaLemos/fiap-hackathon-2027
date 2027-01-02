@@ -106,3 +106,13 @@ test('returned attempt and explicit resume validate identity, feedback, status a
  for(const bad of [{...returned,attemptId:undefined},{...returned,attemptNumber:0},{...returned,latestReturn:undefined},{...returned,latestReturn:{...latestReturn,returnedAt:'2026-02-30T12:00:00Z'}}])
   expect(guided.validGuidedTask(bad)).toBe(false);
 });
+
+test('mixed signed points ledger keeps legacy credit and requires one explicit debit origin',async()=>{
+ const credit={id:entry,amount:'7',occurrenceId:own,actorId:other,createdAt:now,title:'Leitura'};
+ const debit={id:step,kind:'debit',amount:'-9007199254740993',redemptionId:other,actorId:other,createdAt:now,title:'Passeio'};
+ const data={childId:own,entries:[credit,debit]};
+ expect(await fixture(data).port.getPointsHistory({childId:own})).toEqual({ok:true,data});
+ for(const wrong of [{...debit,kind:'credit'},{...debit,kind:undefined},{...debit,amount:'7'},
+   {...debit,amount:'-0'},{...debit,amount:'-9223372036854775808'},{...debit,occurrenceId:own},{...credit,redemptionId:other}])
+  expect(await fixture({childId:own,entries:[wrong]}).port.getPointsHistory({childId:own})).toEqual(failed);
+});
