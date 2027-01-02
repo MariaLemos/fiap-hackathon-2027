@@ -47,6 +47,80 @@ appId: com.hackathon2027.app
 - assertVisible: "Criança Android B"
 - scrollUntilVisible:
     element:
+      id: family-add-child
+    direction: DOWN
+- tapOn:
+    id: family-add-child
+- extendedWaitUntil:
+    visible:
+      id: child-name
+    timeout: 10000
+- tapOn:
+    id: child-name
+- inputText: "Rascunho de teste"
+- hideKeyboard
+- scrollUntilVisible:
+    element:
+      id: child-avatar-cat
+    direction: DOWN
+- tapOn:
+    id: child-avatar-cat
+- pressKey: Back
+- assertNotVisible:
+    id: family-child-dialog
+- scrollUntilVisible:
+    element:
+      id: family-add-child
+    direction: DOWN
+- tapOn:
+    id: family-add-child
+- extendedWaitUntil:
+    visible:
+      id: child-name
+    timeout: 10000
+- assertNotVisible: "Rascunho de teste"
+# Auto-focus may still be opening the IME. Do not send Back via hideKeyboard:
+# if the IME is absent it can dismiss this native Modal.
+- assertVisible:
+    id: child-name
+- scrollUntilVisible:
+    element:
+      id: family-child-submit
+    direction: DOWN
+    timeout: 15000
+    visibilityPercentage: 90
+- tapOn:
+    id: family-child-submit
+- extendedWaitUntil:
+    visible: "Informe o nome da criança."
+    timeout: 10000
+# The dialog ScrollView dismisses the IME on drag without a Back event.
+- scrollUntilVisible:
+    element:
+      id: family-child-cancel
+    direction: DOWN
+    timeout: 15000
+    visibilityPercentage: 90
+- tapOn:
+    id: family-child-cancel
+- assertNotVisible:
+    id: family-child-dialog
+- scrollUntilVisible:
+    element:
+      id: family-settings
+    direction: UP
+- tapOn:
+    id: family-settings
+- extendedWaitUntil:
+    visible: "Configurações"
+    timeout: 10000
+- tapOn:
+    id: brand-home-link
+- extendedWaitUntil:
+    visible: "Família Android"
+    timeout: 20000
+- scrollUntilVisible:
+    element:
       id: family-signout
     direction: UP
 - tapOn:
@@ -86,6 +160,18 @@ appId: com.hackathon2027.app
 - assertVisible: "Olá, Criança Android A!"
 - assertNotVisible: "Criança Android B"
 - takeScreenshot: "b04-crianca-android"
+- scrollUntilVisible:
+    element:
+      text: "Ver agenda"
+    direction: DOWN
+- tapOn: "Ver agenda"
+- assertVisible: "Agenda escolar"
+- tapOn:
+    id: brand-home-link
+- extendedWaitUntil:
+    visible: "Meu dia"
+    timeout: 20000
+- assertVisible: "Olá, Criança Android A!"
 - scrollUntilVisible:
     element:
       text: "Ver agenda"

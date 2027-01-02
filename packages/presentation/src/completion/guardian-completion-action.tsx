@@ -6,10 +6,11 @@ import { AccessNotice,Button,Card,Heading,RoutineText,FormField,brand } from '@h
 import { useFamilyAccess } from '../family-access-provider';
 import { accessErrorMessage } from '../family-access-views';
 import { routineDateLabel } from '../routine/routine-format';
+import type { WeeklyTaskCardRender } from '../routine/task-card';
 type Operation='approve'|'complete'|'return';
 
 /** Confirmation uses the authorized occurrence and its captured attempt, never just a stale status. */
-export function GuardianCompletionAction({task,familyId,childId,childName,weekStart}:{task:OccurrenceSummary;familyId:string;childId:string;childName:string;weekStart?:string}){
+export function GuardianCompletionAction({task,familyId,childId,childName,weekStart,renderCard}:{task:OccurrenceSummary;familyId:string;childId:string;childName:string;weekStart?:string;renderCard:WeeklyTaskCardRender}){
  const {state,epoch,taskCompletion,active,routineRead}=useFamilyAccess(),client=useQueryClient();
  const allowed=active&&state.status==='ready'&&state.context.kind==='guardian'&&state.context.families.some(f=>f.id===familyId&&f.children.some(c=>c.id===childId));
  const profileId=state.status==='ready'&&state.context.kind==='guardian'?state.context.profile.id:undefined;
@@ -125,9 +126,11 @@ export function GuardianCompletionAction({task,familyId,childId,childName,weekSt
   }catch{if(stillCurrent())await reconcile('unavailable',origin,expected,feedbackText);}
   finally{locked.current=false;if(mounted.current)setBusy(false);}
  };
- if(!allowed||!taskCompletion||!operation)return null;
+ if(!allowed||!taskCompletion||!operation)return renderCard();
  const label=operation==='approve'?'Aprovar':'Concluir pela criança';
- return <>{confirm&&applicable(confirm)&&openedAttempt.current===task.attemptId?<Card fill={brand.lavender} padding={12} gap={8} testID={'guardian-completion-confirm-'+task.id}>
+ const actionLabel=label+' '+task.title+' de '+childName;
+ const triggerProps={label:actionLabel,testID:'guardian-completion-'+task.id,focusRef:(node:unknown)=>{triggerRef.current=node as typeof triggerRef.current;},disabled:busy,onPress:()=>open(operation)};
+ if(confirm&&applicable(confirm)&&openedAttempt.current===task.attemptId)return renderCard(<Card fill={brand.lavender} padding={8} gap={8} testID={'guardian-completion-confirm-'+task.id}>
   <Heading level={3} size={16}>{confirm==='return'?'Devolver para nova tentativa?':confirm==='approve'?'Confirmar aprovação?':'Confirmar conclusão?'}</Heading>
   <RoutineText size={14}>{task.title} · {childName} · {routineDateLabel(task.scheduledDate)}</RoutineText>
   {confirm==='return'?<>
@@ -135,11 +138,12 @@ export function GuardianCompletionAction({task,familyId,childId,childName,weekSt
    <FormField label="Orientação para a criança" required disabled={busy} testID={'guardian-return-feedback-'+task.id} field={{value:feedback,onChange:setFeedback,inputRef:node=>{feedbackRef.current=node as typeof feedbackRef.current;},error:[...feedback.trim()].length>500?'Use até 500 caracteres.':undefined}}/>
   </>:<RoutineText size={14}>{confirm==='approve'?'A conclusão será confirmada e os pontos previstos serão creditados.':'Registre a conclusão somente se a atividade foi realmente feita pela criança.'}</RoutineText>}
   {error&&<AccessNotice kind="error">{accessErrorMessage(error)}</AccessNotice>}
-  <Button variant="primary" testID={'guardian-completion-submit-'+task.id} focusRef={node=>{confirmRef.current=node as typeof confirmRef.current;}} disabled={busy||confirm==='return'&&!feedbackValid} onPress={()=>{void execute();}}>{busy?'Confirmando…':confirm==='return'?'Enviar orientação':'Confirmar'}</Button>
-  <Button variant="secondary" disabled={busy} onPress={cancel}>Cancelar</Button>
- </Card>:<>
-  <Button variant="secondary" label={label+' '+task.title+' de '+childName} testID={'guardian-completion-'+task.id} focusRef={node=>{triggerRef.current=node as typeof triggerRef.current;}} disabled={busy} onPress={()=>open(operation)}>{label}</Button>
-  {canReturn&&<Button variant="secondary" label={'Devolver '+task.title+' de '+childName} testID={'guardian-return-'+task.id} focusRef={node=>{returnTriggerRef.current=node as typeof returnTriggerRef.current;}} disabled={busy} onPress={()=>open('return')}>Devolver para nova tentativa</Button>}
- </>}
- </>;
+  <Button variant="primary" compact testID={'guardian-completion-submit-'+task.id} focusRef={node=>{confirmRef.current=node as typeof confirmRef.current;}} disabled={busy||confirm==='return'&&!feedbackValid} onPress={()=>{void execute();}}>{busy?'Confirmando…':confirm==='return'?'Enviar orientação':'Confirmar'}</Button>
+  <Button variant="secondary" compact disabled={busy} onPress={cancel}>Cancelar</Button>
+ </Card>);
+ if(operation==='complete')return renderCard(undefined,<Button variant="icon" compact icon="check" {...triggerProps}/>);
+ return renderCard(<>
+  <Button variant="secondary" compact {...triggerProps}>{label}</Button>
+  {canReturn&&<Button variant="secondary" compact label={'Devolver '+task.title+' de '+childName} testID={'guardian-return-'+task.id} focusRef={node=>{returnTriggerRef.current=node as typeof returnTriggerRef.current;}} disabled={busy} onPress={()=>open('return')}>Devolver para nova tentativa</Button>}
+ </>);
 }

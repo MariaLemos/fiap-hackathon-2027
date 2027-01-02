@@ -221,8 +221,13 @@ describe('B10.2 — devolução, retomada e lote',()=>{
   cy.get('[data-testid="guardian-return-'+current.id+'"]').focus().should('be.focused');cy.press(Cypress.Keyboard.Keys.ENTER);
   cy.get('[data-testid="guardian-return-feedback-'+current.id+'"]').should('be.focused');
   cy.get('[data-testid="guardian-completion-submit-'+current.id+'"]').should('be.disabled');
-  cy.get('[data-testid="guardian-return-feedback-'+current.id+'"]').type(returnNote.feedback);
-  cy.get('[data-testid="guardian-completion-submit-'+current.id+'"]').click();
+  cy.get('[data-testid="guardian-return-feedback-'+current.id+'"]').type(returnNote.feedback).should('have.value',returnNote.feedback);
+  const submit='[data-testid="guardian-completion-submit-'+current.id+'"]';
+  // This is the keyboard journey; do not switch to a pointer action that
+  // auto-scrolls two nested viewports. Real HTTP E2E exercises pointer return.
+  cy.get(submit).scrollIntoView({duration:0});
+  cy.get(submit).should('be.visible').and('be.enabled').focus().should('be.focused');
+  cy.press(Cypress.Keyboard.Keys.ENTER);
   cy.get('@returnTask').should('have.been.calledOnce');
   cy.get('[data-testid="routine-return-feedback-'+current.id+'"]').should('contain.text',returnNote.feedback);
   cy.get('[data-testid="guardian-completion-'+current.id+'"]').should('not.exist');

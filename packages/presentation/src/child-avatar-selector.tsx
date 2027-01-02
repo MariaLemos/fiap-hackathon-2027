@@ -1,17 +1,27 @@
 'use client';
+import type { ReactElement } from 'react';
 import { CHILD_AVATAR_KEYS, type ChildAvatarKey } from '@hackathon/core';
-import { AccessChoiceGrid, RoutineAction, RoutineStack, RoutineText, brand } from '@hackathon/ui';
+import { AccessChoiceGrid, RoutineRow, RoutineStack, RoutineText } from '@hackathon/ui';
+import { ChildAvatarOption } from './child-avatar-option';
 
-const labels:Record<ChildAvatarKey,string>={
- star:'Estrela',heart:'Coração',book:'Livro',sports:'Esportes',sleep:'Lua',cat:'Gato',butterfly:'Borboleta',crown:'Coroa',
-};
 export function ChildAvatarSelector({value,onChange,disabled=false}:{value:ChildAvatarKey;onChange:(value:ChildAvatarKey)=>void;disabled?:boolean}){
+ const choice={value,onChange,disabled};
+ const options:Record<ChildAvatarKey,ReactElement>={
+  star:<ChildAvatarOption key="star" avatar="star" label="Estrela" testID="child-avatar-star" {...choice}/>,
+  heart:<ChildAvatarOption key="heart" avatar="heart" label="Coração" testID="child-avatar-heart" {...choice}/>,
+  book:<ChildAvatarOption key="book" avatar="book" label="Livro" testID="child-avatar-book" {...choice}/>,
+  sports:<ChildAvatarOption key="sports" avatar="sports" label="Esportes" testID="child-avatar-sports" {...choice}/>,
+  sleep:<ChildAvatarOption key="sleep" avatar="sleep" label="Lua" testID="child-avatar-sleep" {...choice}/>,
+  cat:<ChildAvatarOption key="cat" avatar="cat" label="Gato" testID="child-avatar-cat" {...choice}/>,
+  butterfly:<ChildAvatarOption key="butterfly" avatar="butterfly" label="Borboleta" testID="child-avatar-butterfly" {...choice}/>,
+  crown:<ChildAvatarOption key="crown" avatar="crown" label="Coroa" testID="child-avatar-crown" {...choice}/>,
+ };
  return <RoutineStack gap={6} fullWidth testID="child-avatar-selector">
   <RoutineText bold size={16}>Ícone do perfil</RoutineText>
-  <RoutineText size={13} color={brand.muted}>Escolhido: {labels[value]}</RoutineText>
-  <AccessChoiceGrid label="Escolher ícone do perfil">
-   {CHILD_AVATAR_KEYS.map(key=><RoutineAction key={key} testID={'child-avatar-'+key} kind="segment" icon={key} label={labels[key]}
-    selected={key===value} disabled={disabled} onPress={()=>onChange(key)}/>)}
+  <AccessChoiceGrid label="Escolher ícone do perfil" compact={false}>
+   {[CHILD_AVATAR_KEYS.slice(0,4),CHILD_AVATAR_KEYS.slice(4)].map((row,index)=><RoutineRow key={index} wrap gap={8}>
+    {row.map(key=>options[key])}
+   </RoutineRow>)}
   </AccessChoiceGrid>
  </RoutineStack>;
 }
