@@ -119,7 +119,7 @@ B11_VERIFIER=SHARED_VERIFIER | git_blob_manifest((
      "scripts/apply-supabase-demo.py"),
 ))
 B14_VERIFIER=SHARED_VERIFIER | git_blob_manifest((
-    ("e8e73dfc2fd0d615088b1efda07799166a534e7a","scripts/apply-supabase-demo.py"),
+    ("84cc82958eec217b07e03fd2a444f1ecea45b718","scripts/apply-supabase-demo.py"),
 ))
 SCHEMA_CONTRACTS=((B04_SCHEMA,B04_VERIFIER),(B09_SCHEMA,B09_VERIFIER),(B10_SCHEMA,B10_VERIFIER),
                   (B05_DEMO_SCHEMA,B05_DEMO_VERIFIER),(CRON_SCHEMA,CRON_VERIFIER),(B11_SCHEMA,B11_VERIFIER),(B14_SCHEMA,B14_VERIFIER))
