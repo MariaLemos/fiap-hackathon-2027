@@ -1,0 +1,31 @@
+name: Android independent local configuration proof
+on:
+  pull_request:
+    paths:
+      - '.github/workflows/android-local-config-proof.yml'
+      - '.github/workflows/android-local-config-sample.yml'
+      - 'scripts/android-local-config-proof.py'
+concurrency:
+  group: android-local-config-proof-${{ github.event.pull_request.number || github.run_id }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+permissions:
+  contents: read
+jobs:
+  config-a:
+    uses: ./.github/workflows/android-local-config-sample.yml
+  config-b:
+    uses: ./.github/workflows/android-local-config-sample.yml
+  compare:
+    needs: [config-a, config-b]
+    runs-on: ubuntu-latest
+    timeout-minutes: 3
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          persist-credentials: false
+          fetch-depth: 2
+      - name: Require exact same-run independent local configuration
+        env:
+          CONFIG_A: ${{ needs.config-a.outputs.contract }}
+          CONFIG_B: ${{ needs.config-b.outputs.contract }}
+        run: python3 scripts/android-local-config-proof.py --compare

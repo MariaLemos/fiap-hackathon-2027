@@ -1,0 +1,236 @@
+name: Android build-once three-shard proof
+on:
+  pull_request:
+    paths:
+      - '.github/workflows/android-build-once-proof.yml'
+      - 'scripts/verify-local-apk-proof.py'
+      - 'scripts/run-android-build-once-proof.py'
+      - 'scripts/android-shard-proof.sh'
+permissions:
+  contents: read
+  actions: read
+concurrency:
+  group: android-build-once-proof-${{ github.event.pull_request.number || github.run_id }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+env:
+  CI: '1'
+  EXPO_NO_TELEMETRY: '1'
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    outputs:
+      artifact-id: ${{ steps.artifact.outputs.artifact-id }}
+      artifact-digest: ${{ steps.artifact.outputs.artifact-digest }}
+      certificate: ${{ steps.pack.outputs.certificate }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          persist-credentials: false
+          fetch-depth: 0
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1
+        with:
+          node-version-file: .node-version
+      - uses: actions/setup-java@d1374f8ac74474200d16ef8ecee22c7ae7a51880 # v6.3.0
+        with:
+          distribution: temurin
+          java-version: '17'
+      - name: Install certificate verification tool
+        run: |
+          test -n "${ANDROID_HOME:-}"
+          test -z "${ANDROID_SDK_ROOT:-}" || test "$ANDROID_HOME" = "$ANDROID_SDK_ROOT"
+          sdkmanager="$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager"
+          test -x "$sdkmanager"
+          "$sdkmanager" --sdk_root="$ANDROID_HOME" --install 'build-tools;37.0.0' >/dev/null
+          test -x "$ANDROID_HOME/build-tools/37.0.0/apksigner"
+      - run: npm install --global pnpm@10.34.10
+      - run: pnpm install --frozen-lockfile
+      - uses: supabase/setup-cli@689adcfb80d947100a1eab127289b97d1fb07b13 # v3.2.0
+        with:
+          version: '3.8.0'
+      - name: Scan tracked source and introduced history before public test APK
+        env:
+          PR_BASE_SHA: ${{ github.event.pull_request.base.sha }}
+          CI_EVENT: ${{ github.event_name }}
+        run: bash scripts/check-secrets.sh
+      - name: Start disposable local backend for client smoke
+        run: |
+          test -z "${SUPABASE_ACCESS_TOKEN:-}"
+          test -z "${SUPABASE_DB_URL:-}"
+          test ! -e supabase/.temp/project-ref
+          test ! -e supabase/.temp/pooler-url
+          python3 scripts/prepare-local-db-port.py --self-test
+          python3 scripts/prepare-local-db-port.py prepare
+          printf 'CRESCEDIA_INVITE_TRANSPORT=mailpit-local\n' > supabase/functions/.env
+          supabase start -x studio,imgproxy,storage-api,realtime,logflare,vector,supavisor > /tmp/client-supabase-start.log
+          python3 scripts/prepare-local-db-port.py verify
+      - name: Export local public client configuration
+        run: python3 supabase/export-local-client-env.py --platform android --mask-public
+      - name: Expo SDK compatibility and native prebuild
+        run: |
+          pnpm --filter @hackathon/mobile check:expo
+          pnpm --filter @hackathon/mobile exec expo prebuild --platform android --no-install
+          git diff --exit-code -- pnpm-lock.yaml
+      - name: Build Android binary with integrated JavaScript bundle
+        working-directory: apps/mobile/android
+        run: ./gradlew --no-daemon :app:assembleRelease -PreactNativeArchitectures=x86_64
+      - name: Confirm APK exists
+        run: test -f apps/mobile/android/app/build/outputs/apk/release/app-release.apk
+      - name: Verify original Manrope 400 and 700 embedded in APK
+        run: |
+          python3 - <<'PY'
+          from pathlib import Path
+          import hashlib
+          import zipfile
+          apk = Path('apps/mobile/android/app/build/outputs/apk/release/app-release.apk')
+          source = Path('packages/ui/assets/fonts')
+          with zipfile.ZipFile(apk) as bundle:
+              for font in ('Manrope_400Regular.ttf', 'Manrope_700Bold.ttf'):
+                  name = 'assets/fonts/' + font
+                  packaged = bundle.read(name)
+                  original = (source / font).read_bytes()
+                  if packaged != original:
+                      raise SystemExit('Manrope font differs from B00 source: ' + name)
+                  print(name, hashlib.sha256(packaged).hexdigest())
+          PY
+      - id: pack
+        name: Pack and scan exact local-only test APK
+        run: |
+          python3 scripts/android-local-config-proof.py --self-test
+          python3 scripts/verify-local-apk-proof.py --self-test
+          python3 scripts/run-android-build-once-proof.py --self-test
+          python3 scripts/run-android-build-once-proof.py --pack
+      - id: artifact
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
+        with:
+          name: ${{ steps.pack.outputs.filename }}
+          path: ${{ runner.temp }}/${{ steps.pack.outputs.filename }}
+          archive: false
+          retention-days: 1
+          if-no-files-found: error
+      - name: Stop disposable client backend
+        if: always()
+        run: |
+          if command -v supabase >/dev/null; then
+            supabase stop --no-backup
+          fi
+
+  shard:
+    needs: build
+    strategy:
+      fail-fast: false
+      matrix:
+        group: [A, B, C]
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          persist-credentials: false
+          fetch-depth: 2
+      - uses: supabase/setup-cli@689adcfb80d947100a1eab127289b97d1fb07b13
+        with:
+          version: '3.8.0'
+      - name: Start disposable local backend for client smoke
+        run: |
+          test -z "${SUPABASE_ACCESS_TOKEN:-}"
+          test -z "${SUPABASE_DB_URL:-}"
+          test ! -e supabase/.temp/project-ref
+          test ! -e supabase/.temp/pooler-url
+          python3 scripts/prepare-local-db-port.py --self-test
+          python3 scripts/prepare-local-db-port.py prepare
+          printf 'CRESCEDIA_INVITE_TRANSPORT=mailpit-local\n' > supabase/functions/.env
+          supabase start -x studio,imgproxy,storage-api,realtime,logflare,vector,supavisor > /tmp/client-supabase-start.log
+          python3 scripts/prepare-local-db-port.py verify
+      - name: Export local public client configuration
+        run: python3 supabase/export-local-client-env.py --platform android --mask-public
+      - uses: actions/download-artifact@3e5f45b2cfb9172054b4087a40e8e0b5a5461e7c
+        with:
+          artifact-ids: ${{ needs.build.outputs.artifact-id }}
+          path: ${{ runner.temp }}/apk-transfer
+          skip-decompress: true
+          digest-mismatch: error
+      - uses: actions/setup-java@d1374f8ac74474200d16ef8ecee22c7ae7a51880
+        with:
+          distribution: temurin
+          java-version: '17'
+      - name: Install certificate verification tool
+        run: |
+          test -n "${ANDROID_HOME:-}"
+          test -z "${ANDROID_SDK_ROOT:-}" || test "$ANDROID_HOME" = "$ANDROID_SDK_ROOT"
+          sdkmanager="$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager"
+          test -x "$sdkmanager"
+          "$sdkmanager" --sdk_root="$ANDROID_HOME" --install 'build-tools;37.0.0' >/dev/null
+          test -x "$ANDROID_HOME/build-tools/37.0.0/apksigner"
+      - name: Verify raw artifact, source lineage, APK and independent local configuration
+        env:
+          PROOF_ARTIFACT_ID: ${{ needs.build.outputs.artifact-id }}
+          PROOF_ARTIFACT_DIGEST: ${{ needs.build.outputs.artifact-digest }}
+          PROOF_CERTIFICATE: ${{ needs.build.outputs.certificate }}
+          GH_READ_TOKEN: ${{ github.token }}
+        run: python3 scripts/run-android-build-once-proof.py --unpack
+      - name: Install verified Maestro CLI 2.14.0
+        run: |
+          mkdir -p "$RUNNER_TEMP/maestro-tools"
+          curl --fail --silent --show-error --location https://github.com/mobile-dev-inc/Maestro/releases/download/cli-2.14.0/maestro.zip -o "$RUNNER_TEMP/maestro.zip"
+          printf '%s  %s\n' '8ec4d45b57d8fe1cabac5063fba93fe8badd1b0768a01918be2c192b28b96500' "$RUNNER_TEMP/maestro.zip" | sha256sum --check
+          unzip -q "$RUNNER_TEMP/maestro.zip" -d "$RUNNER_TEMP/maestro-tools"
+          maestro_bin="$(find "$RUNNER_TEMP/maestro-tools" -path '*/bin/maestro' -type f -print -quit)"
+          test -n "$maestro_bin"
+          chmod +x "$maestro_bin"
+          dirname "$maestro_bin" >> "$GITHUB_PATH"
+      - name: Enable hardware acceleration for ephemeral hosted runner
+        run: |
+          echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm4all.rules
+          sudo udevadm control --reload-rules
+          sudo udevadm trigger --name-match=kvm
+          test -e /dev/kvm
+      - name: Install and exercise actual Android app with Maestro
+        id: androidtest
+        uses: reactivecircus/android-emulator-runner@a421e43855164a8197daf9d8d40fe71c6996bb0d # v2.38.0
+        env:
+          MAESTRO_DRIVER_STARTUP_TIMEOUT: '30000'
+          CRESCEDIA_ANDROID_PROOF_GROUP: ${{ matrix.group }}
+        with:
+          api-level: 36
+          target: google_apis
+          arch: x86_64
+          emulator-options: -no-window -gpu swiftshader_indirect -no-snapshot -noaudio -no-boot-anim
+          disable-animations: true
+          script: bash scripts/android-shard-proof.sh
+      - name: Sanitize Maestro evidence before upload
+        id: maestro-artifacts
+        if: always() && steps.androidtest.outcome != 'skipped'
+        run: python3 scripts/check-artifacts.py --kind maestro "$RUNNER_TEMP/maestro-results" "$RUNNER_TEMP/maestro-safe-evidence"
+      - name: Preserve synthetic shard evidence
+        if: always() && steps.maestro-artifacts.outcome == 'success'
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
+        with:
+          name: android-shard-${{ matrix.group }}-${{ github.run_id }}-${{ github.run_attempt }}
+          path: ${{ runner.temp }}/maestro-safe-evidence/
+          retention-days: 1
+          if-no-files-found: error
+      - name: Require exact successful reports for group
+        env:
+          PROOF_GROUP: ${{ matrix.group }}
+        run: python3 scripts/run-android-build-once-proof.py --reports "$RUNNER_TEMP/maestro-safe-evidence" "$PROOF_GROUP"
+      - name: Stop disposable client backend
+        if: always()
+        run: |
+          if command -v supabase >/dev/null; then
+            supabase stop --no-backup
+          fi
+
+  observe:
+    needs: [build, shard]
+    if: always()
+    runs-on: ubuntu-latest
+    timeout-minutes: 3
+    steps:
+      - name: Require complete proof jobs (not a release gate)
+        env:
+          BUILD: ${{ needs.build.result }}
+          SHARDS: ${{ needs.shard.result }}
+        run: |
+          test "$BUILD" = success
+          test "$SHARDS" = success

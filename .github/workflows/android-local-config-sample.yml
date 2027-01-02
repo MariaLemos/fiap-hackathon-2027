@@ -1,0 +1,45 @@
+name: Android local public configuration sample
+on:
+  workflow_call:
+    outputs:
+      contract:
+        value: ${{ jobs.sample.outputs.contract }}
+permissions:
+  contents: read
+jobs:
+  sample:
+    runs-on: ubuntu-latest
+    timeout-minutes: 8
+    outputs:
+      contract: ${{ steps.observe.outputs.contract }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          persist-credentials: false
+          fetch-depth: 2
+      - uses: supabase/setup-cli@689adcfb80d947100a1eab127289b97d1fb07b13 # v3.2.0
+        with:
+          version: '3.8.0'
+      - name: Start only disposable local backend
+        run: |
+          test -z "${SUPABASE_ACCESS_TOKEN:-}"
+          test -z "${SUPABASE_DB_URL:-}"
+          test ! -e supabase/.temp/project-ref
+          test ! -e supabase/.temp/pooler-url
+          python3 scripts/android-local-config-proof.py --self-test
+          python3 scripts/prepare-local-db-port.py --self-test
+          python3 scripts/prepare-local-db-port.py prepare
+          printf 'CRESCEDIA_INVITE_TRANSPORT=mailpit-local\n' > supabase/functions/.env
+          supabase start -x studio,imgproxy,storage-api,realtime,logflare,vector,supavisor > /tmp/local-config-start.log
+          python3 scripts/prepare-local-db-port.py verify
+      - name: Export exact local public Android configuration
+        run: python3 supabase/export-local-client-env.py --platform android --mask-public
+      - id: observe
+        name: Observe fingerprint without publishing APK
+        run: python3 scripts/android-local-config-proof.py --observe
+      - name: Stop disposable stack
+        if: always()
+        run: |
+          if command -v supabase >/dev/null; then
+            supabase stop --no-backup
+          fi
