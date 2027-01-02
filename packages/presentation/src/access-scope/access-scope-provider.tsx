@@ -33,17 +33,23 @@ export function AccessScopeProvider({ children, port: rawPort, deviceLabel, acti
   const weeklySelectionMemory = useRef<WeeklySelectionMemory | undefined>(undefined);
   const groupEditorMemory = useRef<GroupEditorMemory | undefined>(undefined);
   const [epoch, setEpoch] = useState(0);
+  const [rewardReadyEpoch,setRewardReadyEpoch]=useState(-1);
   const signOutBusy = useRef(false);
   const [leaving, setLeaving] = useState(false);
   const [leavingError, setLeavingError] = useState<AccessError>();
   const [deniedChildRoute, setDeniedChildRoute] = useState(false);
-  const retireIdentity = useCallback(() => {
+  const retireIdentity = useCallback((suspendRewards=false) => {
     const next = ++epochRef.current;
     taskEditorMemory.current = undefined;
     weeklySelectionMemory.current = undefined;
     groupEditorMemory.current = undefined;
-    rewardIntentMemory.retireIdentity();
-    rewardCreateMemory.retireIdentity(next);
+    if(suspendRewards){
+      rewardIntentMemory.suspendIdentity(next);
+      rewardCreateMemory.suspendIdentity(next);
+    }else{
+      rewardIntentMemory.retireIdentity(next);
+      rewardCreateMemory.retireIdentity(next);
+    }
     setDeniedChildRoute(false);
     // A new scope cannot observe delayed queries from the retired identity.
     void queryClient.cancelQueries();
@@ -115,7 +121,7 @@ export function AccessScopeProvider({ children, port: rawPort, deviceLabel, acti
   }, [port, active, leaving, leavingError, queryClient]);
   const wasActive = useRef(active);
   useEffect(() => {
-    if (!active && wasActive.current) retireIdentity();
+    if (!active && wasActive.current) retireIdentity(true);
     if (active && !wasActive.current && port) void refresh();
     wasActive.current = active;
   }, [active, port, refresh, retireIdentity]);
@@ -171,15 +177,27 @@ export function AccessScopeProvider({ children, port: rawPort, deviceLabel, acti
     }
   },[active,port,epoch,leaving,leavingError,state]);
   useEffect(()=>{
-    if(state.status==='ready'&&state.context.kind==='guardian'&&rewards)
-      rewardCreateMemory.reconcile({port:rewards,epoch,profileId:state.context.profile.id,familyIds:state.context.families.map(f=>f.id)});
-    else if((state.status==='error'&&state.error!=='unavailable')||(state.status==='ready'&&state.context.kind!=='guardian'))
+    if(state.status==='ready'&&state.context.kind==='guardian'&&rewards){
+      const {profile,families}=state.context;
+      rewardCreateMemory.reconcile({port:rewards,epoch,profileId:profile.id,familyIds:families.map(f=>f.id)});
+      rewardIntentMemory.reconcile({port:rewards,epoch,profileId:profile.id,role:'guardian',
+        scopes:families.map(f=>({familyId:f.id,childIds:f.children.map(c=>c.id)}))});
+      setRewardReadyEpoch(epoch);
+    }else if(state.status==='ready'&&state.context.kind==='child'&&rewards){
+      const {profile,family}=state.context;
+      rewardIntentMemory.reconcile({port:rewards,epoch,profileId:profile.id,role:'child',
+        scopes:[{familyId:family.id,childIds:[profile.id]}]});
       rewardCreateMemory.retireIdentity(epoch);
-  },[state,rewards,epoch,rewardCreateMemory]);
+      setRewardReadyEpoch(epoch);
+    }else if(!rewards||(state.status==='error'&&state.error!=='unavailable')||state.status==='ready'){
+      rewardIntentMemory.retireIdentity(epoch);
+      rewardCreateMemory.retireIdentity(epoch);
+    }
+  },[state,rewards,epoch,rewardIntentMemory,rewardCreateMemory]);
   const recover = useCallback(async () => {
     if (leavingError) await signOut(); else await refresh();
   }, [leavingError, signOut, refresh]);
-  return <ScopeContext.Provider value={{ state, verifiedAt: query.data?.startedAt ?? 0, verifiedReceivedAt: query.data?.receivedAt ?? 0, verifiedAttempt: query.data?.attempt ?? 0, verifying:query.isFetching, latestVerificationAttempt, port, guardianInvites, taskDefinitions, routineRead, guidedTask, taskGroups, taskCompletion, rewards, timerStore, epoch, deviceLabel, active, refresh: recover, refreshForeground, signOut, taskEditorMemory, weeklySelectionMemory, groupEditorMemory, rewardIntentMemory, rewardCreateMemory, deniedChildRoute, setDeniedChildRoute }}>
+  return <ScopeContext.Provider value={{ state, verifiedAt: query.data?.startedAt ?? 0, verifiedReceivedAt: query.data?.receivedAt ?? 0, verifiedAttempt: query.data?.attempt ?? 0, verifying:query.isFetching, latestVerificationAttempt, port, guardianInvites, taskDefinitions, routineRead, guidedTask, taskGroups, taskCompletion, rewards, timerStore, epoch, deviceLabel, active, refresh: recover, refreshForeground, signOut, taskEditorMemory, weeklySelectionMemory, groupEditorMemory, rewardIntentMemory:rewardReadyEpoch===epoch&&state.status==='ready'?rewardIntentMemory:undefined, rewardCreateMemory:rewardReadyEpoch===epoch&&state.status==='ready'?rewardCreateMemory:undefined, deniedChildRoute, setDeniedChildRoute }}>
     {children}
   </ScopeContext.Provider>;
 }

@@ -47,7 +47,7 @@ const sameOffer=(intent:PendingRewardIntent,offer:Reward)=>intent.input.rewardId
  * Caller must verify live access before every use and retire on hard denial.
  */
 export function createRewardIntentMemory(){
-  let owner:RewardIntentScope|undefined;
+  let owner:RewardIntentScope|undefined,minimumEpoch=0,suspended=false;
   const entries:ScopedIntent[]=[];
   const listeners=new Set<()=>void>();
   const emit=()=>{for(const listener of listeners)listener();};
@@ -55,14 +55,14 @@ export function createRewardIntentMemory(){
   // callback carrying an old epoch cannot overwrite the new owner's memory.
   const current=(raw:RewardIntentScope)=>{
     const scope=canonicalScope(raw);
-    return scope&&owner&&sameOwner(owner,scope)?scope:undefined;
+    return !suspended&&scope&&owner&&sameOwner(owner,scope)?scope:undefined;
   };
   const find=(scope:RewardIntentScope)=>entries.findIndex(entry=>sameScope(entry.owner,scope));
   return {
     activate(raw:RewardIntentScope):boolean{
       const scope=canonicalScope(raw);
-      if(!scope||(owner&&scope.epoch<owner.epoch))return false;
-      if(!owner||!sameOwner(owner,scope)){entries.length=0;owner=scope;emit();}
+      if(!scope||suspended||scope.epoch<minimumEpoch||(owner&&scope.epoch<owner.epoch))return false;
+      if(!owner||!sameOwner(owner,scope)){entries.length=0;owner=scope;minimumEpoch=scope.epoch;emit();}
       return true;
     },
     subscribe(listener:()=>void){listeners.add(listener);return ()=>{listeners.delete(listener);};},
@@ -117,7 +117,42 @@ export function createRewardIntentMemory(){
       const scope=current(raw);if(!scope)return;
       const index=find(scope);if(index>=0){entries.splice(index,1);emit();}
     },
-    retireIdentity(){if(entries.length||owner){entries.length=0;owner=undefined;emit();}}
+    suspendIdentity(nextEpoch:number){
+      minimumEpoch=Math.max(minimumEpoch,nextEpoch);suspended=true;
+      // An unsent ready intent can be discarded; an in-flight result can no
+      // longer be observed reliably and must be queried with the same key.
+      for(let i=entries.length-1;i>=0;i--){
+        if(entries[i].intent.phase==='ready')entries.splice(i,1);
+        else if(entries[i].intent.phase==='submitting')
+          entries[i].intent=Object.freeze({...entries[i].intent,phase:'unknown'});
+      }
+      emit();
+    },
+    reconcile(raw:{port:RewardPort;epoch:number;profileId:string;role:'child'|'guardian';scopes:readonly {familyId:string;childIds:readonly string[]}[]}){
+      if(raw.epoch<minimumEpoch)return;
+      const profileId=canonicalOccurrenceId(raw.profileId);
+      if(!owner||owner.port!==raw.port||owner.profileId!==profileId||owner.role!==raw.role||
+         (!suspended&&owner.epoch!==raw.epoch)){
+        const changed=Boolean(owner||entries.length||suspended);
+        entries.length=0;owner=undefined;minimumEpoch=Math.max(minimumEpoch,raw.epoch);suspended=false;
+        if(changed)emit();return;
+      }
+      const allowed=new Map(raw.scopes.map(s=>[canonicalOccurrenceId(s.familyId),new Set(s.childIds.map(id=>canonicalOccurrenceId(id)))]));
+      let changed=suspended;
+      if(suspended){
+        owner={...owner,epoch:raw.epoch};
+        for(const entry of entries)entry.owner={...entry.owner,epoch:raw.epoch};
+        suspended=false;minimumEpoch=raw.epoch;
+      }
+      for(let i=entries.length-1;i>=0;i--)if(!allowed.get(entries[i].owner.familyId)?.has(entries[i].owner.childId)){
+        entries.splice(i,1);changed=true;
+      }
+      if(changed)emit();
+    },
+    retireIdentity(nextEpoch=owner?owner.epoch+1:minimumEpoch){
+      minimumEpoch=Math.max(minimumEpoch,nextEpoch);suspended=false;
+      if(entries.length||owner){entries.length=0;owner=undefined;emit();}
+    }
   };
 }
 export type RewardIntentMemory=ReturnType<typeof createRewardIntentMemory>;

@@ -21,12 +21,12 @@ export function matchesRewardCreation(input:SaveRewardInput,result:unknown):resu
 
 /** In-memory across route remounts; a transport failure never allocates another UUID. */
 export function createRewardCreateMemory(){
- let owner:RewardCreateScope|undefined,minimumEpoch=0;
+ let owner:RewardCreateScope|undefined,minimumEpoch=0,suspended=false;
  const entries:Entry[]=[];
  const listeners=new Set<()=>void>();
  const emit=()=>{for(const fn of listeners)fn();};
  const active=(raw:RewardCreateScope)=>{
-  const scope=canonical(raw);return scope&&owner&&sameIdentity(owner,scope)?scope:undefined;
+  const scope=canonical(raw);return !suspended&&scope&&owner&&sameIdentity(owner,scope)?scope:undefined;
  };
  const find=(scope:RewardCreateScope)=>entries.findIndex(entry=>sameScope(scope,entry.scope));
  const transition=(raw:RewardCreateScope,id:string,from:RewardCreateIntent['phase'],to:RewardCreateIntent['phase'])=>{
@@ -36,7 +36,7 @@ export function createRewardCreateMemory(){
  };
  return {
   activate(raw:RewardCreateScope){
-   const scope=canonical(raw);if(!scope||scope.epoch<minimumEpoch||(owner&&scope.epoch<owner.epoch))return false;
+   const scope=canonical(raw);if(!scope||suspended||scope.epoch<minimumEpoch||(owner&&scope.epoch<owner.epoch))return false;
    if(!owner||!sameIdentity(owner,scope)){owner=scope;entries.length=0;minimumEpoch=scope.epoch;emit();}
    return true;
   },
@@ -71,17 +71,33 @@ export function createRewardCreateMemory(){
    const index=find(scope);if(index>=0){entries.splice(index,1);emit();}
   },
   reconcile(raw:{port:RewardPort;epoch:number;profileId:string;familyIds:readonly string[]}){
-   if(!owner)return;
-   if(owner.epoch!==raw.epoch||owner.port!==raw.port||owner.profileId!==canonicalOccurrenceId(raw.profileId)){
-    entries.length=0;owner=undefined;minimumEpoch=Math.max(minimumEpoch,raw.epoch);emit();return;
+   if(raw.epoch<minimumEpoch)return;
+   if(!owner||(!suspended&&owner.epoch!==raw.epoch)||owner.port!==raw.port||owner.profileId!==canonicalOccurrenceId(raw.profileId)){
+    const changed=Boolean(owner||entries.length||suspended);
+    entries.length=0;owner=undefined;minimumEpoch=Math.max(minimumEpoch,raw.epoch);suspended=false;
+    if(changed)emit();return;
    }
    const allowed=new Set(raw.familyIds.map(id=>canonicalOccurrenceId(id)));
-   let changed=false;
+   let changed=suspended;
+   if(suspended){
+    owner={...owner,epoch:raw.epoch};
+    for(const entry of entries)entry.scope={...entry.scope,epoch:raw.epoch};
+    suspended=false;minimumEpoch=raw.epoch;
+   }
    for(let i=entries.length-1;i>=0;i--)if(!allowed.has(entries[i].scope.familyId)){entries.splice(i,1);changed=true;}
    if(changed)emit();
   },
+  suspendIdentity(nextEpoch:number){
+   minimumEpoch=Math.max(minimumEpoch,nextEpoch);suspended=true;
+   for(let i=entries.length-1;i>=0;i--){
+    if(entries[i].intent.phase==='ready')entries.splice(i,1);
+    else if(entries[i].intent.phase==='submitting')
+     entries[i].intent=Object.freeze({...entries[i].intent,phase:'unknown'});
+   }
+   emit();
+  },
   retireIdentity(nextEpoch:number){
-   minimumEpoch=Math.max(minimumEpoch,nextEpoch);
+   minimumEpoch=Math.max(minimumEpoch,nextEpoch);suspended=false;
    if(owner||entries.length){owner=undefined;entries.length=0;emit();}
   }
  };

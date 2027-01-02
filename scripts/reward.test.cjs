@@ -149,3 +149,58 @@ test('creation survives remount and refuses another UUID until exact result or d
  memory.retireIdentity(2);
  expect(memory.activate(scope)).toBe(false);
 });
+
+test('background conceals uncertain redemption and permits only deliberate same-key retry in verified scope',()=>{
+ const memory=createRewardIntentMemory(),{port}=fixture({redemption,balance:'0'});
+ const scope={port,epoch:1,profileId:child,familyId:family,childId:child,role:'child'};
+ const generate=jest.fn(()=>key);
+ memory.activate(scope);memory.begin(scope,offer,generate);memory.take(scope,key);
+ memory.suspendIdentity(2);
+ expect(memory.get(scope)).toBeUndefined();
+ expect(memory.activate(scope)).toBe(false);
+ expect(memory.settle(scope,key)).toBe(false);
+ expect(memory.markUnknown(scope,key)).toBe(false);
+ const same={...scope,epoch:2};
+ expect(memory.activate(same)).toBe(false);
+ expect(memory.get(same)).toBeUndefined();
+ expect(memory.take(same,key)).toBeUndefined();
+ memory.reconcile({port,epoch:2,profileId:child,role:'child',scopes:[{familyId:family,childIds:[child]}]});
+ expect(memory.activate(same)).toBe(true);
+ expect(memory.get(same)).toMatchObject({input:{operationKey:key},phase:'unknown'});
+ expect(memory.take(same,key)).toMatchObject({operationKey:key});
+ expect(generate).toHaveBeenCalledTimes(1);
+ memory.suspendIdentity(3);
+ const other={...same,epoch:3,profileId:actor,childId:actor};
+ memory.reconcile({port,epoch:3,profileId:actor,role:'child',scopes:[{familyId:family,childIds:[actor]}]});
+ expect(memory.activate(other)).toBe(true);
+ expect(memory.get(other)).toBeUndefined();
+ expect(memory.settle(same,key)).toBe(false);
+});
+
+test('background preserves uncertain creation only for the verified same guardian and allowed family',()=>{
+ const memory=createRewardCreateMemory(),{port}=fixture(offer);
+ const scope={port,epoch:1,profileId:actor,familyId:family,role:'guardian'};
+ const generate=jest.fn(()=>rewardId);
+ const draft={title:'Passeio',description:null,iconKey:'star',cost:offer.cost};
+ memory.activate(scope);memory.begin(scope,draft,generate);memory.take(scope,rewardId);
+ memory.suspendIdentity(2);
+ const same={...scope,epoch:2};
+ expect(memory.get(scope)).toBeUndefined();
+ expect(memory.activate(scope)).toBe(false);
+ expect(memory.settle(scope,rewardId)).toBe(false);
+ expect(memory.markUnknown(scope,rewardId)).toBe(false);
+ expect(memory.activate(same)).toBe(false);
+ expect(memory.get(same)).toBeUndefined();
+ expect(memory.take(same,rewardId)).toBeUndefined();
+ memory.reconcile({port,epoch:2,profileId:actor,familyIds:[family]});
+ expect(memory.activate(same)).toBe(true);
+ expect(memory.get(same)).toMatchObject({input:{rewardId},phase:'unknown'});
+ expect(memory.take(same,rewardId)).toMatchObject({rewardId});
+ expect(generate).toHaveBeenCalledTimes(1);
+ memory.suspendIdentity(3);
+ const denied={...same,epoch:3};
+ memory.reconcile({port,epoch:3,profileId:actor,familyIds:[]});
+ expect(memory.activate(denied)).toBe(true);
+ expect(memory.get(denied)).toBeUndefined();
+ expect(memory.settle(same,rewardId)).toBe(false);
+});
