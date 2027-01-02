@@ -81,6 +81,17 @@ Ao cadastrar ou visualizar um evento escolar elegível, o sistema deverá dispon
 
 Eventos escolares cadastrados pela criança não exigirão aprovação prévia do responsável. Evento de autoria infantil permanece limitado à própria criança inclusive em edição por responsável; evento para vários filhos deve ter autoria do responsável. Autoria original imutável. As permissões deverão ser aplicadas no backend à identidade real e ao perfil relacionado, preservando o isolamento entre famílias.
 
+### Contrato físico incremental B14 (PA-08)
+
+A primeira entrega da agenda contém `school_events` e `school_event_participants`. A associação opcional a disciplina, grade, solicitações e sugestões fica para B15; as regras conceituais acima continuam vigentes. Eventos não alteram ocorrências, carteiras ou histórico de pontos.
+
+- As tabelas são protegidas por RLS, sem acesso direto para anon/authenticated; operações de leitura e escrita utilizam RPCs `list_school_events`, `save_school_event` e `cancel_school_event`. A sessão e o vínculo vigente determinam o escopo, sem confiar em autoria fornecida pelo cliente.
+- Criação com UUID explícito e repetição idempotente apenas pelo autor original, versão inicial e mesmos dados normalizados; edição/cancelamento verifica versão esperada. A autoria e data de criação são imutáveis. Cancelamento é lógico, sem ressurreição. Lock familiar seguido do evento e nova verificação de acesso protege concorrência com revogação.
+- Participantes válidos da família são validados atomicamente. O DTO infantil revela somente o próprio participante; a visão responsável projeta participantes ativos sem duplicar um evento compartilhado; registros ocultos por arquivamento de todos os participantes não podem ser modificados pela RPC.
+- Data e hora são locais, hora opcional (sem converter ausência de hora em meia-noite). Listagem limitada a intervalo inclusivo de até 31 dias, paginação por data e UUID, sem truncamento silencioso. A apresentação combina eventos e tarefas como tipos distintos sem computar o evento em status, contagens ou pontos.
+
+Aceite B14 exige PostgreSQL real, testes de autorização e concorrência, CT/RNTL, E2E Web e Maestro Android, capturas efetivas, e publicação somente após CI e compatibilidade de schema. Código local não comprova este aceite.
+
 ## Entidades conceituais
 
 | Entidade | Responsabilidade |

@@ -83,6 +83,9 @@ B11_SCHEMA=CRON_SCHEMA | git_blob_manifest((
     ("9ed2c588583bae373b8025d2eaa3faf6972ebbbc",
      "20261228215000_rewards_redemptions.sql"),
 ))
+B14_SCHEMA=B11_SCHEMA | git_blob_manifest((
+    ("61ef0b09583f74d02b7cbd488f6cf463d24f1ffc","20261228220000_school_events.sql"),
+))
 SHARED_VERIFIER=git_blob_manifest((
     ("a410c930c878be1bdbf0ac53f7ce89507bec6ddd",
      "scripts/preflight-supabase-demo.py"),
@@ -115,8 +118,11 @@ B11_VERIFIER=SHARED_VERIFIER | git_blob_manifest((
     ("e409741c75e382ee7bb83288c8994689ddd9da37",
      "scripts/apply-supabase-demo.py"),
 ))
+B14_VERIFIER=SHARED_VERIFIER | git_blob_manifest((
+    ("84cc82958eec217b07e03fd2a444f1ecea45b718","scripts/apply-supabase-demo.py"),
+))
 SCHEMA_CONTRACTS=((B04_SCHEMA,B04_VERIFIER),(B09_SCHEMA,B09_VERIFIER),(B10_SCHEMA,B10_VERIFIER),
-                  (B05_DEMO_SCHEMA,B05_DEMO_VERIFIER),(CRON_SCHEMA,CRON_VERIFIER),(B11_SCHEMA,B11_VERIFIER))
+                  (B05_DEMO_SCHEMA,B05_DEMO_VERIFIER),(CRON_SCHEMA,CRON_VERIFIER),(B11_SCHEMA,B11_VERIFIER),(B14_SCHEMA,B14_VERIFIER))
 
 def identity(run):
     require(type(run.get("id")) is int and type(run.get("run_attempt")) is int
@@ -570,6 +576,18 @@ def self_test():
                 if p.startswith("/contents/scripts/apply-supabase-demo.py?") and p.endswith(ref) else fetch(p)))
     for invalid in (CRON_SCHEMA,{**B05_DEMO_SCHEMA,"20261228215000_rewards_redemptions.sql":B11_SCHEMA["20261228215000_rewards_redemptions.sql"]},
                     {**B11_SCHEMA,"20261228215000_rewards_redemptions.sql":"1"*40},{**B11_SCHEMA,"20261228216000_unreviewed.sql":"1"*40}):
+        schema=invalid
+        reject(lambda:gate(env,event,fetch))
+    schema,verifier=B14_SCHEMA,B14_VERIFIER
+    assert len(schema)==19 and set(schema)-set(B11_SCHEMA)=={"20261228220000_school_events.sql"}
+    assert gate(env,event,fetch)==sha
+    assert gate(env,{"action":"completed","workflow_run":b},fetch)==sha
+    reject(lambda:gate(env,event,stale_backend))
+    for old in (B04_VERIFIER,B09_VERIFIER,B10_VERIFIER,B05_DEMO_VERIFIER,CRON_VERIFIER,B11_VERIFIER):
+        verifier=old
+        reject(lambda:gate(env,event,fetch))
+    verifier=B14_VERIFIER
+    for invalid in ({**B14_SCHEMA,"20261228220000_school_events.sql":"1"*40},{**B11_SCHEMA,"20261228221000_school_events.sql":"1"*40},B11_SCHEMA):
         schema=invalid
         reject(lambda:gate(env,event,fetch))
     # A known prefix, extra future suffix or same-count changed blob is not a supported schema.
