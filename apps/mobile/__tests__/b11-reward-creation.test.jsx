@@ -1,6 +1,6 @@
 import React from 'react';
 import {Text} from 'react-native';
-import {render,screen,fireEvent,waitFor,act} from '@testing-library/react-native';
+import {render,screen,fireEvent,waitFor,act,within} from '@testing-library/react-native';
 import {UIProvider} from '@hackathon/ui';
 import {AccessRouteBoundary,FamilyAccessProvider,NavigationProvider,GuardianRewardsScreen,ChildRewardsScreen} from '@hackathon/presentation';
 
@@ -159,6 +159,6 @@ test.each(['resposta perdida em background','sucesso tardio após nova autoriza�
  expect(await screen.findByTestId('points-wallet-balance')).toHaveTextContent('7 pontos');
  expect(screen.getAllByTestId('redemption-card-'+redemptionId)).toHaveLength(1);
  await press('Histórico de pontos');
- expect(await screen.findByTestId('points-history-entry-'+entryId)).toHaveTextContent('-5 pontos');
+ expect(within(await screen.findByTestId('points-history-entry-'+entryId)).getByText('-5 pontos',{exact:true})).toBeTruthy();
  expect(screen.getAllByTestId('points-history-entry-'+entryId)).toHaveLength(1);
 });

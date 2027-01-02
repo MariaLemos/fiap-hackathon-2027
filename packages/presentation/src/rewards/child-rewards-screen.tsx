@@ -5,6 +5,7 @@ import { useFamilyAccess } from '../family-access-provider';
 import { routes,useAppNavigation } from '../navigation';
 import { PointsWalletPanel } from '../completion/points-wallet-panel';
 import type { RewardIntentScope } from './redeem-intent';
+import { verifyRewardScope } from './use-reward-queries';
 import { RewardChildScopeContent } from './reward-child-scope-content';
 
 /** Platform supplies a secure operation ID factory; no weak fallback. */
@@ -20,12 +21,12 @@ export function ChildRewardsScreen({createOperationId=createSecureOperationId}:{
  return <RoutineFrame logo={navigation.compactLogo??navigation.logo} action={<Button variant="link" icon="left" onPress={()=>navigation.replace(routes.child)}>Voltar</Button>}>
   <Heading>Recompensas</Heading>
   {!scope||!rewardIntentMemory?<AccessNotice kind="info">As recompensas ainda não estão disponíveis nesta versão.</AccessNotice>:
-   <PointsWalletPanel familyId={familyId} childId={childId} renderAuthorized={(wallet,balance)=>
+   <PointsWalletPanel familyId={familyId} childId={childId} verifyRewardAccess={()=>verifyRewardScope(scope)} renderAuthorized={(wallet,balance,onRewardDenial)=>
     <RoutineColumns wide={wide}>
-      <RoutineFlex>{wallet}</RoutineFlex>
-      <RoutineFlex>{balance===undefined?<AccessNotice kind="info">Confira seus pontos para acessar os resgates.</AccessNotice>:
+      <RoutineFlex grow={wide?1:0} basis={wide?0:'auto'}>{wallet}</RoutineFlex>
+      <RoutineFlex grow={wide?1:0} basis={wide?0:'auto'}>{balance===undefined?<AccessNotice kind="info">Confira seus pontos para acessar os resgates.</AccessNotice>:
         <RewardChildScopeContent key={epoch+':'+familyId+':'+childId} scope={scope} memory={rewardIntentMemory}
-         balance={balance} childName={context.profile.displayName} createOperationId={createOperationId}/>}</RoutineFlex>
+         balance={balance} onRewardDenial={onRewardDenial} childName={context.profile.displayName} createOperationId={createOperationId}/>}</RoutineFlex>
     </RoutineColumns>}/>}
  </RoutineFrame>;
 }

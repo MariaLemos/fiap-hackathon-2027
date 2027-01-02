@@ -8,6 +8,24 @@ describe('B11 — recompensas, carteira e histórico real',()=>{
  const input=label=>cy.get('input[aria-label="'+label+'"]');
  const button=label=>cy.get('button[aria-label="'+label+'"]');
  const balance=value=>tid('points-wallet-balance').should('have.text',value+' pontos');
+ // On compact screens the flex columns must size by content height, never
+ // overlay the wallet. On desktop both remain side by side.
+ const rewardColumns=width=>{
+  tid('reward-catalog-heading').should('exist');
+  tid('points-wallet').should(wallet=>{
+   const element=wallet[0],doc=element.ownerDocument;
+   const heading=doc.querySelector('[data-testid="reward-catalog-heading"]');
+   const toggle=doc.querySelector('[data-testid="points-history-toggle"]');
+   expect(heading,'catalog heading').to.exist;expect(toggle,'history toggle').to.exist;
+   const w=element.getBoundingClientRect(),h=heading.getBoundingClientRect(),t=toggle.getBoundingClientRect();
+   expect(w.height,'wallet content height').to.be.greaterThan(48);
+   expect(t.height,'history target height').to.be.at.least(48);
+   expect(t.top,'history within wallet').to.be.at.least(w.top-1);
+   expect(t.bottom,'history within wallet').to.be.at.most(w.bottom+1);
+   if(width<768)expect(w.bottom,'wallet above rewards').to.be.at.most(h.top);
+   else expect(w.right,'wallet beside rewards').to.be.at.most(h.left);
+  });
+ };
  const screenshot=(name,width)=>{
   cy.get('body').should(body=>expect(body[0].scrollWidth).to.be.at.most(width));
   cy.injectAxe();cy.checkA11y('main');cy.screenshot(name);
@@ -56,14 +74,14 @@ describe('B11 — recompensas, carteira e histórico real',()=>{
    cy.intercept('POST','**/rest/v1/rpc/submit_my_task_attempt').as('earnPoints');
    tid('guided-submit').click();
    cy.wait('@earnPoints').its('response.body.data.status').should('eq','completed');
-   cy.visit('/crianca/recompensas');balance(3);
+   cy.visit('/crianca/recompensas');balance(3);rewardColumns(320);
    cy.intercept('POST','**/rest/v1/rpc/redeem_reward').as('redeemReward');
    cy.then(()=>tid('redeem-reward-'+rewardId).should('not.be.disabled').click());
    tid('reward-redeem-confirmation').should('contain.text',original).and('contain.text','2 pontos').and('contain.text',childA);
    tid('reward-redeem-confirmation').contains('button','Cancelar').click();
    balance(3);tid('reward-redeem-confirmation').should('not.exist');
    cy.then(()=>tid('redeem-reward-'+rewardId).click());
-   screenshot('b11-confirmar-resgate-320',320);
+   rewardColumns(320);screenshot('b11-confirmar-resgate-320',320);
    tid('confirm-reward-redemption').click();
    cy.wait('@redeemReward').then(({request,response})=>{
     expect(response.body.ok).to.eq(true);
@@ -74,7 +92,7 @@ describe('B11 — recompensas, carteira e histórico real',()=>{
     redemptionId=redemption.id;
     expect(redemption).to.include({rewardId,childId,actorId:childId,title:original,cost:'2',status:'redeemed'});
    });
-   balance(1);
+   balance(1);rewardColumns(320);
    cy.then(()=>{
     tid('redeem-reward-'+rewardId).should('be.disabled');
     tid('redemption-card-'+redemptionId).should('contain.text','Aguardando entrega').and('contain.text','2 pontos usados').and('contain.text','Resgatado por você');
@@ -102,7 +120,7 @@ describe('B11 — recompensas, carteira e histórico real',()=>{
     expect(response.body.ok).to.eq(true);expect(response.body.data).to.include({id:rewardId,title:edited,cost:'1',version:'2'});
    });
    cy.then(()=>tid('reward-card-'+rewardId).should('contain.text',edited));
-   button('Resgates').click();button(childA).click();balance(1);
+   button('Resgates').click();button(childA).click();balance(1);rewardColumns(1280);
    cy.then(()=>tid('redemption-card-'+redemptionId).should('contain.text',original).and('contain.text','2 pontos usados').and('not.contain.text',edited));
    cy.intercept('POST','**/rest/v1/rpc/fulfill_reward').as('fulfillReward');
    cy.then(()=>tid('fulfill-reward-'+redemptionId).should('not.be.disabled').click());
@@ -130,7 +148,7 @@ describe('B11 — recompensas, carteira e histórico real',()=>{
    adultOut();
    pair(childB,360);
    cy.intercept('POST','**/rest/v1/rpc/get_points_movements').as('siblingMovements');
-   cy.visit('/crianca/recompensas');balance(0);tid('points-history-toggle').click();
+   cy.visit('/crianca/recompensas');balance(0);rewardColumns(360);tid('points-history-toggle').click();
    cy.wait('@siblingMovements').then(({request,response})=>{
     expect(response.body.ok).to.eq(true);expect(response.body.data.entries).to.deep.equal([]);
     // Reuse the real, current synthetic child's request only against the exact

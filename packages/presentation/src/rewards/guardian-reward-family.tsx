@@ -4,6 +4,7 @@ import type { FamilySummary,RewardPort } from '@hackathon/core';
 import { AccessNotice,ChoiceGroup,RoutineColumns,RoutineFlex,RoutineStack,RoutineText,useRoutineWide } from '@hackathon/ui';
 import { PointsWalletPanel } from '../completion/points-wallet-panel';
 import { GuardianRewardCatalog } from './guardian-reward-catalog';
+import { verifyRewardScope } from './use-reward-queries';
 import { RewardChildScopeContent } from './reward-child-scope-content';
 import type { RewardIntentMemory,RewardIntentScope } from './redeem-intent';
 import type { RewardCreateMemory } from './reward-create-intent';
@@ -27,10 +28,10 @@ export function GuardianRewardFamily({epoch,profileId,family,rewards,memory,crea
     {family.children.length===0?<AccessNotice kind="info">Adicione um perfil para acompanhar os resgates.</AccessNotice>:
      !child||!scope?<RoutineText>Escolha um perfil para resgatar ou registrar uma entrega.</RoutineText>:
      <PointsWalletPanel key={child.id} familyId={family.id} childId={child.id} timezone={family.timezone}
-      renderAuthorized={(wallet,balance)=><RoutineColumns wide={wide}>
-       <RoutineFlex>{wallet}</RoutineFlex>
-       <RoutineFlex>{balance===undefined?<AccessNotice kind="info">Confirme o saldo antes de realizar um resgate.</AccessNotice>:
-        <RewardChildScopeContent key={epoch+':'+family.id+':'+child.id} scope={scope} memory={memory} balance={balance}
+      verifyRewardAccess={()=>verifyRewardScope(scope)} renderAuthorized={(wallet,balance,onRewardDenial)=><RoutineColumns wide={wide}>
+       <RoutineFlex grow={wide?1:0} basis={wide?0:'auto'}>{wallet}</RoutineFlex>
+       <RoutineFlex grow={wide?1:0} basis={wide?0:'auto'}>{balance===undefined?<AccessNotice kind="info">Confirme o saldo antes de realizar um resgate.</AccessNotice>:
+        <RewardChildScopeContent key={epoch+':'+family.id+':'+child.id} scope={scope} memory={memory} balance={balance} onRewardDenial={onRewardDenial}
          childName={child.displayName} createOperationId={createOperationId} timezone={family.timezone}/>}</RoutineFlex>
       </RoutineColumns>}/>}
   </>}

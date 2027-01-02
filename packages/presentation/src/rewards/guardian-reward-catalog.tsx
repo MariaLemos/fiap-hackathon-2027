@@ -90,7 +90,7 @@ export function GuardianRewardCatalog({scope,createMemory,createOperationId}:{sc
  }
  if(blocked||denied)return <RoutineStack gap={8}><AccessNotice kind="error">Não foi possível confirmar o acesso ao catálogo.</AccessNotice>
    <Button variant="secondary" onPress={()=>{void refresh().then(()=>{client.removeQueries({queryKey:rewardCatalogKey(scope),exact:true});if(mounted.current){setEditor(undefined);setArchive(undefined);setBlocked(false);}});}}>Tentar acesso novamente</Button></RoutineStack>;
- if(freshAfter>0&&!ready)return query.isError?<RoutineStack gap={8}><AccessNotice kind="error">Não foi possível verificar o catálogo.</AccessNotice><Button variant="secondary" disabled={query.isFetching} onPress={()=>{void query.refetch();}}>Tentar novamente</Button></RoutineStack>:<AccessNotice kind="info">Verificando novamente o catálogo.</AccessNotice>;
+ if(freshAfter>0&&!ready)return query.isError?<RoutineStack gap={8}><AccessNotice kind="error">Não foi possível verificar o catálogo.</AccessNotice><Button variant="secondary" disabled={query.isFetching} onPress={()=>{void(query.isFetchNextPageError?query.fetchNextPage():query.refetch());}}>Tentar novamente</Button></RoutineStack>:<AccessNotice kind="info">Verificando novamente o catálogo.</AccessNotice>;
  const offers=query.data?.pages.flatMap(page=>page.rewards)??[];
  return <RoutineStack gap={12}>
   <RoutineRow gap={8} wrap><Heading level={2} size={22} testID="reward-family-catalog-heading" programmaticFocus>Catálogo da família</Heading>
@@ -105,7 +105,7 @@ export function GuardianRewardCatalog({scope,createMemory,createOperationId}:{sc
    {creation.pending.phase==='unknown'&&<Button variant="secondary" disabled={!ready||writing} onPress={()=>{void creation.invoke();}}>Confirmar salvamento novamente</Button>}
   </Card>}
   {query.isError?<><AccessNotice kind="error">Não foi possível consultar as recompensas.</AccessNotice>
-   <Button variant="secondary" disabled={query.isFetching} onPress={()=>{void query.refetch();}}>Tentar novamente</Button></>:
+   <Button variant="secondary" disabled={query.isFetching} onPress={()=>{void(query.isFetchNextPageError?query.fetchNextPage():query.refetch());}}>Tentar novamente</Button></>:
    query.isPending?<AccessNotice kind="info">Consultando recompensas…</AccessNotice>:<>
     {editor&&!creationPending&&<RewardEditor key={editor.reward?editor.reward.id+':'+editor.reward.version:'new'} reward={editor.reward} pending={!ready||pending||unknown}
       onSave={value=>{void save(value);}} onCancel={()=>setEditor(undefined)}/>}
