@@ -66,7 +66,7 @@ select is(public.save_school_event(current_setting('b14.family')::uuid,'3b100000
 select is(public.save_school_event(current_setting('b14.family')::uuid,'3b100000-0000-4000-8000-000000000003'::uuid,'1','Versao antiga','exam',null,'2026-12-31','09:05',array[current_setting('b14.child')::uuid])->>'error','conflict','stale version denied');
 select set_config('request.jwt.claim.sub','3b000000-0000-4000-8000-000000000004',true);
 select is(jsonb_array_length(public.list_school_events(current_setting('b14.family')::uuid,current_setting('b14.sibling')::uuid,'2026-12-31','2027-01-01')->'data'->'events'),1,'sibling sees only shared event');
-select is(public.save_school_event(current_setting('b14.family')::uuid,'3b100000-0000-4000-8000-000000000003'::uuid,'2','Prova','exam',null,'2026-12-31','09:05',array[current_setting('b14.sibling')::uuid])->>'error','forbidden','sibling cannot edit child's event');
+select is(public.save_school_event(current_setting('b14.family')::uuid,'3b100000-0000-4000-8000-000000000003'::uuid,'2','Prova','exam',null,'2026-12-31','09:05',array[current_setting('b14.sibling')::uuid])->>'error','forbidden','sibling cannot edit child''s event');
 select is(public.cancel_school_event(current_setting('b14.family')::uuid,'3b100000-0000-4000-8000-000000000003'::uuid,'2')->>'error','forbidden','sibling cannot cancel');
 select set_config('request.jwt.claim.sub','3b000000-0000-4000-8000-000000000003',true);
 select is(public.list_school_events(current_setting('b14.family')::uuid,null,'2026-12-31','2027-01-01')->>'error','forbidden','unrelated guardian cannot read');
