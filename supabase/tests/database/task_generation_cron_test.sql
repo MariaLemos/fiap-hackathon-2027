@@ -1,7 +1,7 @@
 -- S1-04: deterministic private scheduler tests. Only disposable fixtures.
 begin;
 set local search_path=public,extensions;
-select plan(4);
+select plan(5);
 -- Existing unrelated local fixtures must not enter this test's due queue.
 update public.families set archived_at=clock_timestamp() where archived_at is null;
 insert into auth.users(id,email,email_confirmed_at,is_anonymous,aud,role,created_at,updated_at) values
@@ -151,5 +151,101 @@ begin
  if not denied then raise exception 'unbounded scheduler accepted'; end if;
 end $$;
 select pass('missing overlap authorization fails only that family; bounded retry, loss/recovery, private-only entry');
+-- Fault injection occurs only in this disposable transaction; the sequence is
+-- deliberately nontransactional so it proves the partial write was visible before
+-- the scheduler's family subtransaction rolled back.
+create temporary sequence cron_partial_failure_seen;
+create function pg_temp.cron_family_snapshot(p_family uuid) returns jsonb
+language sql stable set search_path='' as $$
+ select jsonb_build_object(
+  'occurrences',(select jsonb_agg(to_jsonb(o) order by o.id) from public.task_occurrences o
+    join public.profiles p on p.id=o.child_profile_id where p.child_family_id=p_family),
+  'steps',(select jsonb_agg(to_jsonb(s) order by s.id) from public.task_occurrence_steps s
+    join public.task_occurrences o on o.id=s.occurrence_id join public.profiles p on p.id=o.child_profile_id where p.child_family_id=p_family),
+  'groups',(select jsonb_agg(to_jsonb(g) order by g.id) from public.task_group_occurrences g where g.family_id=p_family),
+  'authorizations',(select jsonb_agg(to_jsonb(a) order by a.id) from private.task_overlap_authorizations a where a.family_id=p_family),
+  'wallets',(select jsonb_agg(to_jsonb(w) order by w.child_profile_id) from public.points_wallets w
+    join public.profiles p on p.id=w.child_profile_id where p.child_family_id=p_family),
+  'history',(select jsonb_agg(to_jsonb(h) order by h.id) from public.points_history_entries h
+    join public.profiles p on p.id=h.child_profile_id where p.child_family_id=p_family))
+$$;
+create function pg_temp.cron_fail_after_partial_generation() returns trigger
+language plpgsql set search_path='' as $$
+begin
+ if new.family_id=current_setting('cron_test.family')::uuid
+    and new.group_id=current_setting('cron_test.choice')::uuid
+    and new.scheduled_date=date '2030-05-20' then
+  -- The scheduler finishes the individual-definition loop before entering the
+  -- group loop. Both the new individual row and its step must exist here.
+  if exists(select 1 from public.task_occurrences o
+       join public.task_occurrence_steps s on s.occurrence_id=o.id
+       where o.task_id=current_setting('cron_test.task')::uuid
+         and o.assignment_id is not null and o.scheduled_date=date '2030-05-20'
+         and o.child_profile_id=current_setting('cron_test.kid')::uuid
+         and s.instruction='Cron step') then
+   perform nextval('pg_temp.cron_partial_failure_seen'::regclass);
+  end if;
+  raise exception 'synthetic failure after individual generation';
+ end if;
+ return new;
+end $$;
+create trigger cron_test_fail_after_partial_generation before insert on public.task_group_occurrences
+for each row execute function pg_temp.cron_fail_after_partial_generation();
+do $$
+declare fam uuid:=current_setting('cron_test.family')::uuid; other uuid:=current_setting('cron_test.other')::uuid;
+ a uuid:=current_setting('cron_test.task')::uuid; b uuid:=current_setting('cron_test.other_task')::uuid;
+ p timestamptz:='2030-04-21 04:10:00+00'; prior private.task_generation_schedule%rowtype;
+ failed_snapshot jsonb; healthy_snapshot jsonb; result jsonb;
+begin
+ select * into strict prior from private.task_generation_schedule where family_id=fam;
+ if prior.last_successful_local_date is distinct from date '2030-04-20'
+    or prior.last_result is distinct from 'success'
+    or exists(select 1 from public.task_occurrences where task_id in(a,b) and scheduled_date=date '2030-05-20')
+    or exists(select 1 from public.task_group_occurrences where family_id=fam and scheduled_date=date '2030-05-20')
+    then raise exception 'partial rollback fixture already generated'; end if;
+ failed_snapshot:=pg_temp.cron_family_snapshot(fam);
+ result:=private.run_task_generation_at(p,20);
+ if (select is_called and last_value=1 from pg_temp.cron_partial_failure_seen) is not true
+    then raise exception 'fault did not observe the new individual occurrence and step'; end if;
+ if result->>'processed' is distinct from '2' or result->>'failed' is distinct from '1'
+    or result->>'succeeded' is distinct from '1' or result->>'generated' is distinct from '1'
+    or result->>'overlapConflicts' is distinct from '0' or result->>'busy' is distinct from '0'
+    then raise exception 'partial generation failure not isolated'; end if;
+ if pg_temp.cron_family_snapshot(fam) is distinct from failed_snapshot
+    or not exists(select 1 from private.task_generation_schedule
+       where family_id=fam and last_successful_local_date=prior.last_successful_local_date
+         and last_attempt_at=p and last_result='failed' and last_generated=0)
+    then raise exception 'failed family partial rows or successful cursor changed'; end if;
+ if (select count(*) from public.task_occurrences where task_id=b and assignment_id is not null and scheduled_date=date '2030-05-20')<>1
+    or not exists(select 1 from public.task_occurrences o join public.task_occurrence_steps s on s.occurrence_id=o.id
+       where o.task_id=b and o.assignment_id is not null and o.scheduled_date=date '2030-05-20' and s.instruction='Cron step')
+    or not exists(select 1 from private.task_generation_schedule where family_id=other
+       and last_successful_local_date=date '2030-04-21' and last_attempt_at=p and last_result='success' and last_generated=1)
+    then raise exception 'healthy family did not complete independently'; end if;
+ healthy_snapshot:=pg_temp.cron_family_snapshot(other);
+ perform set_config('cron_test.healthy_after_failure',healthy_snapshot::text,true);
+end $$;
+drop trigger cron_test_fail_after_partial_generation on public.task_group_occurrences;
+do $$
+declare fam uuid:=current_setting('cron_test.family')::uuid; other uuid:=current_setting('cron_test.other')::uuid;
+ a uuid:=current_setting('cron_test.task')::uuid; p timestamptz:='2030-04-21 04:10:00+00'; result jsonb;
+begin
+ if private.run_task_generation_at(p+interval '54 minutes',20)->>'processed' is distinct from '0'
+    or not exists(select 1 from private.task_generation_schedule where family_id=fam
+       and last_successful_local_date=date '2030-04-20' and last_attempt_at=p and last_result='failed')
+    then raise exception 'failed family retried before 55 minutes'; end if;
+ result:=private.run_task_generation_at(p+interval '55 minutes',20);
+ if result->>'processed' is distinct from '1' or result->>'succeeded' is distinct from '1'
+    or result->>'failed' is distinct from '0'
+    or not exists(select 1 from private.task_generation_schedule where family_id=fam
+       and last_successful_local_date=date '2030-04-21' and last_attempt_at=p+interval '55 minutes' and last_result='success')
+    or (select count(*) from public.task_occurrences where task_id=a and assignment_id is not null and scheduled_date=date '2030-05-20')<>1
+    or (select count(*) from public.task_group_occurrences where group_id=current_setting('cron_test.choice')::uuid and scheduled_date=date '2030-05-20')<>2
+    or (select count(*) from public.task_occurrences where group_id=current_setting('cron_test.order')::uuid and scheduled_date=date '2030-05-20')<>2
+    or pg_temp.cron_family_snapshot(other) is distinct from current_setting('cron_test.healthy_after_failure')::jsonb
+    or private.run_task_generation_at(p+interval '56 minutes',20)->>'processed' is distinct from '0'
+    then raise exception 'failed family did not recover once after 55 minutes'; end if;
+end $$;
+select pass('real mid-family generation failure rolls back all partial rows, retains cursor, commits healthy family and retries once');
 select * from finish();
 rollback;
