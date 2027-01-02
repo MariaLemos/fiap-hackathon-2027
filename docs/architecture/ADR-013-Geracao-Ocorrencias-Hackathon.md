@@ -8,7 +8,7 @@
 
 ## Revisão de coerência — 26/12/2026
 
-O modelo relacional detalha datas locais, timestamps e fuso IANA da família; o horizonte de 30 dias permanece proposta inicial, mecanismo e frequência agendada e mudança de fuso pendentes. ADR-008/014 preservam escolhas, snapshots e crédito exclusivamente na confirmação.
+O modelo relacional detalha datas locais, timestamps e fuso IANA da família; o horizonte de 30 dias, mecanismo e frequência eram propostas iniciais; a decisão S1-04 de 31/12/2026 confirma esses parâmetros abaixo. Mudança de fuso permanece assunto separado. ADR-008/014 preservam escolhas, snapshots e crédito exclusivamente na confirmação.
 
 ## Contexto
 
@@ -29,8 +29,8 @@ A rotina diária e o painel semanal necessitam de ocorrências futuras e passada
 Materializar ocorrências de forma antecipada no backend, utilizando uma janela móvel finita que será estendida periodicamente, inclusive para tarefas recorrentes sem data de término.
 
 - A criação/atribuição de uma tarefa deverá disponibilizar suas ocorrências previstas no horizonte de planejamento.
-- Um processo servidor deverá manter e estender a janela, com recuperação de lacunas se uma execução for interrompida.
-- A duração inicial sugerida é de 30 dias; o valor exato, frequência da atualização e mecanismo de agendamento serão confirmados na implementação.
+- Um processo servidor deverá manter e estender a janela. Após interrupção, recuperar a janela a partir da data local atual, sem fabricar ocorrências, realizações ou pontos das datas passadas que não foram materializadas.
+- **S1-04 aprovado por Maria em 31/12/2026 às 20h59 BRT:** Supabase Cron (pg_cron) a cada hora, janela de 30 dias inclusivos (hoje local + 29), fuso IANA da família; extensão prospectiva sem preencher lacunas passadas. Ativação remota, aplicação de migrations e validação operacional são gates separados.
 - A geração respeitará recorrência, vigência, dias da semana, atribuições, data e horário/período aplicáveis. O modelo relacional propõe fuso IANA da família, data local e timestamps UTC; política de mudança de fuso/limites da janela será detalhada antes das migrations.
 - O backend deverá garantir unicidade por oportunidade de execução e idempotência da geração. Para tarefas com uma ocorrência por atribuição e data, uma restrição equivalente à combinação assignment_id + scheduled_date é uma candidata inicial.
 - As ocorrências deverão guardar os dados necessários para preservar o contexto histórico, como pontuação prevista, confirmação exigida e etapas. O mecanismo de snapshot/versionamento será detalhado no esquema.
@@ -38,7 +38,7 @@ Materializar ocorrências de forma antecipada no backend, utilizando uma janela 
 - Cancelamentos ou remoções deverão preservar o histórico necessário, sem simplesmente excluir ocorrências realizadas.
 - A geração de ocorrências não concederá pontos; os créditos continuarão restritos à conclusão confirmada e às operações transacionais do ADR-008 e ADR-009.
 
-A modelagem das escolhas entre tarefas, a representação física das tabelas e o mecanismo de geração agendada permanecem em planejamento.
+A implementação agendada deve respeitar a cobertura de sobreposição B09 já autorizada sem impersonar responsável, usar o lock de família antes dos demais registros e preservar escolhas e snapshots de execução. Processar lotes limitados, tratar família ocupada/falha como pendente de retomada e monitorar estado privado. A política de mudança de fuso continua pendente.
 
 ## Justificativa
 
@@ -59,7 +59,7 @@ A modelagem das escolhas entre tarefas, a representação física das tabelas e 
 
 ### Negativas e mitigação
 
-- **Processo adicional de manutenção:** implementar extensão e recuperação de lacunas; monitorar falhas sem depender exclusivamente do acesso de um usuário.
+- **Processo adicional de manutenção:** implementar extensão e recuperação prospectiva da janela; monitorar falhas sem depender exclusivamente do acesso de um usuário.
 - **Alterações de tarefas:** reconciliar apenas ocorrências futuras elegíveis e preservar snapshots históricos.
 - **Concorrência:** utilizar restrições de unicidade e operações idempotentes no banco.
 - **Regras temporais:** definir data local, fuso horário, vigência e comportamento nos limites da janela.
@@ -69,7 +69,7 @@ A modelagem das escolhas entre tarefas, a representação física das tabelas e 
 
 - Uma tarefa semanal deverá gerar antecipadamente as ocorrências esperadas para cada criança atribuída.
 - Executar novamente o processo não deverá duplicar ocorrências.
-- A janela deverá ser estendida e eventuais lacunas recuperadas.
+- A janela deverá ser estendida após uma falha e o retorno do serviço, sem inventar ocorrências anteriores à data local de retomada.
 - Mudanças de pontuação, etapas ou recorrência não deverão modificar o histórico já encerrado.
 - A geração não deverá conceder pontos nem substituir o fluxo de confirmação.
 - Web e Mobile deverão consultar ocorrências consistentes.

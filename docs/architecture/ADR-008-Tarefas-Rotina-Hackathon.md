@@ -55,7 +55,7 @@ A versão inicial deverá contemplar:
 - recorrência semanal com seleção de dias da semana;
 - horário específico ou período do dia (manhã, tarde, noite).
 
-A estratégia de materialização e data local consta do ADR-013 (janela antecipada, geração idempotente e fuso da família); agendamento operacional e detalhes físicos ainda serão definidos. O backend deverá garantir unicidade da ocorrência correspondente e evitar duplicações.
+A estratégia de materialização e data local consta do ADR-013 (janela antecipada, geração idempotente e fuso da família); agendamento S1-04 aprovado em 31/12/2026 no ADR-013 (Cron horário, horizonte de 30 dias inclusivos); ativação e prova operacional separadas. O backend deverá garantir unicidade da ocorrência correspondente e evitar duplicações.
 
 ### Fluxo de execução e confirmação
 
