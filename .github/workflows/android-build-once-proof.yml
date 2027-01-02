@@ -35,6 +35,14 @@ jobs:
         with:
           distribution: temurin
           java-version: '17'
+      - name: Install certificate verification tool
+        run: |
+          test -n "${ANDROID_HOME:-}"
+          test -z "${ANDROID_SDK_ROOT:-}" || test "$ANDROID_HOME" = "$ANDROID_SDK_ROOT"
+          sdkmanager="$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager"
+          test -x "$sdkmanager"
+          "$sdkmanager" --sdk_root="$ANDROID_HOME" --install 'build-tools;37.0.0' >/dev/null
+          test -x "$ANDROID_HOME/build-tools/37.0.0/apksigner"
       - run: npm install --global pnpm@10.34.10
       - run: pnpm install --frozen-lockfile
       - uses: supabase/setup-cli@689adcfb80d947100a1eab127289b97d1fb07b13 # v3.2.0
@@ -57,7 +65,7 @@ jobs:
           supabase start -x studio,imgproxy,storage-api,realtime,logflare,vector,supavisor > /tmp/client-supabase-start.log
           python3 scripts/prepare-local-db-port.py verify
       - name: Export local public client configuration
-        run: python3 supabase/export-local-client-env.py --platform android
+        run: python3 supabase/export-local-client-env.py --platform android --mask-public
       - name: Expo SDK compatibility and native prebuild
         run: |
           pnpm --filter @hackathon/mobile check:expo
@@ -85,8 +93,6 @@ jobs:
                       raise SystemExit('Manrope font differs from B00 source: ' + name)
                   print(name, hashlib.sha256(packaged).hexdigest())
           PY
-      - name: Install certificate verification tool
-        run: sdkmanager --install 'build-tools;37.0.0' >/dev/null
       - id: pack
         name: Pack and scan exact local-only test APK
         run: |
@@ -137,7 +143,7 @@ jobs:
           supabase start -x studio,imgproxy,storage-api,realtime,logflare,vector,supavisor > /tmp/client-supabase-start.log
           python3 scripts/prepare-local-db-port.py verify
       - name: Export local public client configuration
-        run: python3 supabase/export-local-client-env.py --platform android
+        run: python3 supabase/export-local-client-env.py --platform android --mask-public
       - uses: actions/download-artifact@3e5f45b2cfb9172054b4087a40e8e0b5a5461e7c
         with:
           artifact-ids: ${{ needs.build.outputs.artifact-id }}
@@ -149,7 +155,13 @@ jobs:
           distribution: temurin
           java-version: '17'
       - name: Install certificate verification tool
-        run: sdkmanager --install 'build-tools;37.0.0' >/dev/null
+        run: |
+          test -n "${ANDROID_HOME:-}"
+          test -z "${ANDROID_SDK_ROOT:-}" || test "$ANDROID_HOME" = "$ANDROID_SDK_ROOT"
+          sdkmanager="$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager"
+          test -x "$sdkmanager"
+          "$sdkmanager" --sdk_root="$ANDROID_HOME" --install 'build-tools;37.0.0' >/dev/null
+          test -x "$ANDROID_HOME/build-tools/37.0.0/apksigner"
       - name: Verify raw artifact, source lineage, APK and independent local configuration
         env:
           PROOF_ARTIFACT_ID: ${{ needs.build.outputs.artifact-id }}

@@ -33,7 +33,7 @@ jobs:
           supabase start -x studio,imgproxy,storage-api,realtime,logflare,vector,supavisor > /tmp/local-config-start.log
           python3 scripts/prepare-local-db-port.py verify
       - name: Export exact local public Android configuration
-        run: python3 supabase/export-local-client-env.py --platform android
+        run: python3 supabase/export-local-client-env.py --platform android --mask-public
       - id: observe
         name: Observe fingerprint without publishing APK
         run: python3 scripts/android-local-config-proof.py --observe
