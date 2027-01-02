@@ -235,7 +235,6 @@ print(json.dumps(payload))' "$1" "$fixture_email" "$fixture_password" "$fixture_
 fixture_prepare="$(fixture_request prepare)"
 printf '%s' "$fixture_prepare" | python3 -c 'import json,sys; assert json.load(sys.stdin)["ok"] is True'
 fixture_code="$(fixture_request issue | python3 -c 'import json,sys; result=json.load(sys.stdin); assert result["ok"] is True; print(result["code"])')"
-wait_for_android
 run_maestro_private "$results" maestro test --format junit --output "$results/report.xml" --test-output-dir "$results" --debug-output "$results" \
   -e "B04_EMAIL=$fixture_email" -e "B04_PASSWORD=$fixture_password" -e "B04_CODE=$fixture_code" .maestro/foundation.yaml
 # Independent guardian revokes the still-running child's session. Do not clear app or repeat asserts.
@@ -243,13 +242,11 @@ fixture_revoked="$(fixture_request revoke)"
 printf '%s' "$fixture_revoked" | python3 -c 'import json,sys; assert json.load(sys.stdin)["ok"] is True'
 repair_code="$(fixture_request issue | python3 -c 'import json,sys; result=json.load(sys.stdin); assert result["ok"] is True; print(result["code"])')"
 mkdir -p "$results/revoked"
-wait_for_android
 run_maestro_private "$results/revoked" maestro test --format junit --output "$results/revoked/report.xml" --test-output-dir "$results/revoked" --debug-output "$results/revoked" \
   -e "B04_REPAIR_CODE=$repair_code" .maestro/b04-revoked.yaml
 
 # Extend the same real local fixture on the running app; no new build or app clear.
 mkdir -p "$results/b06"
-wait_for_android
 run_maestro_private "$results/b06" maestro test --format junit --output "$results/b06/report.xml" --test-output-dir "$results/b06" --debug-output "$results/b06" \
   -e "B04_EMAIL=$fixture_email" -e "B04_PASSWORD=$fixture_password" .maestro/b06-task-definition.yaml
 python3 -c 'import json,sys; print(json.dumps({"email":sys.argv[1],"password":sys.argv[2]}))' "$fixture_email" "$fixture_password" | python3 supabase/check-b06-ui-fixture.py
@@ -261,11 +258,9 @@ clear_result="$(timeout 30 adb shell pm clear "$app_id" | tr -d '\r')"
 [[ "$clear_result" == "Success" ]]
 wait_for_android
 mkdir -p "$results/b05-issue" "$results/b05-accept"
-wait_for_android
 run_maestro_private "$results/b05-issue" maestro test --format junit --output "$results/b05-issue/report.xml" --test-output-dir "$results/b05-issue" --debug-output "$results/b05-issue" \
   -e "B04_EMAIL=$fixture_email" -e "B04_PASSWORD=$fixture_password" -e "B05_EMAIL=$b05_email" .maestro/b05-issue.yaml
 b05_token="$(python3 -c 'import json,sys;print(json.dumps(dict(action="capture",email=sys.argv[1])))' "$b05_email" | python3 supabase/b05-ui-fixtures.py | python3 -c 'import json,sys;r=json.load(sys.stdin);assert r["ok"] is True;print(r["token"])')"
-wait_for_android
 run_maestro_private "$results/b05-accept" maestro test --format junit --output "$results/b05-accept/report.xml" --test-output-dir "$results/b05-accept" --debug-output "$results/b05-accept" \
   -e "B05_EMAIL=$b05_email" -e "B04_PASSWORD=$fixture_password" -e "B05_TOKEN=$b05_token" .maestro/b05-accept.yaml
 
@@ -356,6 +351,5 @@ run_maestro_private "$results/b10" maestro test --format junit --output "$result
 # Issue one fresh child pairing code immediately before the real rewards journey.
 b11_code="$(fixture_email="$b10_email" fixture_request issue | python3 -c 'import json,sys; r=json.load(sys.stdin); assert r["ok"] is True; print(r["code"])')"
 mkdir -p "$results/b11"
-wait_for_android
 run_maestro_private "$results/b11" maestro test --format junit --output "$results/b11/report.xml" --test-output-dir "$results/b11" --debug-output "$results/b11" \
   -e "B04_EMAIL=$b10_email" -e "B04_PASSWORD=$fixture_password" -e "B11_CODE=$b11_code" .maestro/b11-rewards.yaml
