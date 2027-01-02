@@ -275,9 +275,13 @@ run_maestro_private "$results/b05-accept" maestro test --format junit --output "
 b07_email="b04-ui-b07-android-$(date +%s)-${GITHUB_RUN_ATTEMPT:-1}@example.com"
 b07_prepare="$(fixture_email="$b07_email" fixture_request prepare)"
 printf '%s' "$b07_prepare" | python3 -c 'import json,sys; result=json.load(sys.stdin); assert result["ok"] is True'
-python3 -c 'import json,sys; print(json.dumps(dict(email=sys.argv[1],password=sys.argv[2],childA=sys.argv[3],childB="Criança Android B")))' "$b07_email" "$fixture_password" "$fixture_child" \
+python3 -c 'import json,sys; print(json.dumps(dict(email=sys.argv[1],password=sys.argv[2],childA=sys.argv[3],childB="Criança Android B",twoDayWindow=True)))' "$b07_email" "$fixture_password" "$fixture_child" \
   | python3 supabase/b07-ui-fixtures.py \
-  | python3 -c 'import json,sys; assert json.load(sys.stdin)=={"ok":True}'
+  | python3 -c 'import json,sys; result=json.load(sys.stdin)
+if result=={"ok":False,"error":"local_fixture_date_rollover"}:
+    print("B07 fixture setup crossed local midnight; no journey executed.",file=sys.stderr)
+    sys.exit(1)
+assert result=={"ok":True}'
 b07_code="$(fixture_email="$b07_email" fixture_request issue | python3 -c 'import json,sys; result=json.load(sys.stdin); assert result["ok"] is True; print(result["code"])')"
 # This is an independent identity, not a retry or reset within the B04/B06
 # or B05 assertions. Reset before the driver attaches and check real readiness.
